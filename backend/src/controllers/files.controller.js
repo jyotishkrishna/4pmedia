@@ -1,0 +1,112 @@
+// backend/src/controllers/files.controller.js
+import { createReadStream, existsSync } from "node:fs";
+import path from "node:path";
+import * as storage from "../services/storage/index.js";
+import { query } from "../config/db.js";
+import { env } from "../config/env.js";
+import { absolutePathFor } from "../services/storage/localDriver.js";
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** POST /api/v1/files/:module  (multipart, field name "file") */
+export async function upload(req, res, next) {
+  try {
+    const moduleName = req.params.module;
+    if (!req.file) return res.status(400).json({ error: "No file uploaded (expected field 'file')" });
+
+    const cfg = storage.moduleConfig(moduleName); // throws for unknown module -> 500 via errorHandler, fine for foundation phase
+    const saved = await storage.saveFile(moduleName, req.file);
+
+    const { rows } = await query(
+      `INSERT INTO files (uploaded_by, module, driver, storage_key, public_url, mime_type, size_bytes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [req.user?.id || null, moduleName, saved.driver, saved.storageKey, saved.publicUrl, saved.mimeType, saved.sizeBytes]
+    );
+    const file = rows[0];
+    res.status(201).json({
+      id: file.id,
+      module: file.module,
+      url: file.public_url,
+      mimeType: file.mime_type,
+      sizeBytes: file.size_bytes,
+      visibility: cfg.visibility,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** GET /files/:module/:filename — only meaningful for the local storage driver in dev. */
+export async function serveLocal(req, res) {
+  if (env.storageDriver !== "local") {
+    return res.status(404).json({ error: "Local file serving is disabled (STORAGE_DRIVER is not 'local')" });
+  }
+  let cfg;
+  try {
+    cfg = storage.moduleConfig(req.params.module);
+  } catch {
+    return res.status(404).json({ error: "Unknown file module" });
+  }
+  if (cfg.visibility === "private") {
+    return res.status(403).json({ error: "This file is private" });
+  }
+  if (req.params.filename.includes("/") || req.params.filename.includes("\\")) {
+    return res.status(400).json({ error: "Invalid file name" });
+  }
+  const storageKey = `${req.params.module}/${req.params.filename}`;
+  const abs = absolutePathFor(storageKey);
+  if (!existsSync(abs)) return res.status(404).json({ error: "File not found" });
+  createReadStream(abs).pipe(res);
+}
+
+export async function downloadNewsTipAttachment(req, res, next) {
+  if (!uuidPattern.test(req.params.id)) return res.status(400).json({ error: "Invalid submission ID" });
+  if (env.storageDriver !== "local") {
+    return res.status(501).json({ error: "Private file downloads are not configured for this storage driver" });
+  }
+  try {
+    const { rows } = await query(
+      `SELECT files.storage_key, files.mime_type
+       FROM contact_messages
+       JOIN files ON files.id = contact_messages.attachment_file_id
+       WHERE contact_messages.id = $1`,
+      [req.params.id],
+    );
+    await streamStoredFile(rows[0], res, next);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function downloadJobApplicationCv(req, res, next) {
+  if (!uuidPattern.test(req.params.id)) return res.status(400).json({ error: "Invalid submission ID" });
+  if (env.storageDriver !== "local") {
+    return res.status(501).json({ error: "Private file downloads are not configured for this storage driver" });
+  }
+  try {
+    const { rows } = await query(
+      `SELECT files.storage_key, files.mime_type
+       FROM job_applications
+       JOIN files ON files.id = job_applications.cv_file_id
+       WHERE job_applications.id = $1`,
+      [req.params.id],
+    );
+    await streamStoredFile(rows[0], res, next);
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function streamStoredFile(file, res, next) {
+  if (!file) return res.status(404).json({ error: "Attachment not found" });
+  const filename = path.basename(file.storage_key);
+  res.type(file.mime_type);
+  res.attachment(filename);
+  const stream = createReadStream(absolutePathFor(file.storage_key));
+  stream.on("error", (error) => {
+    if (res.headersSent) return res.destroy(error);
+    next(error);
+  });
+  stream.pipe(res);
+}

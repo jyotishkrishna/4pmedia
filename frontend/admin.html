@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="4P Media & Research Center administration dashboard">
+  <title>Admin Dashboard — 4P Media</title>
+  <meta name="theme-color" content="#6B1B2A">
+  <meta name="color-scheme" content="light dark">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet" media="print" data-async-font>
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="preload" as="style" href="assets/css/admin.css?v=20261024">
+  <link rel="stylesheet" href="assets/css/admin.css?v=20261024">
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen">
+    <form id="login-form" class="auth-card">
+      <a class="brand" href="index.html" aria-label="4P मुख्य पृष्ठ">
+        <img src="assets/images/4p-logo.png" alt="4P Media & Research Center" width="873" height="286" decoding="async" fetchpriority="high">
+      </a>
+      <p class="eyebrow">4P MEDIA & RESEARCH CENTER</p>
+      <h1>Admin मा प्रवेश</h1>
+      <p class="muted">सम्पादकीय dashboard मा प्रवेश गर्न staff account प्रयोग गर्नुहोस्।</p>
+      <label for="login-email">इमेल</label>
+      <input id="login-email" name="email" type="email" autocomplete="username" required>
+      <label for="login-password">पासवर्ड</label>
+      <div class="password-field">
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        <button type="button" class="password-toggle" data-password-toggle="#login-password" aria-pressed="false" aria-label="पासवर्ड देखाउनुहोस्">देखाउनुहोस्</button>
+      </div>
+      <button class="button primary full-width" type="submit">लगइन गर्नुहोस्</button>
+      <p id="login-message" class="notice" role="status" aria-live="polite"></p>
+      <a class="back-link" href="index.html">← सार्वजनिक वेबसाइटमा फर्कनुहोस्</a>
+    </form>
+  </div>
+
+  <div id="admin-app" class="admin-app" hidden>
+    <aside class="sidebar">
+      <a class="sidebar-brand" href="#overview">
+        <img src="assets/images/4p-logo.png" alt="4P" width="873" height="286" decoding="async">
+        <span>ADMIN<br><small>Media & Research Center</small></span>
+      </a>
+      <nav class="side-nav" aria-label="Admin navigation">
+        <a class="side-link active" href="#overview"><span aria-hidden="true">▦</span> Dashboard Overview</a>
+        <a class="side-link" href="#news-management"><span aria-hidden="true">▤</span> Content</a>
+        <a class="side-link" href="#ai-news-desk"><span aria-hidden="true">✦</span> AI News Desk</a>
+        <a class="side-link" href="#users-management"><span aria-hidden="true">♙</span> Users & Accounts</a>
+        <a class="side-link" href="#roles-management"><span aria-hidden="true">⚿</span> Roles & Permissions</a>
+        <a class="side-link" href="#directory-management"><span aria-hidden="true">⌂</span> Business Directory</a>
+        <a class="side-link" href="#jobs-management"><span aria-hidden="true">▰</span> Jobs</a>
+        <a class="side-link" href="#marketplace-management"><span aria-hidden="true">⇄</span> Buy & Sell</a>
+        <a class="side-link" href="#enquiries-management"><span aria-hidden="true">✉</span> Leads & Enquiries</a>
+        <a class="side-link" href="#payments-management"><span aria-hidden="true">₨</span> Payments & Premium</a>
+        <a class="side-link" href="#advertising-management"><span aria-hidden="true">▧</span> Advertising</a>
+        <a class="side-link" href="#analytics-management"><span aria-hidden="true">⌁</span> Analytics & Reports</a>
+        <a class="side-link" href="#media-management"><span aria-hidden="true">▣</span> Media Library</a>
+        <a class="side-link" href="#security-management"><span aria-hidden="true">⛨</span> Activity & Security</a>
+        <a class="side-link" href="#future-services"><span aria-hidden="true">◈</span> Future Services</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <a class="side-link" href="index.html"><span aria-hidden="true">↗</span> वेबसाइट हेर्नुहोस्</a>
+        <button id="logout-button" class="side-link logout-button" type="button"><span aria-hidden="true">⇥</span> लगआउट</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="top-header">
+        <div>
+          <p class="eyebrow">ADMINISTRATION</p>
+          <h1>4P Dashboard</h1>
+        </div>
+        <div class="header-actions">
+          <div class="notification-bell-wrap">
+            <button id="notification-bell" class="notification-bell" type="button" aria-label="सूचनाहरू" aria-expanded="false" aria-controls="notification-panel">
+              <span aria-hidden="true">🔔</span>
+              <span id="notification-count" class="notification-count" hidden>0</span>
+            </button>
+            <div id="notification-panel" class="notification-panel" hidden>
+              <div class="notification-panel-head">
+                <strong>सूचनाहरू</strong>
+                <button id="notifications-mark-all" type="button">सबै पढियो</button>
+              </div>
+              <ul id="notification-list" class="notification-list"><li class="notification-empty">सूचना छैन।</li></ul>
+            </div>
+          </div>
+          <div class="user-badge">
+            <span class="avatar" aria-hidden="true">४P</span>
+            <span><strong id="user-name">Staff</strong><small id="user-role">Staff account</small></span>
+          </div>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <section id="overview" class="dashboard-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">OVERVIEW</p>
+              <h2>4P Control Center</h2>
+              <p class="muted">Content → Users → Business → Jobs → Buy & Sell → Leads → Payments → Ads → Analytics → Security → Future Services — सबै एउटै ठाउँबाट।</p>
+            </div>
+            <button id="refresh-overview" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div id="dashboard-message" class="notice" role="status" aria-live="polite"></div>
+          <div id="metric-grid" class="metric-grid"></div>
+          <article class="panel traffic-panel">
+            <div class="panel-title">
+              <div><p class="eyebrow">ACTIVITY</p><h3>Website traffic & activity</h3></div>
+              <span class="pill">उपलब्ध</span>
+            </div>
+            <p class="muted">Page views, clicks र scroll activity को विवरण Analytics & Reports मा हेर्नुहोस्।</p>
+          </article>
+        </section>
+
+        <section id="news-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">EDITORIAL DESK</p>
+              <h2>Content</h2>
+              <p class="muted">समाचार सिर्जना, समीक्षा, प्रकाशन र SEO metadata व्यवस्थापन गर्नुहोस्।</p>
+            </div>
+            <button id="new-article-button" class="button primary" type="button">＋ नयाँ समाचार</button>
+          </div>
+          <div id="news-message" class="notice" role="status" aria-live="polite"></div>
+
+          <div class="panel filters-panel">
+            <label class="search-field">
+              <span class="visually-hidden">समाचार खोज्नुहोस्</span>
+              <input id="news-search" type="search" placeholder="शीर्षक, लेखक वा category खोज्नुहोस्">
+            </label>
+            <label class="filter-field">स्थिति
+              <select id="news-status-filter">
+                <option value="">सबै स्थिति</option>
+                <option value="draft">Draft</option>
+                <option value="pending">Review</option>
+                <option value="published">Published</option>
+                <option value="scheduled">Scheduled</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </label>
+            <button id="refresh-news" class="button secondary" type="button">Refresh</button>
+          </div>
+
+          <div class="panel table-panel">
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>समाचार</th><th>Category / Author</th><th>स्थिति</th><th>Editorial</th><th>अपडेट</th><th>कार्य</th></tr></thead>
+                <tbody id="news-table-body">
+                  <tr><td colspan="6" class="empty-cell">समाचार लोड हुँदैछ…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="ai-news-desk" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">AI NEWS DESK</p>
+              <h2>AI News Pipeline</h2>
+              <p class="muted">RSS / API / Webhook स्रोतबाट समाचार संकलन, duplicate हटाउने, AI द्वारा नेपालीमा summary / rewrite, category र tags सहित सम्पादकीय समीक्षा queue।</p>
+            </div>
+            <div class="heading-actions">
+              <button id="ai-collect-now" class="button secondary" type="button">↻ अहिले संकलन</button>
+              <button id="new-news-source" class="button secondary" type="button">＋ स्रोत</button>
+              <button id="new-ai-draft" class="button primary" type="button">＋ AI draft</button>
+            </div>
+          </div>
+          <div id="ai-news-message" class="notice" role="status" aria-live="polite"></div>
+
+          <article class="panel gateway-panel">
+            <div class="panel-title">
+              <div><p class="eyebrow">AI ENGINE</p><h3>Analysis engine</h3></div>
+              <span id="ai-provider-pill" class="pill">जाँच हुँदै…</span>
+            </div>
+            <p id="ai-engine-status" class="muted">Provider स्थिति लोड हुँदैछ…</p>
+          </article>
+
+          <div class="subsection-heading">
+            <h3>समाचार स्रोतहरू</h3>
+            <button id="refresh-ai-sources" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div class="panel table-panel">
+            <div class="table-scroll"><table>
+              <thead><tr><th>स्रोत</th><th>प्रकार</th><th>Category hint</th><th>अन्तिम संकलन</th><th>स्थिति</th><th>कार्य</th></tr></thead>
+              <tbody id="ai-sources-table-body"><tr><td colspan="6" class="empty-cell">स्रोत लोड हुँदैछ…</td></tr></tbody>
+            </table></div>
+          </div>
+
+          <div class="subsection-heading">
+            <h3>AI संकलन समीक्षा queue</h3>
+            <button id="refresh-ai-ingestions" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div class="panel filters-panel">
+            <label class="search-field">
+              <span class="visually-hidden">AI समाचार खोज्नुहोस्</span>
+              <input id="ai-ingest-search" type="search" placeholder="शीर्षक, स्रोत वा AI headline खोज्नुहोस्">
+            </label>
+            <label class="filter-field">स्थिति
+              <select id="ai-ingest-status-filter">
+                <option value="analyzed" selected>AI draft तयार</option>
+                <option value="">सबै स्थिति</option>
+                <option value="new">Analysis बाँकी</option>
+                <option value="analyzing">Analysis चलिरहेको</option>
+                <option value="failed">Failed</option>
+                <option value="duplicate">Duplicate</option>
+                <option value="converted">Converted</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </label>
+          </div>
+          <div class="panel table-panel">
+            <div class="table-scroll"><table>
+              <thead><tr><th>समाचार / स्रोत</th><th>AI Category / Tags</th><th>Confidence</th><th>स्थिति</th><th>संकलित</th><th>कार्य</th></tr></thead>
+              <tbody id="ai-ingestions-table-body"><tr><td colspan="6" class="empty-cell">समाचार लोड हुँदैछ…</td></tr></tbody>
+            </table></div>
+          </div>
+          <div class="account-pagination">
+            <span id="ai-ingest-pagination" class="muted"></span>
+            <div>
+              <button id="ai-ingest-prev" class="button secondary" type="button">← अघिल्लो</button>
+              <button id="ai-ingest-next" class="button secondary" type="button">अर्को →</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="directory-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">BUSINESS DIRECTORY</p>
+              <h2>Business Directory</h2>
+              <p class="muted">Premium wallet भुक्तानी verify गरेपछि प्रोफाइल जाँचेर office ले approve/publish गर्छ। निःशुल्क listing review पछि मात्र public हुन्छ।</p>
+            </div>
+            <button id="refresh-directory" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div id="directory-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel filters-panel">
+            <label class="search-field"><span class="visually-hidden">व्यवसाय खोज्नुहोस्</span><input id="directory-search" type="search" placeholder="व्यवसाय, category वा स्थान खोज्नुहोस्"></label>
+            <label class="filter-field">स्थिति
+              <select id="directory-status-filter">
+                <option value="">सबै स्थिति</option><option value="pending">Review</option><option value="published">Published</option><option value="rejected">Rejected</option>
+              </select>
+            </label>
+          </div>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>व्यवसाय</th><th>Category</th><th>स्थान</th><th>फोन / इमेल</th><th>प्रोफाइल / भुक्तानी</th><th>स्थिति</th><th>कार्य</th></tr></thead>
+            <tbody id="directory-table-body"><tr><td colspan="7" class="empty-cell">Business listings लोड हुँदैछ…</td></tr></tbody>
+          </table></div></div>
+        </section>
+
+        <section id="jobs-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">EMPLOYMENT DESK</p>
+              <h2>Jobs</h2>
+              <p class="muted">Vacancy समीक्षा, प्रकाशन, सम्पादन र बन्द गर्ने काम।</p>
+            </div>
+            <button id="refresh-jobs" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div id="jobs-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel filters-panel">
+            <label class="search-field"><span class="visually-hidden">Vacancy खोज्नुहोस्</span><input id="jobs-search" type="search" placeholder="Vacancy वा company खोज्नुहोस्"></label>
+            <label class="filter-field">स्थिति
+              <select id="jobs-status-filter">
+                <option value="">सबै स्थिति</option><option value="pending">Review</option><option value="published">Available</option><option value="rejected">Rejected</option><option value="closed">Closed</option>
+              </select>
+            </label>
+          </div>
+          <div class="panel table-panel">
+            <div class="table-scroll"><table>
+              <thead><tr><th>Vacancy</th><th>Company / Category</th><th>स्थान</th><th>स्थिति</th><th>कार्य</th></tr></thead>
+              <tbody id="jobs-table-body"><tr><td colspan="5" class="empty-cell">Vacancy लोड हुँदैछ…</td></tr></tbody>
+            </table></div>
+          </div>
+          <div class="support-grid">
+            <article class="panel support-card"><span class="pill unavailable">अहिले उपलब्ध छैन</span><h3>Company / Employer management</h3><p>Employer accounts र company profile व्यवस्थापनका लागि account-management API उपलब्ध छैन।</p></article>
+            <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Applications & CV/Resume</h3><p>CV सहितका रोजगारी आवेदन, जिम्मेवार staff, follow-up र स्थिति <strong>Applications & Enquiries</strong> मा हेर्नुहोस्।</p></article>
+          </div>
+        </section>
+
+        <section id="marketplace-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">MARKETPLACE DESK</p>
+              <h2>Buy & Sell</h2>
+              <p class="muted">Listings को समीक्षा, सम्पादन, उपलब्धता र हटाउने काम।</p>
+            </div>
+            <button id="refresh-marketplace" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div id="marketplace-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel filters-panel">
+            <label class="search-field"><span class="visually-hidden">Listing खोज्नुहोस्</span><input id="marketplace-search" type="search" placeholder="Listing, category वा seller खोज्नुहोस्"></label>
+            <label class="filter-field">स्थिति
+              <select id="marketplace-status-filter">
+                <option value="">सबै स्थिति</option><option value="pending">Review</option><option value="published">Available</option><option value="sold">Sold</option><option value="rejected">Rejected</option>
+              </select>
+            </label>
+          </div>
+          <div class="panel table-panel">
+            <div class="table-scroll"><table>
+              <thead><tr><th>Listing</th><th>Category</th><th>Location</th><th>Seller</th><th>स्थिति</th><th>कार्य</th></tr></thead>
+              <tbody id="marketplace-table-body"><tr><td colspan="6" class="empty-cell">Listings लोड हुँदैछ…</td></tr></tbody>
+            </table></div>
+          </div>
+          <div class="support-grid">
+            <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Buyer requests</h3><p>किनबेचका किनुको अनुरोधहरू, जिम्मेवार staff, follow-up र स्थिति <strong>Applications & Enquiries</strong> मा हेर्नुहोस्।</p></article>
+            <article class="panel support-card"><span class="pill unavailable">अहिले उपलब्ध छैन</span><h3>Reports & suspicious listings</h3><p>Listing report, moderation flags र suspicious listing detection का लागि backend workflow उपलब्ध छैन।</p></article>
+          </div>
+        </section>
+
+        <section id="enquiries-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">INBOX & FOLLOW-UP</p>
+              <h2>Leads & Enquiries</h2>
+              <p class="muted">रोजगारी आवेदन, किनुको अनुरोध, व्यवसाय सोधपुछ, सम्पर्क र अनुसन्धान अनुरोध एउटै ठाउँबाट हेर्नुहोस् — जिम्मेवार staff तोक्नुहोस्, follow-up मिति राख्नुहोस्, CV डाउनलोड गर्नुहोस् र स्थिति अद्यावधिक गर्नुहोस्।</p>
+            </div>
+            <button id="refresh-enquiries" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div id="enquiries-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel filters-panel">
+            <label class="search-field"><span class="visually-hidden">Request खोज्नुहोस्</span><input id="enquiries-search" type="search" placeholder="नाम, इमेल, reference, विषय वा विवरण खोज्नुहोस्"></label>
+            <label class="filter-field">अनुरोधको प्रकार
+              <select id="enquiry-type-filter">
+                <option value="">सबै उपलब्ध अनुरोध</option><option value="job_application">Job Applications</option><option value="buy_request">Buy Requests</option><option value="business_enquiry">Business Enquiries</option><option value="contact">Contact requests</option><option value="research">Research requests</option>
+              </select>
+            </label>
+            <label class="filter-field">स्थिति
+              <select id="enquiry-status-filter">
+                <option value="">सबै स्थिति</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="resolved">Resolved / completed</option><option value="rejected">Rejected</option>
+              </select>
+            </label>
+          </div>
+          <div class="panel table-panel">
+            <div class="table-scroll"><table>
+              <thead><tr><th>सेवा / विवरण</th><th>Reference</th><th>सम्पर्क</th><th>प्रकार</th><th>प्राप्त मिति</th><th>Assign / Follow-up</th><th>स्थिति</th></tr></thead>
+              <tbody id="enquiries-table-body"><tr><td colspan="7" class="empty-cell">अनुरोध लोड हुँदैछ…</td></tr></tbody>
+            </table></div>
+          </div>
+          <div class="support-grid">
+            <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Job applications & Buy requests</h3><p>फिल्टरमा "Job Applications" वा "Buy Requests" छान्नुहोस् — आवेदनसँगै CV डाउनलोड, status र follow-up एउटै टेबलमा।</p></article>
+            <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Notifications</h3><p>नयाँ आवेदन/अनुरोध आउँदा माथि 🔔 bell मा सूचना देखिन्छ। इमेल (SMTP) सक्रिय भए सूचना NOTIFY_EMAIL मा पनि जान्छ।</p></article>
+          </div>
+        </section>
+
+        <section id="payments-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">BILLING & MEMBERSHIP</p>
+              <h2>Payments & Premium</h2>
+              <p class="muted">Payment transactions, invoices, refunds र premium renewals व्यवस्थापन।</p>
+            </div>
+            <div class="heading-actions">
+              <button id="new-payment-button" class="button primary" type="button">＋ Payment</button>
+              <button id="new-subscription-button" class="button secondary" type="button">＋ Premium</button>
+            </div>
+          </div>
+          <div id="payments-message" class="notice" role="status" aria-live="polite"></div>
+          <article class="panel gateway-panel">
+            <div class="panel-title">
+              <div><p class="eyebrow">ONLINE COLLECTION</p><h3>Payment gateway settings</h3></div>
+              <span class="pill unavailable">Secret keys server environment मा मात्र</span>
+            </div>
+            <p class="muted">eSewa र Khalti checkout उपलब्ध छन्। Gateway merchant secret सुरक्षित server environment मा configure गरेर मात्रै enable गर्नुहोस्।</p>
+            <div id="gateway-settings" class="gateway-settings"></div>
+          </article>
+          <div class="subsection-heading"><h3>Payment records</h3><button id="refresh-payments" class="button secondary" type="button">↻ Refresh</button></div>
+          <div class="panel filters-panel">
+            <label class="filter-field">स्थिति
+              <select id="payment-status-filter"><option value="">सबै स्थिति</option><option value="pending">Pending</option><option value="success">Success</option><option value="failed">Failed</option><option value="refunded">Refunded</option></select>
+            </label>
+            <label class="filter-field">प्रकार
+              <select id="payment-type-filter"><option value="">सबै प्रकार</option><option value="payment">Payment</option><option value="renewal">Renewal</option><option value="refund">Refund</option></select>
+            </label>
+          </div>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>Reference / Invoice</th><th>Customer</th><th>Purpose</th><th>Amount</th><th>Gateway / Type</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="payments-table-body"><tr><td colspan="7" class="empty-cell">Payment records लोड हुँदैछ…</td></tr></tbody>
+          </table></div></div>
+          <div class="subsection-heading"><h3>Premium activations & renewals</h3><button id="refresh-premium" class="button secondary" type="button">↻ Refresh</button></div>
+          <div class="panel filters-panel">
+            <label class="filter-field">स्थिति
+              <select id="premium-status-filter"><option value="">सबै स्थिति</option><option value="pending">Pending</option><option value="active">Active</option><option value="expired">Expired</option><option value="cancelled">Cancelled</option></select>
+            </label>
+          </div>
+          <div class="subsection-heading"><h3>Directory premium expiry notifications</h3></div>
+          <div id="premium-notification-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>व्यवसाय / इमेल</th><th>Reminder</th><th>Expiry</th><th>Email delivery</th><th>पठाइएको</th></tr></thead>
+            <tbody id="premium-notifications-body"><tr><td colspan="5" class="empty-cell">Expiry notifications लोड हुँदैछन्…</td></tr></tbody>
+          </table></div></div>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>ग्राहक / Plan</th><th>स्थिति</th><th>Start date</th><th>Expiry</th><th>Auto-renew</th><th>Action</th></tr></thead>
+            <tbody id="premium-table-body"><tr><td colspan="6" class="empty-cell">Premium records लोड हुँदैछ…</td></tr></tbody>
+          </table></div></div>
+          <p class="module-note">Directory premium reminders ३०, ७ र १ दिन अघि पठाइन्छ। अवधि सकिएपछि listing प्रकाशित नै रहन्छ, तर featured rank र premium-only profile सुविधाहरू हटेर Free listing बन्छ। Renewal को payment पुष्टि भएपछि अवधि स्वतः थपिन्छ। Auto-renewal का लागि saved payment authorization नभएकाले charge स्वतः काटिँदैन।</p>
+          <p class="module-note">Refund record बनाउँदा accounting entry मात्र सुरक्षित हुन्छ; वास्तविक gateway refund provider को merchant portal बाट गर्नुपर्छ।</p>
+        </section>
+
+        <section id="advertising-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ADVERTISING DESK</p>
+              <h2>Advertising Management</h2>
+              <p class="muted">Ad spaces, banners, sponsored content, scheduling र campaign reporting।</p>
+            </div>
+            <div class="heading-actions"><a class="button secondary" href="/api/v1/ads/report.csv" id="ads-report-download">↓ Campaign report CSV</a><button id="new-ad-button" class="button primary" type="button">＋ नयाँ Ad</button></div>
+          </div>
+          <div id="ads-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel filters-panel">
+            <label class="search-field"><span class="visually-hidden">Ad खोज्नुहोस्</span><input id="ads-search" type="search" placeholder="Campaign वा advertiser खोज्नुहोस्"></label>
+            <label class="filter-field">स्थिति
+              <select id="ads-status-filter"><option value="">सबै स्थिति</option><option value="pending">Pending</option><option value="active">Active</option><option value="inactive">Paused</option><option value="rejected">Rejected</option><option value="expired">Expired</option></select>
+            </label>
+            <button id="refresh-ads" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>Campaign / Banner</th><th>Advertiser</th><th>Ad space</th><th>Dates</th><th>Device</th><th>Impressions / Clicks</th><th>Status / Actions</th></tr></thead>
+            <tbody id="ads-table-body"><tr><td colspan="7" class="empty-cell">Ad campaigns लोड हुँदैछ…</td></tr></tbody>
+          </table></div></div>
+          <div class="subsection-heading"><h3>Placement availability & pricing</h3><p class="muted">NPR प्रति दिन। निष्क्रिय placement मा नयाँ booking लिन सकिँदैन।</p></div>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>Placement / format</th><th>Dimensions</th><th>Booking mode</th><th>Daily price (NPR)</th><th>Cooldown (hours)</th><th>Booking</th><th>Action</th></tr></thead>
+            <tbody id="ad-spaces-table-body"><tr><td colspan="7" class="empty-cell">Ad placements लोड हुँदैछन्…</td></tr></tbody>
+          </table></div></div>
+          <div class="subsection-heading"><h3>Advertiser accounts</h3><p class="muted">Campaign पेश गरेका business accounts सक्रिय वा निष्क्रिय गर्नुहोस्।</p></div>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>Advertiser</th><th>Email / Phone</th><th>Campaigns</th><th>स्थिति</th><th>Action</th></tr></thead>
+            <tbody id="ad-advertisers-table-body"><tr><td colspan="5" class="empty-cell">Advertiser accounts लोड हुँदैछन्…</td></tr></tbody>
+          </table></div></div>
+        </section>
+
+        <section id="analytics-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div><p class="eyebrow">FIRST-PARTY REPORTING</p><h2>Analytics & Reports</h2><p class="muted">Visitors, page views र campaign activity को aggregate summary।</p></div>
+            <div class="heading-actions"><select id="analytics-days" aria-label="Report period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select><a id="download-report" class="button secondary" href="#">↓ Download CSV</a></div>
+          </div>
+          <div id="analytics-message" class="notice" role="status" aria-live="polite"></div>
+          <div id="analytics-grid" class="metric-grid"></div>
+          <div class="support-grid">
+            <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Job applications & Buy & Sell enquiries</h3><p>आवेदन र किनुको अनुरोधका लागि फारम र reference-based tracking सुरु भइसकेको छ; गणना <strong>Overview</strong> र <strong>Applications & Enquiries</strong> मा देखिन्छ।</p></article>
+            <article class="panel support-card"><span class="pill unavailable">अहिले उपलब्ध छैन</span><h3>Premium conversion attribution</h3><p>Paid premium transactions गणना हुन्छन्; ad/source attribution अहिले track हुँदैन।</p></article>
+          </div>
+          <div class="subsection-heading"><h3>News performance</h3></div>
+          <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>News</th><th>Clicks</th></tr></thead><tbody id="top-news-table"><tr><td colspan="2" class="empty-cell">Report लोड हुँदैछ…</td></tr></tbody></table></div></div>
+          <div class="subsection-heading"><h3>Visitor profiles</h3><p class="muted">नाम, सम्पर्क र रुचि विवरण हेर्न leads.manage अनुमति चाहिन्छ।</p></div>
+          <div id="visitor-profiles-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>Name</th><th>Email / Phone</th><th>Interest</th><th>Tracking consent</th><th>Page views</th><th>Clicks</th><th>50% scrolls</th><th>Last activity</th></tr></thead>
+            <tbody id="visitor-profiles-table"><tr><td colspan="8" class="empty-cell">Visitor profiles लोड हुँदैछ…</td></tr></tbody>
+          </table></div></div>
+        </section>
+
+        <section id="media-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div><p class="eyebrow">ASSET LIBRARY</p><h2>Media Library</h2><p class="muted">Images, videos, logos र documents खोज्नुहोस्, replace वा delete गर्नुहोस्।</p></div>
+            <label class="button primary upload-button">＋ Upload file<input id="media-upload" type="file" accept="image/*,video/mp4,video/webm,.pdf,.doc,.docx" hidden></label>
+          </div>
+          <div id="media-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="storage-summary panel"><div><strong id="storage-file-count">—</strong><span>Files</span></div><div><strong id="storage-used">—</strong><span>Storage used</span></div><span class="muted">25MB प्रति file अधिकतम · Private submission attachments अलग सुरक्षित छन्</span></div>
+          <div class="panel filters-panel">
+            <label class="search-field"><span class="visually-hidden">File search</span><input id="media-search" type="search" placeholder="Filename खोज्नुहोस्"></label>
+            <label class="filter-field">Folder / Type<select id="media-module-filter"><option value="">सबै media</option><option value="media">Media Library</option><option value="news">News</option><option value="ads">Ads</option><option value="jobs">Jobs</option><option value="directory">Directory</option><option value="buysell">Buy & Sell</option><option value="avatars">Avatars / Logos</option></select></label>
+            <button id="refresh-media" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>File</th><th>Folder / MIME</th><th>Size</th><th>Added</th><th>Actions</th></tr></thead><tbody id="media-table-body"><tr><td colspan="5" class="empty-cell">Files लोड हुँदैछ…</td></tr></tbody></table></div></div>
+        </section>
+
+        <section id="users-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ACCOUNT CONTROL</p>
+              <h2>Users & Accounts</h2>
+              <p class="muted">Users, employers, sellers, business owners र admins का account अवस्था र password व्यवस्थापन गर्नुहोस्।</p>
+            </div>
+            <button id="refresh-users" class="button secondary" type="button">↻ Refresh</button>
+          </div>
+          <div id="users-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel filters-panel">
+            <label class="search-field">
+              <span class="visually-hidden">Account खोज्नुहोस्</span>
+              <input id="users-search" type="search" placeholder="नाम, इमेल वा फोन खोज्नुहोस्">
+            </label>
+            <label class="filter-field">Account प्रकार
+              <select id="users-category-filter">
+                <option value="all">सबै account</option>
+                <option value="user">Users</option>
+                <option value="employer">Employers</option>
+                <option value="seller">Sellers</option>
+                <option value="business_owner">Business owners</option>
+                <option value="admin">Admins</option>
+              </select>
+            </label>
+            <label class="filter-field">Login स्थिति
+              <select id="users-status-filter">
+                <option value="all">सबै अवस्था</option>
+                <option value="active">Active</option>
+                <option value="inactive">Blocked / Deactivated</option>
+              </select>
+            </label>
+          </div>
+          <div class="panel table-panel">
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>Account</th><th>प्रकार</th><th>Login अवस्था</th><th>सिर्जना मिति</th><th>Password / Account control</th></tr></thead>
+                <tbody id="users-table-body"><tr><td colspan="5" class="empty-cell">Accounts लोड हुँदैछन्…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="account-pagination">
+            <span id="users-pagination-label" class="muted"></span>
+            <div>
+              <button id="users-page-prev" class="button secondary" type="button">← अघिल्लो</button>
+              <button id="users-page-next" class="button secondary" type="button">अर्को →</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="roles-management" class="dashboard-section news-section">
+          <div class="section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>Admin Roles & Permissions</h2><p class="muted">Staff लाई role assign गरेर त्यही role का अनुमति भएका API मा मात्र access दिनुहोस्।</p></div><button id="refresh-roles" class="button secondary" type="button">↻ Refresh</button></div>
+          <div id="roles-message" class="notice" role="status" aria-live="polite"></div>
+          <article class="panel invite-panel">
+            <h3>नयाँ staff आमन्त्रण</h3>
+            <form id="staff-invite-form" class="invite-form">
+              <label>पूरा नाम<input name="fullName" required minlength="2" maxlength="200"></label>
+              <label>इमेल<input name="email" type="email" required></label>
+              <label>अस्थायी पासवर्ड<input name="temporaryPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+              <label>Role<select name="roleKey" id="invite-role-select" required></select></label>
+              <button class="button primary" type="submit">Invite staff</button>
+            </form>
+          </article>
+          <div class="subsection-heading"><h3>Roles & permissions</h3></div>
+          <div id="role-cards" class="role-grid"></div>
+          <div class="subsection-heading"><h3>Staff access</h3></div>
+          <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>Staff member</th><th>Current roles</th><th>Assign a role</th></tr></thead><tbody id="staff-table-body"><tr><td colspan="3" class="empty-cell">Staff लोड हुँदैछ…</td></tr></tbody></table></div></div>
+        </section>
+
+        <section id="security-management" class="dashboard-section news-section">
+          <div class="section-heading"><div><p class="eyebrow">ACTIVITY & SECURITY</p><h2>Activity & Security</h2><p class="muted">Admin activity log, login history, sessions, backups र security settings।</p></div><button id="refresh-security" class="button secondary" type="button">↻ Refresh</button></div>
+          <div id="security-message" class="notice" role="status" aria-live="polite"></div>
+
+          <div class="subsection-heading"><h3>Security overview</h3></div>
+          <div id="security-settings-grid" class="metric-grid"></div>
+
+          <div class="subsection-heading"><h3>Active sessions</h3><p class="muted">Logged-in sessions अहिले लगइन गरेका प्रयोगकर्ताहरू हुन्। Revoke गर्दा त्यो प्रयोगकर्तालाई पुनः लगइन गर्नुपर्नेछ।</p></div>
+          <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>User</th><th>IP</th><th>Device</th><th>Login time</th><th>Expires</th><th>Action</th></tr></thead><tbody id="sessions-table-body"><tr><td colspan="6" class="empty-cell">Sessions लोड हुँदैछन्…</td></tr></tbody></table></div></div>
+
+          <div class="subsection-heading"><h3>Login history</h3><label class="filter-field">Status
+            <select id="login-status-filter"><option value="">सबै</option><option value="success">Success</option><option value="failed">Failed</option></select>
+          </label></div>
+          <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>User / Email</th><th>Status</th><th>Reason</th><th>IP</th><th>Device</th><th>Time</th></tr></thead><tbody id="login-history-table-body"><tr><td colspan="6" class="empty-cell">Login history लोड हुँदैछ…</td></tr></tbody></table></div></div>
+
+          <div class="subsection-heading"><h3>Admin activity log</h3><p class="muted">कसले के गर्यो र कहिले — सबै admin कार्यहरू।</p></div>
+          <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>Actor</th><th>Action</th><th>Entity</th><th>Summary</th><th>IP</th><th>Time</th></tr></thead><tbody id="activity-table-body"><tr><td colspan="6" class="empty-cell">Activity log लोड हुँदैछ…</td></tr></tbody></table></div></div>
+
+          <div class="subsection-heading"><h3>Backups</h3><p class="muted">Database backup बनाउनुहोस्, डाउनलोड गर्नुहोस् वा restore गर्नुहोस्। pg_dump/psql आवश्यक पर्छ।</p></div>
+          <div class="heading-actions" style="margin-bottom:12px;"><button id="create-backup" class="button primary" type="button">↓ Create backup</button></div>
+          <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>File</th><th>Size</th><th>Created</th><th>Actions</th></tr></thead><tbody id="backups-table-body"><tr><td colspan="4" class="empty-cell">Backups लोड हुँदैछन्…</td></tr></tbody></table></div></div>
+        </section>
+
+        <section id="future-services" class="dashboard-section news-section">
+          <div class="section-heading"><div><p class="eyebrow">ROADMAP</p><h2>Future Services</h2><p class="muted">4P को सम्पूर्ण Control Center — यस architecture मा थप्न सकिने सबै सेवाहरू। हरेक सेवा आफ्नै module, permission र migration सँग थपिन्छ।</p></div></div>
+          <div id="future-services-grid" class="support-grid">
+            <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>4P Research</h3><p>Research requests, reports र findings management। <code>research_requests</code> table, <code>research.manage</code> permission र <code>research_editor</code> role पहिले नै छन्। Research dashboard थप्न बाँकी।</p></article>
+            <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>4P TV</h3><p>Video content, episodes र live streams। Service enquiry मा <code>4p_tv</code> type पहिले नै छ। Video library र player integration थप्न बाँकी।</p></article>
+            <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>Newsletter</h3><p>Subscriber management, campaigns र scheduling। <code>newsletter_subscribers</code> table र <code>newsletter.manage</code> permission पहिले नै छ। Campaign composer थप्न बाँकी।</p></article>
+            <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>AI News Desk</h3><p>RSS / API / Webhook स्रोतबाट संकलन, duplicate हटाउने, AI Nepali summary / rewrite, category + tags र सम्पादकीय review queue। Admin → <strong>AI News Desk</strong> मा हेर्नुहोस्।</p></article>
+            <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>Business Stories</h3><p>In-depth business features र sponsored stories। <code>business_story</code> service type र <code>sponsored_business_article</code> ad space पहिले नै छ। Editorial workflow थप्न बाँकी।</p></article>
+            <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>Digital Services</h3><p>Digital marketing, web development र brand solutions। <code>digital_media</code> interest र <code>website_digital_services</code> service type पहिले नै छ। Service catalog थप्न बाँकी।</p></article>
+            <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>CRM</h3><p>Customer relationships, pipeline र follow-ups। <code>visitor_profiles</code>, <code>leads.manage</code> permission र unified enquiries पहिले नै छन्। Pipeline stages र deal tracking थप्न बाँकी।</p></article>
+            <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>Advanced Analytics</h3><p>Cohorts, funnels, revenue attribution र custom dashboards। <code>analytics_events</code>, <code>analytics.view</code> permission र CSV export पहिले नै छ। Advanced visualizations थप्न बाँकी।</p></article>
+          </div>
+          <div class="module-note">Architecture principle: हरेक नयाँ सेवा आफ्नै migration (table + permissions), module route, controller, validator र admin section सँग थपिन्छ — मौजूदा modules मा कुनै परिवर्तन नगरी। <code>roles</code>, <code>permissions</code>, <code>role_permissions</code> tables ले multi-role staff लाई नयाँ सेवाको access तुरुन्तै दिन सक्छन्। Activity log र notification system ले नयाँ actions पनि स्वतः track गर्छ।</div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="article-dialog" class="article-dialog">
+    <form id="article-form" method="dialog">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">EDITORIAL DESK</p><h2 id="article-dialog-title">नयाँ समाचार</h2></div>
+        <button id="close-article-dialog" class="icon-button" type="button" aria-label="बन्द">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="span-2">शीर्षक *
+          <input name="title" required minlength="3" maxlength="300">
+        </label>
+        <label>Category *
+          <input name="category" list="news-categories" required maxlength="120">
+          <datalist id="news-categories">
+            <option value="राजनीति"><option value="अर्थतन्त्र"><option value="समाज"><option value="प्रविधि"><option value="शिक्षा"><option value="स्वास्थ्य"><option value="खेलकुद">
+          </datalist>
+        </label>
+        <label>लेखक
+          <input name="author" maxlength="200">
+        </label>
+        <label class="span-2">Source / स्रोत
+          <input name="source" maxlength="300">
+        </label>
+        <label class="span-2">सारांश
+          <textarea name="summary" rows="2" maxlength="1000"></textarea>
+        </label>
+        <label class="span-2">समाचारको मुख्य सामग्री *
+          <textarea name="body" rows="7" required></textarea>
+        </label>
+        <label class="span-2">Image URL
+          <input name="image_url" type="url" placeholder="https://…">
+        </label>
+        <label class="span-2">Video URL
+          <input name="video_url" type="url" placeholder="https://…">
+        </label>
+        <label>SEO title
+          <input name="seo_title" maxlength="300">
+        </label>
+        <label>SEO description
+          <textarea name="seo_description" rows="2" maxlength="1000"></textarea>
+        </label>
+        <label class="span-2">Tags (comma separated)
+          <input name="tags" maxlength="400" placeholder="राजनीति, संसद">
+        </label>
+        <label>Workflow स्थिति
+          <select name="status">
+            <option value="draft">Draft</option>
+            <option value="pending">Review queue</option>
+            <option value="published">Publish</option>
+            <option value="scheduled">Scheduled</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </label>
+        <label>Latest / Popular / Trending
+          <select name="editorial_track">
+            <option value="latest">Latest</option>
+            <option value="popular">Popular</option>
+            <option value="trending">Trending</option>
+          </select>
+        </label>
+        <label class="span-2">प्रकाशन समय
+          <input name="scheduled_at" type="datetime-local">
+          <small>Scheduled चयन गरेपछि तोकिएको समयमा प्रकाशित हुनेछ।</small>
+        </label>
+        <fieldset class="check-group span-2">
+          <legend>सम्पादकीय विशेषता</legend>
+          <label><input name="is_featured" type="checkbox"> Featured news</label>
+          <label><input name="is_breaking" type="checkbox"> Breaking news</label>
+          <label><input name="ai_generated" type="checkbox"> AI-generated content</label>
+        </fieldset>
+        <label class="span-2">AI content review
+          <select name="ai_review_status">
+            <option value="unreviewed">समीक्षा बाँकी</option>
+            <option value="approved">समीक्षा स्वीकृत</option>
+            <option value="needs_revision">सुधार आवश्यक</option>
+          </select>
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <p id="article-form-message" class="notice" role="status" aria-live="polite"></p>
+        <button id="cancel-article" class="button secondary" type="button">रद्द गर्नुहोस्</button>
+        <button class="button primary" type="submit">सेभ गर्नुहोस्</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="news-source-dialog" class="article-dialog">
+    <form id="news-source-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">NEWS SOURCES</p><h2 id="news-source-dialog-title">नयाँ स्रोत</h2></div>
+        <button class="icon-button" data-close-dialog="news-source-dialog" type="button" aria-label="बन्द">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="span-2">नाम *<input name="name" required minlength="2" maxlength="200"></label>
+        <label>प्रकार *
+          <select name="source_type">
+            <option value="rss">RSS / Atom</option>
+            <option value="api">JSON API</option>
+            <option value="webhook">Webhook (inbound)</option>
+          </select>
+        </label>
+        <label>Category hint
+          <input name="category_hint" list="news-categories" maxlength="120">
+        </label>
+        <label class="span-2">Feed URL
+          <input name="url" type="url" placeholder="https://example.com/rss.xml">
+          <small>Webhook स्रोतका लागि खाली छोड्नुहोस् — token स्वतः बन्छ।</small>
+        </label>
+        <label>भाषा<input name="language" maxlength="20" value="ne"></label>
+        <label>संकलन अन्तराल (मिनेट)<input name="fetch_interval_minutes" type="number" min="5" max="1440" value="30"></label>
+        <fieldset class="check-group span-2">
+          <legend>विकल्प</legend>
+          <label><input name="is_active" type="checkbox" checked> सक्रिय</label>
+          <label><input name="auto_analyze" type="checkbox" checked> संकलनपछि स्वतः AI analysis</label>
+          <label><input name="auto_publish" type="checkbox"> समीक्षा नगरी स्वतः प्रकाशित</label>
+        </fieldset>
+        <p id="news-source-token" class="muted span-2" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <p id="news-source-form-message" class="notice" role="status" aria-live="polite"></p>
+        <button class="button secondary" data-close-dialog="news-source-dialog" type="button">रद्द गर्नुहोस्</button>
+        <button class="button primary" type="submit">सेभ गर्नुहोस्</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="ai-draft-dialog" class="article-dialog">
+    <form id="ai-draft-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">AI DRAFT</p><h2>सामग्रीबाट AI draft</h2></div>
+        <button class="icon-button" data-close-dialog="ai-draft-dialog" type="button" aria-label="बन्द">×</button>
+      </div>
+      <div class="form-grid">
+        <label>स्रोत नाम<input name="source_name" maxlength="200" placeholder="Manual entry"></label>
+        <label>स्रोत URL<input name="source_url" type="url"></label>
+        <label class="span-2">शीर्षक (वैकल्पिक)<input name="title" maxlength="300"></label>
+        <label class="span-2">सामग्री *<textarea name="content" rows="8" required minlength="20" maxlength="100000"></textarea></label>
+        <label>Category hint<input name="category_hint" list="news-categories" maxlength="120"></label>
+        <label>भाषा<input name="language" maxlength="20" value="ne"></label>
+        <label class="span-2">Image URL<input name="image_url" type="url" placeholder="https://…"></label>
+      </div>
+      <div class="dialog-actions">
+        <p id="ai-draft-form-message" class="notice" role="status" aria-live="polite"></p>
+        <button class="button secondary" data-close-dialog="ai-draft-dialog" type="button">रद्द गर्नुहोस्</button>
+        <button class="button primary" type="submit">AI draft बनाउनुहोस्</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="ai-ingest-dialog" class="article-dialog">
+    <form id="ai-ingest-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">AI REVIEW</p><h2 id="ai-ingest-dialog-title">AI draft समीक्षा</h2></div>
+        <button class="icon-button" data-close-dialog="ai-ingest-dialog" type="button" aria-label="बन्द">×</button>
+      </div>
+      <p id="ai-ingest-meta" class="muted"></p>
+      <div class="form-grid">
+        <label class="span-2">AI शीर्षक<input name="ai_title" maxlength="300"></label>
+        <label class="span-2">AI सारांश<textarea name="ai_summary" rows="2" maxlength="1000"></textarea></label>
+        <label class="span-2">AI मुख्य सामग्री<textarea name="ai_body" rows="8"></textarea></label>
+        <label>Category<input name="ai_category" list="news-categories" maxlength="120"></label>
+        <label>Tags (comma separated)<input name="ai_tags" maxlength="400"></label>
+        <label>SEO title<input name="ai_seo_title" maxlength="300"></label>
+        <label>SEO description<input name="ai_seo_description" maxlength="1000"></label>
+        <label>Workflow स्थिति
+          <select name="status">
+            <option value="pending">Review queue</option>
+            <option value="draft">Draft</option>
+            <option value="published">Publish</option>
+            <option value="scheduled">Scheduled</option>
+          </select>
+        </label>
+        <label>प्रकाशन समय<input name="scheduled_at" type="datetime-local"></label>
+        <fieldset class="check-group span-2">
+          <legend>सम्पादकीय विशेषता</legend>
+          <label><input name="is_featured" type="checkbox"> Featured</label>
+          <label><input name="is_breaking" type="checkbox"> Breaking</label>
+        </fieldset>
+        <label class="span-2">AI / editor टिप्पणी<textarea name="ai_notes" rows="2" maxlength="2000"></textarea></label>
+      </div>
+      <div class="dialog-actions">
+        <p id="ai-ingest-form-message" class="notice" role="status" aria-live="polite"></p>
+        <button id="ai-ingest-reject" class="button secondary" type="button">Reject</button>
+        <button id="ai-ingest-reanalyze" class="button secondary" type="button">↻ पुनः Analysis</button>
+        <button id="ai-ingest-save" class="button secondary" type="button">सेभ</button>
+        <button id="ai-ingest-approve" class="button secondary" type="button">स्वीकृत</button>
+        <button class="button primary" type="submit">Article मा Convert</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="record-dialog" class="article-dialog">
+    <form id="record-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow" id="record-dialog-eyebrow">MANAGEMENT</p><h2 id="record-dialog-title">सम्पादन</h2></div>
+        <button id="close-record-dialog" class="icon-button" type="button" aria-label="बन्द">×</button>
+      </div>
+      <div id="record-form-fields" class="form-grid"></div>
+      <div class="dialog-actions">
+        <p id="record-form-message" class="notice" role="status" aria-live="polite"></p>
+        <button id="cancel-record" class="button secondary" type="button">रद्द गर्नुहोस्</button>
+        <button class="button primary" type="submit">सेभ गर्नुहोस्</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="payment-dialog" class="article-dialog compact-dialog">
+    <form id="payment-form">
+      <div class="dialog-heading"><div><p class="eyebrow">BILLING</p><h2>Payment record</h2></div><button class="icon-button" data-close-dialog="payment-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="form-grid">
+        <label>Customer name *<input name="customer_name" required minlength="2" maxlength="200"></label>
+        <label>Customer email<input name="customer_email" type="email"></label>
+        <label>Amount (NPR) *<input name="amount" type="number" min="0" step="0.01" required></label>
+        <label>Transaction type<select name="transaction_type"><option value="payment">Payment / activation</option><option value="renewal">Renewal</option></select></label>
+        <label>Purpose<select name="purpose"><option value="premium">Premium</option><option value="advertising">Advertising</option><option value="business">Business</option><option value="jobs">Jobs</option><option value="other">Other</option></select></label>
+        <label>Gateway<select name="gateway"><option value="manual">Manual record</option><option value="esewa">eSewa</option><option value="khalti">Khalti</option></select></label>
+        <label>Linked premium subscription ID<input name="subscription_id" type="text" placeholder="Optional UUID"></label>
+        <label>Invoice number<input name="invoice_number" maxlength="100"></label>
+        <label>Notes<input name="notes" maxlength="5000"></label>
+      </div>
+      <div class="dialog-actions"><p id="payment-form-message" class="notice" role="status" aria-live="polite"></p><button class="button secondary" data-close-dialog="payment-dialog" type="button">रद्द गर्नुहोस्</button><button class="button primary" type="submit">सेभ गर्नुहोस्</button></div>
+    </form>
+  </dialog>
+  <dialog id="refund-dialog" class="article-dialog compact-dialog">
+    <form id="refund-form">
+      <div class="dialog-heading"><div><p class="eyebrow">REFUND RECORD</p><h2>Refund entry</h2></div><button class="icon-button" data-close-dialog="refund-dialog" type="button" aria-label="बन्द">×</button></div>
+      <p id="refund-payment-summary" class="muted"></p>
+      <label>Refund amount (NPR) *<input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label>Refund reference *<input name="payment_ref" required minlength="2" maxlength="100"></label>
+      <label>Notes<input name="notes" maxlength="5000"></label>
+      <div class="dialog-actions"><p id="refund-form-message" class="notice" role="status" aria-live="polite"></p><button class="button secondary" data-close-dialog="refund-dialog" type="button">रद्द गर्नुहोस्</button><button class="button primary" type="submit">Refund record सेभ</button></div>
+    </form>
+  </dialog>
+  <dialog id="subscription-dialog" class="article-dialog compact-dialog">
+    <form id="subscription-form">
+      <div class="dialog-heading"><div><p class="eyebrow">PREMIUM MEMBERSHIP</p><h2>Premium activation</h2></div><button class="icon-button" data-close-dialog="subscription-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="form-grid">
+        <label>Customer type<select name="customer_type"><option value="business">Business</option><option value="employer">Employer</option><option value="listing">Listing</option><option value="other">Other</option></select></label>
+        <label>Customer name *<input name="customer_name" required minlength="2" maxlength="200"></label>
+        <label>Customer email<input name="customer_email" type="email"></label>
+        <label>Plan name *<input name="plan_name" required minlength="2" maxlength="120"></label>
+        <label>Renewal period<select name="renewal_period"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option><option value="custom">Custom</option></select></label>
+        <label>Expiry date<input name="expires_at" type="datetime-local"></label>
+        <label>Status<select name="status"><option value="pending">Pending</option><option value="active">Active</option></select></label>
+        <label class="checkbox-label"><input name="auto_renew" type="checkbox"> Auto-renew enabled</label>
+      </div>
+      <div class="dialog-actions"><p id="subscription-form-message" class="notice" role="status" aria-live="polite"></p><button class="button secondary" data-close-dialog="subscription-dialog" type="button">रद्द गर्नुहोस्</button><button class="button primary" type="submit">सेभ गर्नुहोस्</button></div>
+    </form>
+  </dialog>
+  <dialog id="renewal-dialog" class="article-dialog compact-dialog">
+    <form id="renewal-form">
+      <div class="dialog-heading"><div><p class="eyebrow">PREMIUM RENEWAL</p><h2>Renew subscription</h2></div><button class="icon-button" data-close-dialog="renewal-dialog" type="button" aria-label="बन्द">×</button></div>
+      <p id="renewal-summary" class="muted"></p>
+      <div class="form-grid">
+        <label>Amount (NPR) *<input name="amount" type="number" min="0" step="0.01" required></label>
+        <label>Payment reference *<input name="payment_ref" required minlength="2" maxlength="100"></label>
+        <label>Gateway<select name="gateway"><option value="manual">Manual record</option></select></label>
+        <label>Invoice number<input name="invoice_number" maxlength="100"></label>
+        <label class="span-2">Notes<input name="notes" maxlength="5000"></label>
+      </div>
+      <div class="dialog-actions"><p id="renewal-form-message" class="notice" role="status" aria-live="polite"></p><button class="button secondary" data-close-dialog="renewal-dialog" type="button">रद्द गर्नुहोस्</button><button class="button primary" type="submit">Renew & record payment</button></div>
+    </form>
+  </dialog>
+  <dialog id="ad-dialog" class="article-dialog">
+    <form id="ad-form">
+      <div class="dialog-heading"><div><p class="eyebrow">ADVERTISING DESK</p><h2 id="ad-dialog-title">नयाँ campaign</h2></div><button class="icon-button" data-close-dialog="ad-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="form-grid">
+        <label class="span-2">Campaign title *<input name="title" required minlength="2" maxlength="240"></label>
+        <label>Advertiser *<input name="advertiser_name" required minlength="2" maxlength="200"></label>
+        <label>Advertiser email<input name="advertiser_email" type="email"></label>
+        <label>Advertiser phone<input name="advertiser_phone" maxlength="30"></label>
+        <label>Ad space<select name="ad_space"><option value="top_header_banner">Top Header Banner (1200 × 100)</option><option value="homepage_main_banner">Homepage Main Banner (970 × 250)</option><option value="homepage_standard_banner">Homepage Standard Banner (970 × 90)</option><option value="sidebar_premium_banner">Sidebar Premium Banner (300 × 600)</option><option value="sidebar_standard_banner">Sidebar Standard Banner (300 × 250)</option><option value="news_article_banner">News Article Banner (728 × 90)</option><option value="in_content_ad">In-Content / Mid-Article (Responsive)</option><option value="sticky_floating_ad">Sticky / Floating (Responsive)</option><option value="popup_ad">Popup (Responsive)</option><option value="full_screen_interstitial">Full-Screen Interstitial</option><option value="native_in_feed">Native / In-Feed</option><option value="sponsored_business_article">Sponsored Business Article</option><option value="featured_business_ad">Featured Business</option><option value="category_sponsorship">Category Sponsorship</option></select></label>
+        <label>Start date *<input name="start_date" type="date" required></label>
+        <label>End date *<input name="end_date" type="date" required></label>
+        <label>Status<select name="status"><option value="inactive">Paused</option><option value="pending">Pending</option><option value="active">Active</option><option value="rejected">Rejected</option></select></label>
+        <label>Review<select name="approval_status"><option value="pending">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label>
+        <label>Device targeting<select name="target_device"><option value="all">Mobile & Desktop</option><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+        <label class="span-2">Sponsored content<textarea name="sponsored_content" rows="3" maxlength="10000"></textarea></label>
+        <label>Sponsored link<input name="sponsored_url" type="text" placeholder="https://… or tel:…"></label>
+        <label>CTA label<input name="cta_label" maxlength="60"></label>
+        <label>Category<input name="category" maxlength="120"></label>
+        <label>Creative format<select name="creative_type"><option value="image">Image</option><option value="gif">GIF</option><option value="html5">HTML5 URL</option></select></label>
+        <label>HTML5 creative URL (HTTPS)<input name="creative_url" type="url"></label>
+        <label>Banner image (JPG, PNG, WebP, GIF; max 5MB)<input name="banner_file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+        <label>Banner URL (optional)<input name="banner_url" type="url"></label>
+        <label>Impressions<input name="impressions" type="number" min="0" step="1" value="0"></label>
+        <label>Clicks<input name="clicks" type="number" min="0" step="1" value="0"></label>
+      </div>
+      <div class="dialog-actions"><p id="ad-form-message" class="notice" role="status" aria-live="polite"></p><button class="button secondary" data-close-dialog="ad-dialog" type="button">रद्द गर्नुहोस्</button><button class="button primary" type="submit">सेभ गर्नुहोस्</button></div>
+    </form>
+  </dialog>
+  <dialog id="media-replace-dialog" class="article-dialog compact-dialog">
+    <form id="media-replace-form">
+      <div class="dialog-heading"><div><p class="eyebrow">MEDIA LIBRARY</p><h2>Replace file</h2></div><button class="icon-button" data-close-dialog="media-replace-dialog" type="button" aria-label="बन्द">×</button></div>
+      <p id="media-replace-name" class="muted"></p>
+      <label>नयाँ file<input name="file" type="file" required accept="image/*,video/mp4,video/webm,.pdf,.doc,.docx"></label>
+      <div class="dialog-actions"><p id="media-replace-message" class="notice" role="status" aria-live="polite"></p><button class="button secondary" data-close-dialog="media-replace-dialog" type="button">रद्द गर्नुहोस्</button><button class="button primary" type="submit">Replace</button></div>
+    </form>
+  </dialog>
+  <script defer src="assets/js/config.js?v=20261024"></script>
+  <script defer src="assets/js/admin.js?v=20261024"></script>
+</body>
+</html>

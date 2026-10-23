@@ -1,0 +1,26 @@
+{
+  "appName": "4P Media & Research Center",
+  "api": { "prefix": "/api/v1" },
+  "auth": {
+    "accessTokenTtlSeconds": 900,
+    "refreshTokenTtlDays": 30,
+    "bcryptCost": 12,
+    "passwordMinLength": 8,
+    "passwordMaxLength": 72,
+    "selfRegisterAccountTypes": ["public", "business"]
+  },
+  "uploads": {
+    "maxFileSizeMB": 10,
+    "modules": {
+      "news":        { "visibility": "public",  "allowedMime": ["image/jpeg", "image/png", "image/webp"], "upload": { "permission": "news.edit" } },
+      "ads":         { "visibility": "public",  "allowedMime": ["image/jpeg", "image/png", "image/webp", "image/gif"], "upload": { "permission": "ads.manage" } },
+      "directory":   { "visibility": "public",  "allowedMime": ["image/jpeg", "image/png", "image/webp"], "upload": { "accountTypes": ["business"], "orPermission": "directory.moderate" } },
+      "jobs":        { "visibility": "public",  "allowedMime": ["image/jpeg", "image/png", "image/webp"], "upload": { "accountTypes": ["business"], "orPermission": "jobs.moderate" } },
+      "buysell":     { "visibility": "public",  "allowedMime": ["image/jpeg", "image/png", "image/webp"] },
+      "avatars":     { "visibility": "public",  "allowedMime": ["image/jpeg", "image/png", "image/webp"], "maxFileSizeMB": 2 },
+      "submissions": { "visibility": "private", "allowedMime": ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"] },
+      "media":       { "visibility": "public",  "maxFileSizeMB": 25, "allowedMime": ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"], "upload": { "permission": "media.manage" } }
+    }
+  },
+  "storage": { "defaultDriver": "local", "localRoot": "storage/uploads" }
+}
