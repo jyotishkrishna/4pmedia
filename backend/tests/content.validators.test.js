@@ -169,6 +169,18 @@ test("news editorial metadata accepts the dashboard workflow fields", () => {
   assert.equal(result.data.status, "scheduled");
 });
 
+test("news can be published without an image", () => {
+  const result = validateContentPayload("news", {
+    title: "A verified news headline",
+    category: "Society",
+    body: "News body",
+    status: "published",
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.data.image_url, undefined);
+});
+
 test("news metadata rejects unsupported workflow values", () => {
   const result = validateContentPayload("news", {
     editorial_track: "viral",

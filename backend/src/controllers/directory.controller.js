@@ -16,6 +16,7 @@ import {
 } from "../validators/directory.validators.js";
 
 const idSchema = z.string().uuid();
+const walletQrPaymentMethodSchema = z.enum(["esewa_wallet", "khalti_wallet"]);
 const supportedImageFields = new Set(["logo", "cover_image", "gallery_images"]);
 
 function validationError(res, parsed, message = "Validation failed") {
@@ -57,16 +58,23 @@ function validateUploads(req, res) {
 async function saveUploads(req, fields) {
   const saved = [];
   const urls = new Map();
-  for (const [field, files] of fields) {
-    const fieldUrls = [];
-    for (const file of files) {
-      const result = await storage.saveFile("directory", file);
-      saved.push(result);
-      fieldUrls.push(result.publicUrl);
+  try {
+    for (const [field, files] of fields) {
+      const fieldUrls = [];
+      for (const file of files) {
+        const result = await storage.saveFile("directory", file);
+        saved.push(result);
+        fieldUrls.push(result.publicUrl);
+      }
+      urls.set(field, fieldUrls);
     }
-    urls.set(field, fieldUrls);
+    return { saved, urls };
+  } catch (error) {
+    // Do not leave orphaned files behind when a later upload in the same
+    // request fails (e.g. one bad image after several valid ones).
+    await deleteSavedFiles(saved);
+    throw error;
   }
-  return { saved, urls };
 }
 
 async function deleteSavedFiles(files) {
@@ -82,13 +90,77 @@ async function deleteSavedFiles(files) {
 export async function premiumOptions(_req, res, next) {
   try {
     const configuredAmount = Number(env.premiumDirectoryAmount);
+    const qrCodes = await commercialRepo.listPremiumWalletQrCodes();
     res.json({
       amount: Number.isFinite(configuredAmount) && configuredAmount > 0 ? configuredAmount : null,
       currency: "NPR",
       duration_months: env.premiumDirectoryDurationMonths,
       wallet_number: env.premiumDirectoryWalletNumber,
       payment_methods: ["esewa_wallet", "khalti_wallet"],
+      wallet_qr_codes: Object.fromEntries(qrCodes.map((item) => [item.payment_method, item.url])),
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listPremiumWalletQrCodes(_req, res, next) {
+  try {
+    res.json({ items: await commercialRepo.listPremiumWalletQrCodes() });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function uploadPremiumWalletQrCode(req, res, next) {
+  const paymentMethod = walletQrPaymentMethodSchema.safeParse(req.params.paymentMethod);
+  if (!paymentMethod.success) return res.status(404).json({ error: "Unknown wallet payment method" });
+  if (!req.file) return res.status(400).json({ error: "Choose a QR image to upload" });
+
+  let savedFile;
+  let item;
+  try {
+    savedFile = await storage.saveFile("media", req.file);
+    item = await commercialRepo.savePremiumWalletQrCode({
+      paymentMethod: paymentMethod.data,
+      file: savedFile,
+      uploadedBy: req.user.id,
+    });
+  } catch (error) {
+    if (savedFile) {
+      try {
+        await storage.deleteFile(savedFile.storageKey);
+      } catch (cleanupError) {
+        console.error("[directory] Uploaded wallet QR cleanup failed.", cleanupError);
+      }
+    }
+    return next(error);
+  }
+
+  try {
+    await recordActivity(req, {
+      action: "premium_wallet_qr.upload",
+      entityType: "premium_wallet_qr",
+      summary: `Uploaded ${paymentMethod.data} payment QR code`,
+    });
+    res.status(201).json({ item });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deletePremiumWalletQrCode(req, res, next) {
+  const paymentMethod = walletQrPaymentMethodSchema.safeParse(req.params.paymentMethod);
+  if (!paymentMethod.success) return res.status(404).json({ error: "Unknown wallet payment method" });
+  try {
+    const deleted = await commercialRepo.deletePremiumWalletQrCode(paymentMethod.data);
+    if (!deleted) return res.status(404).json({ error: "Payment QR code not found" });
+    await recordActivity(req, {
+      action: "premium_wallet_qr.delete",
+      entityType: "premium_wallet_qr",
+      summary: `Removed ${paymentMethod.data} payment QR code`,
+    });
+    res.json({ item: deleted });
   } catch (error) {
     next(error);
   }
@@ -289,8 +361,8 @@ export async function upgradeListingToPremium(req, res, next) {
       const openPayment = await client.query(
         `SELECT id, payment_ref, amount, currency, gateway, status
          FROM payment_transactions
-         WHERE directory_listing_id = $1 AND purpose = 'premium'
-           AND status IN ('pending', 'failed')
+        WHERE directory_listing_id = $1 AND purpose = 'premium'
+          AND status = 'pending'
          ORDER BY created_at DESC
          LIMIT 1
          FOR UPDATE`,

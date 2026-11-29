@@ -41,7 +41,7 @@ export const premiumDirectorySchema = z.object({
   physical_address: z.string().trim().min(5).max(500),
   city: optionalText(120),
   province: optionalText(120),
-  description: z.string().trim().min(500).max(5000),
+  description: optionalText(5000),
   highlights: z.string().trim().max(1000).optional().default(""),
   working_hours: optionalText(500),
   promotional_video_url: httpUrl,
@@ -56,14 +56,6 @@ export const premiumDirectorySchema = z.object({
   gateway: z.enum(["esewa_wallet", "khalti_wallet"]),
   payment_reference: optionalText(160),
 }).strict().superRefine((data, context) => {
-  const words = data.description.split(/\s+/u).filter(Boolean).length;
-  if (words < 200 || words > 500) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["description"],
-      message: "Description must contain between 200 and 500 words",
-    });
-  }
   const highlights = data.highlights.split(/\r?\n/u).map((item) => item.trim()).filter(Boolean);
   if (highlights.length > 10 || highlights.some((item) => item.length > 80)) {
     context.addIssue({
@@ -86,7 +78,7 @@ export const premiumDirectorySchema = z.object({
 
 export const productsServicesSchema = z.array(z.object({
   name: z.string().trim().min(2).max(160),
-  description: z.string().trim().min(2).max(1000),
+  description: optionalText(1000),
   price: z.string().trim().max(120).optional().default(""),
 }).strict()).min(1).max(10);
 

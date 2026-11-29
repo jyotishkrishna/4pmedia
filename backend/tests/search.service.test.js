@@ -70,6 +70,28 @@ test("selects only the requested fixed resource query", () => {
   assert.deepEqual(count.values, ["Hotel"]);
 });
 
+test("public news search returns article images without exposing the author as a source", () => {
+  const { count, results } = buildSearchQueries({
+    ...baseFilters,
+    type: "news",
+  });
+
+  assert.match(count.text, /NULL::text AS organization,\s+image_url/);
+  assert.doesNotMatch(count.text, /author AS organization/);
+  assert.match(results.text, /organization, image_url, price/);
+});
+
+test("news category chips include their equivalent editorial categories", () => {
+  const { count } = buildSearchQueries({
+    ...baseFilters,
+    type: "news",
+    category: "राजनीति तथा शासन",
+  });
+
+  assert.match(count.text, /lower\(category\) = ANY\(\$1\)/);
+  assert.deepEqual(count.values, [["राजनीति तथा शासन", "राजनीति", "politics and governance", "politics"]]);
+});
+
 test("expired premium directory listings remain searchable as free listings", () => {
   const { count } = buildSearchQueries({
     ...baseFilters,

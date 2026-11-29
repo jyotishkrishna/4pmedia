@@ -2,7 +2,8 @@ const CONTENT_QUERIES = {
   news: `
     SELECT id::text AS id, 'news'::text AS type, title, summary AS description,
            NULL::text AS salary_text,
-           category, NULL::text AS location, author AS organization,
+           category, NULL::text AS location, NULL::text AS organization,
+           image_url,
            NULL::numeric AS price, NULL::boolean AS price_negotiable,
            published_at, NULL::text AS employment_type,
            NULL::text AS experience_level, NULL::numeric AS salary_min,
@@ -15,7 +16,7 @@ const CONTENT_QUERIES = {
   business: `
     SELECT id::text AS id, 'business'::text AS type, title, summary AS description,
            NULL::text AS salary_text,
-           category, NULL::text AS location, author AS organization,
+           category, NULL::text AS location, author AS organization, NULL::text AS image_url,
            NULL::numeric AS price, NULL::boolean AS price_negotiable,
            published_at, NULL::text AS employment_type,
            NULL::text AS experience_level, NULL::numeric AS salary_min,
@@ -29,7 +30,7 @@ const CONTENT_QUERIES = {
     SELECT id::text AS id, 'directory'::text AS type, business_name AS title,
            description, NULL::text AS salary_text, category,
            concat_ws(', ', city, province) AS location,
-           NULL::text AS organization, NULL::numeric AS price,
+           NULL::text AS organization, NULL::text AS image_url, NULL::numeric AS price,
            NULL::boolean AS price_negotiable, published_at,
            NULL::text AS employment_type, NULL::text AS experience_level,
            NULL::numeric AS salary_min, NULL::numeric AS salary_max,
@@ -60,7 +61,7 @@ const CONTENT_QUERIES = {
   jobs: `
     SELECT id::text AS id, 'jobs'::text AS type, title, description,
            salary_text,
-           category, location, company_name AS organization,
+           category, location, company_name AS organization, NULL::text AS image_url,
            NULL::numeric AS price, NULL::boolean AS price_negotiable,
            published_at, employment_type,
            experience_level, salary_min, salary_max, salary_negotiable,
@@ -72,7 +73,7 @@ const CONTENT_QUERIES = {
   marketplace: `
     SELECT id::text AS id, 'marketplace'::text AS type, title, description,
            NULL::text AS salary_text,
-           category, location, seller_name AS organization, price,
+           category, location, seller_name AS organization, NULL::text AS image_url, price,
            price_negotiable, published_at,
            NULL::text AS employment_type, NULL::text AS experience_level,
            NULL::numeric AS salary_min, NULL::numeric AS salary_max,
@@ -82,6 +83,22 @@ const CONTENT_QUERIES = {
     FROM marketplace_listings
     WHERE status = 'published' AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
   `,
+};
+
+const NEWS_CATEGORY_ALIASES = {
+  राष्ट्रिय: ["राष्ट्रिय", "national"],
+  "राजनीति तथा शासन": ["राजनीति तथा शासन", "राजनीति", "politics and governance", "politics"],
+  "अर्थ/व्यापार": ["अर्थ/व्यापार", "अर्थतन्त्र", "व्यवसाय", "economy/business", "economy", "business"],
+  प्रविधि: ["प्रविधि", "technology"],
+  समाज: ["समाज", "society"],
+  शिक्षा: ["शिक्षा", "education"],
+  स्वास्थ्य: ["स्वास्थ्य", "health"],
+  पर्यटन: ["पर्यटन", "tourism"],
+  कृषि: ["कृषि", "agriculture"],
+  विश्व: ["विश्व", "world"],
+  खेलकुद: ["खेलकुद", "sports"],
+  मनोरञ्जन: ["मनोरञ्जन", "entertainment"],
+  "स्थानीय तथा समुदाय": ["स्थानीय तथा समुदाय", "local and community"],
 };
 
 function searchSource(type) {
@@ -106,7 +123,14 @@ export function buildSearchQueries(filters) {
       filters.q,
     );
   }
-  if (filters.category) addFilter("lower(category) = lower(?)", filters.category);
+  if (filters.category) {
+    const categoryAliases = filters.type === "news" ? NEWS_CATEGORY_ALIASES[filters.category] : null;
+    if (categoryAliases) {
+      addFilter("lower(category) = ANY(?)", categoryAliases.map((category) => category.toLowerCase()));
+    } else {
+      addFilter("lower(category) = lower(?)", filters.category);
+    }
+  }
   if (filters.location) addFilter("strpos(lower(location), lower(?)) > 0", filters.location);
   if (filters.employmentType) {
     addFilter("lower(employment_type) = lower(?)", filters.employmentType);
@@ -133,7 +157,7 @@ export function buildSearchQueries(filters) {
   const pageValues = [...values, filters.limit, (filters.page - 1) * filters.limit];
   const results = {
     text: `SELECT id, type, title, description, salary_text, category, location,
-                  organization, price, price_negotiable, published_at, is_featured, profile
+                  organization, image_url, price, price_negotiable, published_at, is_featured, profile
            FROM (${source}) AS searchable ${where}
            ORDER BY is_featured DESC, published_at DESC NULLS LAST, title ASC
            LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,

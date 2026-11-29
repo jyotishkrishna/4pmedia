@@ -22,7 +22,7 @@
 <body>
 
   <!-- Welcome modal -->
-  <div id="welcome-overlay" class="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+  <div id="welcome-overlay" class="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-hidden="true">
     <div class="welcome-box">
       <button type="button" class="welcome-close" aria-label="बन्द गर्नुहोस्" data-i18n-aria-label="closeAria" data-action="close-welcome">×</button>
       <h3 id="welcome-title" data-i18n="welcomeTitle">नमस्कार,<br>4P Media & Research Center मा स्वागत छ।</h3>
@@ -180,10 +180,33 @@
       </form>
       <div class="search-status" data-search-status="news" role="status" aria-live="polite"></div>
       <div class="search-results" data-search-results="news" aria-live="polite"></div>
-      <div class="empty-state-block">
-        <span class="es-icon">📰</span>
-        <p data-i18n="newsEmpty">अहिलेसम्म कुनै समाचार प्रकाशित गरिएको छैन। पहिलो समाचार प्रकाशित हुनेबित्तिकै यहाँ देखा पर्नेछ।</p>
-        <a href="#news-tip-dialog" class="btn btn-outline" data-action="open-news-tip" data-i18n="newsTipLink">हामीलाई समाचार/सुझाव पठाउनुहोस् →</a>
+      <div class="news-desk-grid">
+        <article class="news-desk-feature">
+          <div class="news-desk-feature-media">
+            <span class="news-desk-kicker" data-i18n="newsTopStory">शीर्ष खबर</span>
+            <span class="news-desk-placeholder-icon" aria-hidden="true">4P</span>
+          </div>
+          <div class="news-desk-feature-copy">
+            <span class="news-desk-meta" data-i18n="newsWaitingLabel">प्रकाशन प्रतीक्षा</span>
+            <h3 data-i18n="newsEmptyTitle">नयाँ समाचार प्रकाशित भएपछि यहाँ मुख्य शीर्षक देखा पर्नेछ</h3>
+            <p data-i18n="newsEmpty">अहिलेसम्म कुनै समाचार प्रकाशित गरिएको छैन। पहिलो समाचार प्रकाशित हुनेबित्तिकै यहाँ देखा पर्नेछ।</p>
+            <a href="#news-tip-dialog" class="btn btn-outline" data-action="open-news-tip" data-i18n="newsTipLink">हामीलाई समाचार/सुझाव पठाउनुहोस् →</a>
+          </div>
+        </article>
+        <aside class="news-desk-briefs" aria-label="4P News briefs">
+          <div class="news-desk-briefs-head">
+            <h3 data-i18n="latestNewsTitle">पछिल्ला समाचार</h3>
+            <a href="#latest-news" data-i18n="newsMore">सबै हेर्नुहोस् →</a>
+          </div>
+          <div class="news-desk-brief">
+            <span>01</span>
+            <p data-i18n="latestEmpty">अहिलेसम्म सूचीबद्ध गर्नका लागि कुनै समाचार छैन। नयाँ समाचार प्रकाशित भएपछि यहाँ देखिनेछ।</p>
+          </div>
+          <div class="news-desk-brief">
+            <span>02</span>
+            <p data-i18n="newsCategoryUpdate">राष्ट्रिय, अर्थतन्त्र, प्रविधि, समाज तथा अन्य क्षेत्रका समाचार यहाँ उपलब्ध हुनेछन्।</p>
+          </div>
+        </aside>
       </div>
       <dialog class="news-tip-dialog" id="news-tip-dialog" aria-labelledby="news-tip-title">
         <div class="news-tip-dialog-head">
@@ -223,9 +246,16 @@
           <button class="hub-tab" type="button" data-i18n="latestTabMostRead">Most Read</button>
           <button class="hub-tab" type="button" data-i18n="latestTabTrending">Trending</button>
         </div>
-        <div class="empty-state-block">
-          <span class="es-icon">🗞️</span>
-          <p data-i18n="latestEmpty">अहिलेसम्म सूचीबद्ध गर्नका लागि कुनै समाचार छैन। प्रकाशित भएपछि यहाँ श्रेणी, खोज र मिति अनुसार फिल्टर गर्न सकिनेछ।</p>
+        <div class="latest-news-empty">
+          <div class="latest-news-empty-main">
+            <span class="latest-news-empty-icon" aria-hidden="true">4P</span>
+            <div>
+              <span data-i18n="latestFeedLabel">ताजा फिड</span>
+              <h3 data-i18n="latestEmptyTitle">समाचार प्रकाशनको प्रतीक्षा</h3>
+              <p data-i18n="latestEmpty">अहिलेसम्म सूचीबद्ध गर्नका लागि कुनै समाचार छैन। प्रकाशित भएपछि यहाँ श्रेणी, खोज र मिति अनुसार फिल्टर गर्न सकिनेछ।</p>
+            </div>
+          </div>
+          <a href="#news-tip-dialog" class="btn btn-outline" data-action="open-news-tip" data-i18n="newsTipLink">हामीलाई समाचार/सुझाव पठाउनुहोस् →</a>
         </div>
       </div>
       <aside class="ad-sidebar-rail" aria-label="Sponsored advertisements" data-i18n-aria-label="sponsoredAdsAria">
@@ -484,6 +514,21 @@
           <label class="visually-hidden" for="directory-search-query" data-i18n="directorySearchLabel">व्यवसाय खोज्नुहोस्</label>
           <input id="directory-search-query" name="q" type="search" placeholder="व्यवसाय, सेवा वा स्थान खोज्नुहोस्..." data-i18n-placeholder="directorySearchPlaceholder">
           <input type="hidden" name="category" data-search-category-input>
+          <select class="filter-select" name="province" aria-label="Province">
+            <option value="">सबै प्रदेश</option>
+            <option>कोशी प्रदेश</option>
+            <option>मधेश प्रदेश</option>
+            <option>बागमती प्रदेश</option>
+            <option>गण्डकी प्रदेश</option>
+            <option>लुम्बिनी प्रदेश</option>
+            <option>कर्णाली प्रदेश</option>
+            <option>सुदूरपश्चिम प्रदेश</option>
+          </select>
+          <select class="filter-select" name="sort" aria-label="Sort businesses">
+            <option value="latest">नयाँ पहिलो</option>
+            <option value="name">नाम अनुसार</option>
+            <option value="oldest">पुरानो पहिलो</option>
+          </select>
           <button type="submit" data-i18n="searchButton">खोज्नुहोस्</button>
         </form>
         <div class="search-status" data-search-status="directory" role="status" aria-live="polite"></div>
@@ -500,11 +545,16 @@
           <button class="chip" type="button" data-search-filter="directory" data-category="Other" data-i18n="dirChipOther">Other</button>
         </div>
 
-        <h3 style="margin:26px 0 16px; font-size:16.5px; color:var(--ink-soft);" data-i18n="featuredBusinessesTitle">Featured Businesses</h3>
-        <div class="empty-state-block">
-          <span class="es-icon">🗂️</span>
-          <p data-i18n="directoryEmpty">अहिलेसम्म कुनै व्यवसाय सूचीकृत गरिएको छैन। यो तपाईंको व्यवसाय हो? पहिलो दर्ता गर्नुहोस्।</p>
-          <button type="button" class="btn btn-outline" data-listing-plan="free" data-i18n="firstBusinessRegister">पहिलो व्यवसाय दर्ता गर्नुहोस् →</button>
+        <div class="featured-directory-head">
+          <h3 data-i18n="featuredBusinessesTitle">Featured Businesses</h3>
+          <button type="button" class="featured-directory-clear" data-directory-clear hidden>सबै देखाउनुहोस्</button>
+        </div>
+        <div class="featured-directory-results" data-featured-directory aria-live="polite">
+          <div class="empty-state-block">
+            <span class="es-icon">🗂️</span>
+            <p data-i18n="directoryEmpty">अहिलेसम्म कुनै व्यवसाय सूचीकृत गरिएको छैन। यो तपाईंको व्यवसाय हो? पहिलो दर्ता गर्नुहोस्।</p>
+            <button type="button" class="btn btn-outline" data-listing-plan="free" data-i18n="firstBusinessRegister">पहिलो व्यवसाय दर्ता गर्नुहोस् →</button>
+          </div>
         </div>
 
         <div style="text-align:center; margin-top:26px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
@@ -545,16 +595,24 @@
         <p class="listing-upgrade-note"><span data-i18n="upgradeNoteText">पहिले नै निःशुल्क listing दर्ता गरिसक्नुभएको छ?</span> <button type="button" class="text-link" data-action="open-premium-upgrade" data-i18n="upgradeNoteCta">Premium मा अपग्रेड / नवीकरण गर्नुहोस् →</button></p>
 
         <form id="free-listing-form" class="directory-panel" data-api-submit="directory" hidden style="margin-top:18px;">
-          <h3 data-i18n="freeListingFormTitle">निःशुल्क व्यवसाय दर्ता</h3>
-          <p data-i18n="freeListingFormDesc">फारम पठाएपछि लिस्टिङ स्वतः समीक्षा सूचीमा थपिन्छ। 4P ले approve गरेपछि मात्र public directory मा देखिन्छ।</p>
+          <div class="directory-form-header">
+            <span class="directory-form-step">1</span>
+            <div>
+              <h3 data-i18n="freeListingFormTitle">निःशुल्क व्यवसाय दर्ता</h3>
+              <p data-i18n="freeListingFormDesc">फारम पूरा गरी Preview हेर्नुहोस्। समीक्षा स्वीकृत भएपछि मात्र सार्वजनिक डाइरेक्टरीमा देखिन्छ।</p>
+            </div>
+          </div>
           <div class="profile-form directory-registration-form">
+            <div class="directory-form-section-heading"><span>व्यवसायको आधारभूत जानकारी</span><small> * चिन्ह भएका फाँट अनिवार्य छन्</small></div>
             <label><span data-i18n="businessNameLabel">व्यवसायको नाम</span><input type="text" name="business_name" required minlength="2" maxlength="240"></label>
             <label><span data-i18n="businessCategoryLabel">व्यवसायको प्रकार / Category</span><input type="text" name="category" required maxlength="120"></label>
+            <div class="directory-form-section-heading"><span>सम्पर्क र स्थान</span><small>कम्तीमा एउटा सम्पर्क विकल्प भर्नुहोस्</small></div>
             <label><span data-i18n="labelPhone">फोन नम्बर</span><input type="tel" name="phone" required minlength="7" maxlength="20"></label>
             <label><span data-i18n="emailOptionalLabel">इमेल (वैकल्पिक)</span><input type="email" name="email" autocomplete="email" maxlength="254"></label>
             <label><span data-i18n="websiteOptionalLabel">वेबसाइट (वैकल्पिक)</span><input type="url" name="website" maxlength="2000"></label>
             <label><span data-i18n="cityLabel">शहर</span><input type="text" name="city" maxlength="120"></label>
             <label><span data-i18n="provinceLabel">प्रदेश</span><input type="text" name="province" maxlength="120"></label>
+            <div class="directory-form-section-heading"><span>व्यवसायको वर्णन</span><small>सिप, सेवा वा उत्पादन छोटकरीमा लेख्नुहोस्</small></div>
             <label class="directory-description"><span data-i18n="shortDescriptionLabel">छोटो विवरण</span><textarea name="description" maxlength="10000" rows="4"></textarea></label>
             <label class="profile-consent"><input type="checkbox" name="consent" value="true" required> <span data-i18n="freeListingConsent">मेरो व्यवसायको विवरण लिस्टिङ र समीक्षा प्रयोजनका लागि सुरक्षित गर्न सहमत छु।</span></label>
             <div class="directory-preview-actions">
@@ -608,8 +666,8 @@
               <label><span data-i18n="cityLabel">शहर</span><input name="city" maxlength="120"></label>
               <label><span data-i18n="provinceLabel">प्रदेश</span><input name="province" maxlength="120"></label>
               <label class="premium-form-wide"><span data-i18n="fullAddressLabel">पूर्ण ठेगाना *</span><input name="physical_address" required minlength="5" maxlength="500"></label>
-              <label class="premium-form-wide"><span data-i18n="aboutBusinessLabel">व्यवसायको बारेमा * (२००–५०० शब्द)</span>
-                <textarea name="description" required minlength="500" maxlength="5000" rows="10" aria-describedby="premium-description-help"></textarea>
+              <label class="premium-form-wide"><span data-i18n="aboutBusinessLabel">व्यवसायको बारेमा (वैकल्पिक)</span>
+                <textarea name="description" maxlength="5000" rows="10" aria-describedby="premium-description-help"></textarea>
                 <small id="premium-description-help"><span data-i18n="descriptionHelp">व्यवसाय, अनुभव र ग्राहकले पाउने फाइदाबारे विस्तृत रूपमा लेख्नुहोस्।</span> <span data-description-count>०</span> <span data-i18n="wordsSuffix">शब्द</span></small>
               </label>
               <label class="premium-form-wide"><span data-i18n="highlightsLabel">मुख्य विशेषताहरू (हरेक लाइनमा एउटा, बढीमा १०)</span>
@@ -626,7 +684,7 @@
                   <div class="premium-product-row" data-product-row>
                     <label><span data-i18n="nameRequiredLabel">नाम *</span><input data-product-name required maxlength="160"></label>
                     <label><span data-i18n="priceLabel">मूल्य / मूल्य दायरा</span><input data-product-price maxlength="120" placeholder="वैकल्पिक" data-i18n-placeholder="optionalPlaceholder"></label>
-                    <label class="premium-form-wide"><span data-i18n="shortDescriptionRequiredLabel">छोटो विवरण *</span><textarea data-product-description required maxlength="1000" rows="2"></textarea></label>
+                    <label class="premium-form-wide"><span data-i18n="productDescriptionOptionalLabel">छोटो विवरण (वैकल्पिक)</span><textarea data-product-description maxlength="1000" rows="2"></textarea></label>
                     <label><span data-i18n="imageLabel">तस्बिर</span><input data-product-image type="file" accept="image/jpeg,image/png,image/webp"></label>
                   </div>
                 </div>
@@ -660,6 +718,10 @@
                   <option value="khalti_wallet">Khalti Wallet</option>
                 </select>
               </label>
+              <div class="premium-wallet-qr" data-wallet-qr hidden>
+                <p data-i18n="walletQrLabel">Selected wallet को QR स्क्यान गर्नुहोस्</p>
+                <img data-wallet-qr-image alt="" loading="lazy">
+              </div>
               <label><span data-i18n="walletTxnLabel">Wallet transaction ID / भुक्तानी सन्दर्भ (भुक्तानी गरेपछि)</span>
                 <input name="payment_reference" maxlength="160" autocomplete="off">
               </label>
@@ -688,6 +750,10 @@
                   <option value="khalti_wallet">Khalti Wallet</option>
                 </select>
               </label>
+              <div class="premium-wallet-qr" data-wallet-qr hidden>
+                <p data-i18n="walletQrLabel">Selected wallet को QR स्क्यान गर्नुहोस्</p>
+                <img data-wallet-qr-image alt="" loading="lazy">
+              </div>
               <label><span data-i18n="walletTxnLabel">Wallet transaction ID / भुक्तानी सन्दर्भ (भुक्तानी गरेपछि)</span>
                 <input name="payment_reference" maxlength="160" autocomplete="off">
               </label>
@@ -721,138 +787,138 @@
 
       <div class="directory-panel">
         <form id="jobs-search-form" class="directory-search" data-search-form="jobs" role="search">
-          <label class="visually-hidden" for="jobs-search-query">रोजगारी खोज्नुहोस्</label>
-          <input id="jobs-search-query" name="q" type="search" placeholder="पद, कम्पनी वा शब्द खोज्नुहोस्...">
-          <button type="submit">खोज्नुहोस्</button>
+          <label class="visually-hidden" for="jobs-search-query" data-i18n="jobsSearchLabel">रोजगारी खोज्नुहोस्</label>
+          <input id="jobs-search-query" name="q" type="search" placeholder="पद, कम्पनी वा शब्द खोज्नुहोस्..." data-i18n-placeholder="jobsSearchPlaceholder">
+          <button type="submit" data-i18n="searchButton">खोज्नुहोस्</button>
         </form>
         <div class="search-status" data-search-status="jobs" role="status" aria-live="polite"></div>
         <div class="filter-row">
-          <select class="filter-select" name="category" aria-label="Job category" form="jobs-search-form">
-            <option value="">श्रेणी</option>
-            <option>सूचना प्रविधि</option>
-            <option>बिक्री तथा मार्केटिङ</option>
-            <option>वित्त तथा लेखा</option>
-            <option>शिक्षा तथा तालिम</option>
-            <option>स्वास्थ्य</option>
-            <option>होटल तथा हस्पिटालिटी</option>
-            <option>निर्माण तथा इन्जिनियरिङ</option>
-            <option>ग्राहक सेवा</option>
-            <option>चालक / लजिस्टिक्स</option>
-            <option>इन्टर्नशिप</option>
-            <option>अन्य</option>
+          <select class="filter-select" name="category" aria-label="Job category" data-i18n-aria-label="jobCategoryAria" form="jobs-search-form">
+            <option value="" data-i18n="jobCategoryPlaceholder">श्रेणी</option>
+            <option data-i18n="jobCatIT">सूचना प्रविधि</option>
+            <option data-i18n="jobCatSales">बिक्री तथा मार्केटिङ</option>
+            <option data-i18n="jobCatFinance">वित्त तथा लेखा</option>
+            <option data-i18n="jobCatEducation">शिक्षा तथा तालिम</option>
+            <option data-i18n="jobCatHealth">स्वास्थ्य</option>
+            <option data-i18n="jobCatHospitality">होटल तथा हस्पिटालिटी</option>
+            <option data-i18n="jobCatEngineering">निर्माण तथा इन्जिनियरिङ</option>
+            <option data-i18n="jobCatCustomer">ग्राहक सेवा</option>
+            <option data-i18n="jobCatLogistics">चालक / लजिस्टिक्स</option>
+            <option data-i18n="jobCatInternship">इन्टर्नशिप</option>
+            <option data-i18n="jobCatOther">अन्य</option>
           </select>
-          <select class="filter-select" name="location" aria-label="Location" form="jobs-search-form">
-            <option value="">Location</option>
-            <option>कोशी प्रदेश</option>
-            <option>मधेश प्रदेश</option>
-            <option>बागमती प्रदेश</option>
-            <option>गण्डकी प्रदेश</option>
-            <option>लुम्बिनी प्रदेश</option>
-            <option>कर्णाली प्रदेश</option>
-            <option>सुदूरपश्चिम प्रदेश</option>
-            <option>Remote / टेलिकम्युट</option>
+          <select class="filter-select" name="location" aria-label="Location" data-i18n-aria-label="locationAria" form="jobs-search-form">
+            <option value="" data-i18n="locationPlaceholder">Location</option>
+            <option data-i18n="provinceKoshi">कोशी प्रदेश</option>
+            <option data-i18n="provinceMadhesh">मधेश प्रदेश</option>
+            <option data-i18n="provinceBagmati">बागमती प्रदेश</option>
+            <option data-i18n="provinceGandaki">गण्डकी प्रदेश</option>
+            <option data-i18n="provinceLumbini">लुम्बिनी प्रदेश</option>
+            <option data-i18n="provinceKarnali">कर्णाली प्रदेश</option>
+            <option data-i18n="provinceSudurpaschim">सुदूरपश्चिम प्रदेश</option>
+            <option data-i18n="jobLocationRemote">Remote / टेलिकम्युट</option>
           </select>
-          <select class="filter-select" name="experience" aria-label="Experience" form="jobs-search-form">
-            <option value="">अनुभव</option>
-            <option value="फ्रेसर">फ्रेसर (अनुभव आवश्यक छैन)</option>
-            <option>०-१ वर्ष</option>
-            <option>१-३ वर्ष</option>
-            <option>३-५ वर्ष</option>
-            <option>५+ वर्ष</option>
+          <select class="filter-select" name="experience" aria-label="Experience" data-i18n-aria-label="experienceAria" form="jobs-search-form">
+            <option value="" data-i18n="experiencePlaceholder">अनुभव</option>
+            <option value="फ्रेसर" data-i18n="experienceFresher">फ्रेसर (अनुभव आवश्यक छैन)</option>
+            <option data-i18n="experience0to1">०-१ वर्ष</option>
+            <option data-i18n="experience1to3">१-३ वर्ष</option>
+            <option data-i18n="experience3to5">३-५ वर्ष</option>
+            <option data-i18n="experience5plus">५+ वर्ष</option>
           </select>
-          <select class="filter-select" name="salary" aria-label="Salary" form="jobs-search-form">
-            <option value="">तलब</option>
-            <option value="negotiable">वार्ता योग्य</option>
-            <option value="below20000">रु. २०,००० भन्दा कम</option>
-            <option value="between20000and40000">रु. २०,०००–४०,०००</option>
-            <option value="between40000and60000">रु. ४०,०००–६०,०००</option>
-            <option value="above60000">रु. ६०,००० भन्दा माथि</option>
+          <select class="filter-select" name="salary" aria-label="Salary" data-i18n-aria-label="salaryAria" form="jobs-search-form">
+            <option value="" data-i18n="salaryPlaceholder">तलब</option>
+            <option value="negotiable" data-i18n="salaryNegotiable">वार्ता योग्य</option>
+            <option value="below20000" data-i18n="salaryBelow20k">रु. २०,००० भन्दा कम</option>
+            <option value="between20000and40000" data-i18n="salary20to40k">रु. २०,०००–४०,०००</option>
+            <option value="between40000and60000" data-i18n="salary40to60k">रु. ४०,०००–६०,०००</option>
+            <option value="above60000" data-i18n="salaryAbove60k">रु. ६०,००० भन्दा माथि</option>
           </select>
-          <select class="filter-select" name="employmentType" aria-label="Employment type" form="jobs-search-form">
-            <option value="">Employment type</option>
-            <option>पूर्णकालीन</option>
-            <option>आंशिक समय</option>
-            <option>करार</option>
-            <option>इन्टर्नशिप</option>
-            <option>Remote</option>
+          <select class="filter-select" name="employmentType" aria-label="Employment type" data-i18n-aria-label="employmentTypeAria" form="jobs-search-form">
+            <option value="" data-i18n="employmentTypePlaceholder">Employment type</option>
+            <option data-i18n="employmentFullTime">पूर्णकालीन</option>
+            <option data-i18n="employmentPartTime">आंशिक समय</option>
+            <option data-i18n="employmentContract">करार</option>
+            <option data-i18n="employmentInternship">इन्टर्नशिप</option>
+            <option data-i18n="employmentRemote">Remote</option>
           </select>
         </div>
 
-        <h3 style="margin:26px 0 10px; font-size:19px;">पछिल्ला रिक्त पदहरू</h3>
+        <h3 style="margin:26px 0 10px; font-size:19px;" data-i18n="latestJobsTitle">पछिल्ला रिक्त पदहरू</h3>
         <div class="search-results" data-search-results="jobs" aria-live="polite"></div>
         <div class="empty-state-block">
           <span class="es-icon">💼</span>
-          <p>अहिलेसम्म कुनै रिक्त पद पोस्ट गरिएको छैन। भेकेन्सी देखिएपछि प्रत्येक पदमा "Apply Now" हुनेछ — आवेदन त्यहीँबाट पठाउनुहोस् र reference लिएर स्थिति ट्र्याक गर्नुहोस्।</p>
-          <a href="#jobs-post-form" class="btn btn-outline">पहिलो Vacancy राख्नुहोस् →</a>
+          <p data-i18n="jobsEmpty">अहिलेसम्म कुनै रिक्त पद पोस्ट गरिएको छैन। भेकेन्सी देखिएपछि प्रत्येक पदमा "Apply Now" हुनेछ — आवेदन त्यहीँबाट पठाउनुहोस् र reference लिएर स्थिति ट्र्याक गर्नुहोस्।</p>
+          <a href="#jobs-post-form" class="btn btn-outline" data-i18n="firstVacancyCta">पहिलो Vacancy राख्नुहोस् →</a>
         </div>
 
         <div id="jobs-post" style="text-align:center; margin-top:26px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
-          <a href="#jobs-post-form" class="btn btn-solid">Vacancy राख्नुहोस् →</a>
-          <a href="#jobs" class="btn btn-outline">सबै रोजगारी हेर्नुहोस् →</a>
+          <a href="#jobs-post-form" class="btn btn-solid" data-i18n="postVacancyCta">Vacancy राख्नुहोस् →</a>
+          <a href="#jobs" class="btn btn-outline" data-i18n="viewAllJobs">सबै रोजगारी हेर्नुहोस् →</a>
         </div>
 
-        <h3 style="margin:34px 0 14px; font-size:16.5px; color:var(--ink-soft);">विस्तृत खोज फिल्टर</h3>
+        <h3 style="margin:34px 0 14px; font-size:16.5px; color:var(--ink-soft);" data-i18n="advancedFilterTitle">विस्तृत खोज फिल्टर</h3>
         <div class="tier-grid" style="margin-top:0;">
           <div class="tier-card">
-            <div class="tier-name">Free Vacancy</div>
-            <ul><li>आधारभूत सूचीकरण</li><li>मानक स्थान</li><li>१५ दिनसम्म सक्रिय</li></ul>
+            <div class="tier-name" data-i18n="freeVacancyName">Free Vacancy</div>
+            <ul><li data-i18n="freeVacancyFeature1">आधारभूत सूचीकरण</li><li data-i18n="freeVacancyFeature2">मानक स्थान</li><li data-i18n="freeVacancyFeature3">१५ दिनसम्म सक्रिय</li></ul>
           </div>
           <div class="tier-card featured">
-            <span class="tier-badge">प्रायोजित / Featured</span>
-            <div class="tier-name">Featured Vacancy</div>
-            <ul><li>Featured placement</li><li>बढी दृश्यता</li><li>३० दिनसम्म सक्रिय</li></ul>
+            <span class="tier-badge" data-i18n="featuredBadge">प्रायोजित / Featured</span>
+            <div class="tier-name" data-i18n="featuredVacancyName">Featured Vacancy</div>
+            <ul><li data-i18n="featuredPlacement">Featured placement</li><li data-i18n="moreVisibility">बढी दृश्यता</li><li data-i18n="featuredVacancyFeature3">३० दिनसम्म सक्रिय</li></ul>
           </div>
           <div class="tier-card">
-            <div class="tier-name">Premium Employer</div>
-            <ul><li>कम्पनी प्रोफाइल पेज</li><li>धेरै Vacancy एकैसाथ</li><li>प्राथमिकता placement</li></ul>
+            <div class="tier-name" data-i18n="premiumEmployerName">Premium Employer</div>
+            <ul><li data-i18n="premiumEmployerFeature1">कम्पनी प्रोफाइल पेज</li><li data-i18n="premiumEmployerFeature2">धेरै Vacancy एकैसाथ</li><li data-i18n="premiumEmployerFeature3">प्राथमिकता placement</li></ul>
           </div>
         </div>
 
-        <h3 id="jobs-post-form" style="margin:34px 0 16px; font-size:19px;">Vacancy पेश गर्नुहोस्</h3>
+        <h3 id="jobs-post-form" style="margin:34px 0 16px; font-size:19px;" data-i18n="postVacancyTitle">Vacancy पेश गर्नुहोस्</h3>
         <form class="lead-form" style="margin-top:0;" data-api-submit="jobs">
           <div class="form-grid">
-            <div><label for="jc">Company Name</label><input id="jc" name="company_name" type="text" required></div>
-            <div><label for="jp">Contact Person</label><input id="jp" name="contact_name" type="text" required></div>
-            <div><label for="jph">Phone</label><input id="jph" name="contact_phone" type="tel" required></div>
-            <div><label for="je">Email</label><input id="je" name="contact_email" type="email" required></div>
-            <div><label for="jt">Job Title</label><input id="jt" name="title" type="text" required></div>
+            <div><label for="jc" data-i18n="companyNameLabel">Company Name</label><input id="jc" name="company_name" type="text" required></div>
+            <div><label for="jp" data-i18n="contactPersonLabel">Contact Person</label><input id="jp" name="contact_name" type="text" required></div>
+            <div><label for="jph" data-i18n="phoneLabelEn">Phone</label><input id="jph" name="contact_phone" type="tel" required></div>
+            <div><label for="je" data-i18n="emailLabelEn">Email</label><input id="je" name="contact_email" type="email" required></div>
+            <div><label for="jt" data-i18n="jobTitleLabel">Job Title</label><input id="jt" name="title" type="text" required></div>
             <div>
-              <label for="jcat">Category</label>
+              <label for="jcat" data-i18n="categoryLabel">Category</label>
               <select id="jcat" name="category">
-                <option>सूचना प्रविधि</option><option>बिक्री तथा मार्केटिङ</option><option>वित्त तथा लेखा</option>
-                <option>शिक्षा तथा तालिम</option><option>स्वास्थ्य</option><option>होटल तथा हस्पिटालिटी</option>
-                <option>निर्माण तथा इन्जिनियरिङ</option><option>ग्राहक सेवा</option><option>चालक / लजिस्टिक्स</option>
-                <option>इन्टर्नशिप</option><option>अन्य</option>
+                <option data-i18n="jobCatIT">सूचना प्रविधि</option><option data-i18n="jobCatSales">बिक्री तथा मार्केटिङ</option><option data-i18n="jobCatFinance">वित्त तथा लेखा</option>
+                <option data-i18n="jobCatEducation">शिक्षा तथा तालिम</option><option data-i18n="jobCatHealth">स्वास्थ्य</option><option data-i18n="jobCatHospitality">होटल तथा हस्पिटालिटी</option>
+                <option data-i18n="jobCatEngineering">निर्माण तथा इन्जिनियरिङ</option><option data-i18n="jobCatCustomer">ग्राहक सेवा</option><option data-i18n="jobCatLogistics">चालक / लजिस्टिक्स</option>
+                <option data-i18n="jobCatInternship">इन्टर्नशिप</option><option data-i18n="jobCatOther">अन्य</option>
               </select>
             </div>
-            <div><label for="jloc">Location</label><input id="jloc" name="location" type="text"></div>
-            <div><label for="jsal">Salary</label><input id="jsal" name="salary_text" type="text" placeholder="वार्ता योग्य / रकम"></div>
+            <div><label for="jloc" data-i18n="locationPlaceholder">Location</label><input id="jloc" name="location" type="text"></div>
+            <div><label for="jsal" data-i18n="salaryPlaceholder">Salary</label><input id="jsal" name="salary_text" type="text" placeholder="वार्ता योग्य / रकम" data-i18n-placeholder="salaryAmountPlaceholder"></div>
             <div>
-              <label for="jsalneg">Salary Negotiable?</label>
+              <label for="jsalneg" data-i18n="salaryNegotiableLabel">Salary Negotiable?</label>
               <select id="jsalneg" name="salary_negotiable">
-                <option value="true">Yes</option><option value="false">No</option>
+                <option value="true" data-i18n="yesOption">Yes</option><option value="false" data-i18n="noOption">No</option>
               </select>
             </div>
             <div>
-              <label for="jexp">Experience</label>
-              <select id="jexp" name="experience_level"><option>फ्रेसर</option><option>०-१ वर्ष</option><option>१-३ वर्ष</option><option>३-५ वर्ष</option><option>५+ वर्ष</option></select>
+              <label for="jexp" data-i18n="experiencePlaceholder">Experience</label>
+              <select id="jexp" name="experience_level"><option data-i18n="experienceFresherShort">फ्रेसर</option><option data-i18n="experience0to1">०-१ वर्ष</option><option data-i18n="experience1to3">१-३ वर्ष</option><option data-i18n="experience3to5">३-५ वर्ष</option><option data-i18n="experience5plus">५+ वर्ष</option></select>
             </div>
-            <div><label for="jedu">Education</label><input id="jedu" name="education" type="text"></div>
+            <div><label for="jedu" data-i18n="educationLabel">Education</label><input id="jedu" name="education" type="text"></div>
             <div>
-              <label for="jtype">Employment Type</label>
-              <select id="jtype" name="employment_type"><option>पूर्णकालीन</option><option>आंशिक समय</option><option>करार</option><option>इन्टर्नशिप</option><option>Remote</option></select>
+              <label for="jtype" data-i18n="employmentTypePlaceholder">Employment Type</label>
+              <select id="jtype" name="employment_type"><option data-i18n="employmentFullTime">पूर्णकालीन</option><option data-i18n="employmentPartTime">आंशिक समय</option><option data-i18n="employmentContract">करार</option><option data-i18n="employmentInternship">इन्टर्नशिप</option><option data-i18n="employmentRemote">Remote</option></select>
             </div>
-            <div class="form-full"><label for="jdesc">Job Description</label><textarea id="jdesc" name="description" rows="3"></textarea></div>
-            <div class="form-full"><label for="jreq">Requirements</label><textarea id="jreq" name="requirements" rows="3"></textarea></div>
-            <div><label for="jdead">Application Deadline</label><input id="jdead" name="closes_at" type="date"></div>
-            <div><label for="jmethod">Application Method</label><input id="jmethod" name="application_method" type="text" placeholder="Email / फारम / व्यक्तिगत रूपमा"></div>
-            <div class="form-full"><label for="jlogo">Company Logo</label><input id="jlogo" type="file" accept="image/*"></div>
+            <div class="form-full"><label for="jdesc" data-i18n="jobDescriptionLabel">Job Description</label><textarea id="jdesc" name="description" rows="3"></textarea></div>
+            <div class="form-full"><label for="jreq" data-i18n="requirementsLabel">Requirements</label><textarea id="jreq" name="requirements" rows="3"></textarea></div>
+            <div><label for="jdead" data-i18n="applicationDeadlineLabel">Application Deadline</label><input id="jdead" name="closes_at" type="date"></div>
+            <div><label for="jmethod" data-i18n="applicationMethodLabel">Application Method</label><input id="jmethod" name="application_method" type="text" placeholder="Email / फारम / व्यक्तिगत रूपमा" data-i18n-placeholder="applicationMethodPlaceholder"></div>
+            <div class="form-full"><label for="jlogo" data-i18n="companyLogoLabel">Company Logo</label><input id="jlogo" name="logo" type="file" accept="image/*"></div>
             <div class="form-full consent-row">
               <input type="checkbox" id="jconsent" name="consent" value="true" required style="margin-top:3px;">
-              <label for="jconsent">सबमिट गरिएको Vacancy 4P टोलीको स्वीकृतिपछि मात्र प्रकाशित हुनेछ भन्ने कुरा बुझें।</label>
+              <label for="jconsent" data-i18n="jobsConsent">सबमिट गरिएको Vacancy 4P टोलीको स्वीकृतिपछि मात्र प्रकाशित हुनेछ भन्ने कुरा बुझें।</label>
             </div>
           </div>
-          <button type="submit" class="btn btn-solid">Vacancy पेश गर्नुहोस्</button>
+          <button type="submit" class="btn btn-solid" data-i18n="jobsSubmit">Vacancy पेश गर्नुहोस्</button>
         </form>
         <div class="form-status" data-submit-status="jobs" role="status" aria-live="polite"></div>
       </div>
@@ -861,27 +927,27 @@
         <div class="news-tip-dialog-head">
           <div>
             <span class="eyebrow">4P JOBS</span>
-            <h2 id="job-apply-title">यो पदमा आवेदन दिनुहोस्</h2>
+            <h2 id="job-apply-title" data-i18n="jobApplyTitle">यो पदमा आवेदन दिनुहोस्</h2>
           </div>
-          <button class="news-tip-close" type="button" aria-label="बन्द गर्नुहोस्" data-action="close-job-apply">×</button>
+          <button class="news-tip-close" type="button" aria-label="बन्द गर्नुहोस्" data-i18n-aria-label="closeAria" data-action="close-job-apply">×</button>
         </div>
         <p class="search-result-meta" id="job-apply-context"></p>
         <form class="lead-form news-tip-form" id="job-apply-form" enctype="multipart/form-data">
           <input type="hidden" name="job_id" id="job-apply-id">
           <div class="form-grid">
-            <div><label for="job-apply-name">नाम *</label><input id="job-apply-name" name="name" type="text" autocomplete="name" required minlength="2" maxlength="200"></div>
-            <div><label for="job-apply-email">इमेल *</label><input id="job-apply-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
-            <div><label for="job-apply-phone">फोन नम्बर *</label><input id="job-apply-phone" name="phone" type="tel" autocomplete="tel" required minlength="7" maxlength="30"></div>
-            <div><label for="job-apply-experience">अनुभव</label><input id="job-apply-experience" name="experience_level" type="text" maxlength="60" placeholder="जस्तै: १-३ वर्ष"></div>
-            <div><label for="job-apply-education">शैक्षिक योग्यता</label><input id="job-apply-education" name="education" type="text" maxlength="200"></div>
-            <div class="form-full"><label for="job-apply-cover">कभर लेटर</label><textarea id="job-apply-cover" name="cover_letter" rows="4" maxlength="20000" placeholder="किन तपाईं यो पदका लागि उपयुक्त हुनुहुन्छ?"></textarea></div>
-            <div class="form-full"><label for="job-apply-cv">CV / रिज्युमे (PDF, DOC वा DOCX, अधिकतम ५ MB)</label><input id="job-apply-cv" name="cv" type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
+            <div><label for="job-apply-name" data-i18n="nameRequiredNp">नाम *</label><input id="job-apply-name" name="name" type="text" autocomplete="name" required minlength="2" maxlength="200"></div>
+            <div><label for="job-apply-email" data-i18n="emailRequiredNp">इमेल *</label><input id="job-apply-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+            <div><label for="job-apply-phone" data-i18n="phoneRequiredNp">फोन नम्बर *</label><input id="job-apply-phone" name="phone" type="tel" autocomplete="tel" required minlength="7" maxlength="30"></div>
+            <div><label for="job-apply-experience" data-i18n="experiencePlaceholder">अनुभव</label><input id="job-apply-experience" name="experience_level" type="text" maxlength="60" placeholder="जस्तै: १-३ वर्ष" data-i18n-placeholder="experienceExamplePlaceholder"></div>
+            <div><label for="job-apply-education" data-i18n="educationQualificationLabel">शैक्षिक योग्यता</label><input id="job-apply-education" name="education" type="text" maxlength="200"></div>
+            <div class="form-full"><label for="job-apply-cover" data-i18n="coverLetterLabel">कभर लेटर</label><textarea id="job-apply-cover" name="cover_letter" rows="4" maxlength="20000" placeholder="किन तपाईं यो पदका लागि उपयुक्त हुनुहुन्छ?" data-i18n-placeholder="coverLetterPlaceholder"></textarea></div>
+            <div class="form-full"><label for="job-apply-cv" data-i18n="cvLabel">CV / रिज्युमे (PDF, DOC वा DOCX, अधिकतम ५ MB)</label><input id="job-apply-cv" name="cv" type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
             <div class="form-full consent-row">
               <input type="checkbox" id="job-apply-consent" name="consent" value="true" required style="margin-top:3px;">
-              <label for="job-apply-consent">मेरो आवेदन विवरण 4P र सम्बन्धित रोजगारीदातासँग साझा गर्न सहमत छु।</label>
+              <label for="job-apply-consent" data-i18n="jobApplyConsent">मेरो आवेदन विवरण 4P र सम्बन्धित रोजगारीदातासँग साझा गर्न सहमत छु।</label>
             </div>
           </div>
-          <button type="submit" class="btn btn-solid">आवेदन पठाउनुहोस्</button>
+          <button type="submit" class="btn btn-solid" data-i18n="jobApplySubmit">आवेदन पठाउनुहोस्</button>
           <div class="form-status" data-submit-status="job-apply" role="status" aria-live="polite"></div>
         </form>
       </dialog>
@@ -898,116 +964,116 @@
         </div>
         <div class="htitle">
           <span class="eyebrow">4P BUY & SELL</span>
-          <h2>किनबेच</h2>
-          <p class="section-sub">सामान र सेवा किन्नुहोस्, बेच्नुहोस् — नेपालभरका प्रयोगकर्तासँग एउटै ठाउँमा।</p>
+          <h2 data-i18n="marketplaceTitle">किनबेच</h2>
+          <p class="section-sub" data-i18n="marketplaceSubtitle">सामान र सेवा किन्नुहोस्, बेच्नुहोस् — नेपालभरका प्रयोगकर्तासँग एउटै ठाउँमा।</p>
         </div>
       </div>
 
       <div class="directory-panel">
         <form id="marketplace-search-form" class="directory-search" data-search-form="marketplace" role="search">
-          <label class="visually-hidden" for="marketplace-search-query">किनबेच खोज्नुहोस्</label>
-          <input id="marketplace-search-query" name="q" type="search" placeholder="के खोज्दै हुनुहुन्छ?">
+          <label class="visually-hidden" for="marketplace-search-query" data-i18n="marketplaceSearchLabel">किनबेच खोज्नुहोस्</label>
+          <input id="marketplace-search-query" name="q" type="search" placeholder="के खोज्दै हुनुहुन्छ?" data-i18n-placeholder="searchPlaceholder">
           <input type="hidden" name="category" data-search-category-input>
-          <button type="submit">खोज्नुहोस्</button>
+          <button type="submit" data-i18n="searchButton">खोज्नुहोस्</button>
         </form>
         <div class="search-status" data-search-status="marketplace" role="status" aria-live="polite"></div>
         <div class="search-results" data-search-results="marketplace" aria-live="polite"></div>
         <div class="chip-row" style="margin-top:18px;">
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="मोबाइल तथा इलेक्ट्रोनिक्स">मोबाइल तथा इलेक्ट्रोनिक्स</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="सवारी साधन">सवारी साधन</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="घर तथा जग्गा">घर तथा जग्गा</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="फर्निचर">फर्निचर</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="मेसिनरी तथा उपकरण">मेसिनरी तथा उपकरण</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="कृषि सामग्री">कृषि सामग्री</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="व्यवसाय बिक्री">व्यवसाय बिक्री</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="सेवा">सेवा</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="नयाँ सामान">नयाँ सामान</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="प्रयोग भएका सामान">प्रयोग भएका सामान</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="अन्य">अन्य</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="मोबाइल तथा इलेक्ट्रोनिक्स" data-i18n="marketChipMobile">मोबाइल तथा इलेक्ट्रोनिक्स</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="सवारी साधन" data-i18n="marketChipVehicles">सवारी साधन</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="घर तथा जग्गा" data-i18n="marketChipProperty">घर तथा जग्गा</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="फर्निचर" data-i18n="marketChipFurniture">फर्निचर</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="मेसिनरी तथा उपकरण" data-i18n="marketChipMachinery">मेसिनरी तथा उपकरण</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="कृषि सामग्री" data-i18n="marketChipAgriculture">कृषि सामग्री</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="व्यवसाय बिक्री" data-i18n="marketChipBusiness">व्यवसाय बिक्री</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="सेवा" data-i18n="marketChipServices">सेवा</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="नयाँ सामान" data-i18n="marketChipNew">नयाँ सामान</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="प्रयोग भएका सामान" data-i18n="marketChipUsed">प्रयोग भएका सामान</button>
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="अन्य" data-i18n="marketChipOther">अन्य</button>
         </div>
 
         <div style="text-align:center; margin:22px 0 6px;">
-          <a href="#marketplace-post" class="btn btn-solid">+ सामान/सेवा बिक्रीमा राख्नुहोस् →</a>
+          <a href="#marketplace-post" class="btn btn-solid" data-i18n="postListingCta">+ सामान/सेवा बिक्रीमा राख्नुहोस् →</a>
         </div>
 
-        <h3 style="margin:26px 0 16px; font-size:19px;">पछिल्ला लिस्टिङ</h3>
+        <h3 style="margin:26px 0 16px; font-size:19px;" data-i18n="latestListingsTitle">पछिल्ला लिस्टिङ</h3>
         <div class="empty-state-block">
           <span class="es-icon">🛒</span>
-          <p>अहिलेसम्म कुनै लिस्टिङ राखिएको छैन। पहिलो सामान/सेवा बिक्रीमा राख्नेबित्तिकै यहाँ देखा पर्नेछ।</p>
-          <a href="#marketplace-post" class="btn btn-outline">पहिलो लिस्टिङ राख्नुहोस् →</a>
+          <p data-i18n="marketplaceEmpty">अहिलेसम्म कुनै लिस्टिङ राखिएको छैन। पहिलो सामान/सेवा बिक्रीमा राख्नेबित्तिकै यहाँ देखा पर्नेछ।</p>
+          <a href="#marketplace-post" class="btn btn-outline" data-i18n="firstListingCta">पहिलो लिस्टिङ राख्नुहोस् →</a>
         </div>
 
         <div style="text-align:center; margin-top:18px;">
-          <a href="#marketplace" class="btn btn-outline">सबै किनबेच हेर्नुहोस् →</a>
+          <a href="#marketplace" class="btn btn-outline" data-i18n="viewAllMarketplace">सबै किनबेच हेर्नुहोस् →</a>
         </div>
 
         <div id="purchase-panel" style="display:none; margin-top:24px;" class="directory-panel">
-          <h4 style="font-size:16px; margin-bottom:8px;">खरिद प्रक्रिया — <span id="purchase-item-name"></span></h4>
-          <p style="font-size:13px; color:var(--ink-soft);">यो वस्तु किन्नका लागि तलको भुक्तानी विकल्पमध्ये एक छान्नुहोस्, वा विक्रेतासँग सिधै WhatsApp मार्फत कुरा गरेर हातहातै लेनदेन गर्न सक्नुहुन्छ।</p>
+          <h4 style="font-size:16px; margin-bottom:8px;"><span data-i18n="purchaseProcessTitle">खरिद प्रक्रिया — </span><span id="purchase-item-name"></span></h4>
+          <p style="font-size:13px; color:var(--ink-soft);" data-i18n="purchaseProcessDesc">यो वस्तु किन्नका लागि तलको भुक्तानी विकल्पमध्ये एक छान्नुहोस्, वा विक्रेतासँग सिधै WhatsApp मार्फत कुरा गरेर हातहातै लेनदेन गर्न सक्नुहुन्छ।</p>
           <div class="filter-row" style="margin-top:12px;">
             <label class="filter-select" style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="radio" name="buy-pay-method" checked style="margin:0;"> eSewa</label>
             <label class="filter-select" style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="radio" name="buy-pay-method" style="margin:0;"> Khalti</label>
-            <label class="filter-select" style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="radio" name="buy-pay-method" style="margin:0;"> भेट्दा नगद (Cash on meetup)</label>
+            <label class="filter-select" style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="radio" name="buy-pay-method" style="margin:0;"> <span data-i18n="cashOnMeetup">भेट्दा नगद (Cash on meetup)</span></label>
           </div>
-          <p style="font-size:12.5px; color:var(--ink-soft); margin-top:10px;">नोट: 4P ले हाल भुक्तानी सुरक्षा (payment protection) प्रदान गर्दैन — किनमेल आफ्नै जोखिममा र सावधानीपूर्वक गर्नुहोस्। अनलाइन भुक्तानी सक्रिय गर्न eSewa/Khalti merchant खाता र गेटवे इन्टिग्रेसन चाहिन्छ।</p>
-          <button type="button" class="btn btn-solid" style="margin-top:12px;" data-action="demo-payment">भुक्तानी अगाडि बढाउनुहोस्</button>
+          <p style="font-size:12.5px; color:var(--ink-soft); margin-top:10px;" data-i18n="paymentNote">नोट: 4P ले हाल भुक्तानी सुरक्षा (payment protection) प्रदान गर्दैन — किनमेल आफ्नै जोखिममा र सावधानीपूर्वक गर्नुहोस्। अनलाइन भुक्तानी सक्रिय गर्न eSewa/Khalti merchant खाता र गेटवे इन्टिग्रेसन चाहिन्छ।</p>
+          <button type="button" class="btn btn-solid" style="margin-top:12px;" data-action="demo-payment" data-i18n="proceedPayment">भुक्तानी अगाडि बढाउनुहोस्</button>
         </div>
 
-        <h3 style="margin:30px 0 14px; font-size:16.5px; color:var(--ink-soft);">थप श्रेणी र लिस्टिङ विकल्प</h3>
+        <h3 style="margin:30px 0 14px; font-size:16.5px; color:var(--ink-soft);" data-i18n="moreCategoriesTitle">थप श्रेणी र लिस्टिङ विकल्प</h3>
         <div class="tier-grid" style="margin-top:0;">
           <div class="tier-card">
-            <div class="tier-name">Free Listing</div>
-            <ul><li>आधारभूत लिस्टिङ</li><li>सीमित फोटो</li><li>मानक स्थान</li></ul>
+            <div class="tier-name" data-i18n="freeListingOptionName">Free Listing</div>
+            <ul><li data-i18n="freeListingOptionFeature1">आधारभूत लिस्टिङ</li><li data-i18n="freeListingOptionFeature2">सीमित फोटो</li><li data-i18n="freeListingOptionFeature3">मानक स्थान</li></ul>
           </div>
           <div class="tier-card featured">
-            <span class="tier-badge">प्रायोजित / Featured</span>
-            <div class="tier-name">Featured Listing</div>
-            <ul><li>Featured placement</li><li>थप फोटो</li><li>बढी दृश्यता</li></ul>
+            <span class="tier-badge" data-i18n="featuredBadge">प्रायोजित / Featured</span>
+            <div class="tier-name" data-i18n="featuredListingOptionName">Featured Listing</div>
+            <ul><li data-i18n="featuredPlacement">Featured placement</li><li data-i18n="extraPhotos">थप फोटो</li><li data-i18n="moreVisibility">बढी दृश्यता</li></ul>
           </div>
           <div class="tier-card">
-            <div class="tier-name">Premium Listing</div>
-            <ul><li>भिडियोसहित</li><li>प्राथमिकता placement</li><li>विस्तृत विवरण</li></ul>
+            <div class="tier-name" data-i18n="premiumListingOptionName">Premium Listing</div>
+            <ul><li data-i18n="withVideo">भिडियोसहित</li><li data-i18n="premiumEmployerFeature3">प्राथमिकता placement</li><li data-i18n="detailedDescription">विस्तृत विवरण</li></ul>
           </div>
         </div>
 
-        <h3 id="marketplace-post" style="margin:34px 0 16px; font-size:19px;">सामान/सेवा बिक्रीमा राख्नुहोस्</h3>
+        <h3 id="marketplace-post" style="margin:34px 0 16px; font-size:19px;" data-i18n="postListingTitle">सामान/सेवा बिक्रीमा राख्नुहोस्</h3>
         <form class="lead-form" style="margin-top:0;" data-api-submit="marketplace">
           <div class="form-grid">
-            <div class="form-full"><label for="mt">Title</label><input id="mt" name="title" type="text" required></div>
+            <div class="form-full"><label for="mt" data-i18n="titleLabel">Title</label><input id="mt" name="title" type="text" required></div>
             <div>
-              <label for="mcat">Category</label>
+              <label for="mcat" data-i18n="categoryLabel">Category</label>
               <select id="mcat" name="category">
-                <option>मोबाइल तथा इलेक्ट्रोनिक्स</option><option>सवारी साधन</option><option>घर तथा जग्गा</option>
-                <option>फर्निचर</option><option>मेसिनरी तथा उपकरण</option><option>कृषि सामग्री</option>
-                <option>व्यवसाय बिक्री</option><option>सेवा</option><option>नयाँ सामान</option>
-                <option>प्रयोग भएका सामान</option><option>अन्य</option>
+                <option data-i18n="marketChipMobile">मोबाइल तथा इलेक्ट्रोनिक्स</option><option data-i18n="marketChipVehicles">सवारी साधन</option><option data-i18n="marketChipProperty">घर तथा जग्गा</option>
+                <option data-i18n="marketChipFurniture">फर्निचर</option><option data-i18n="marketChipMachinery">मेसिनरी तथा उपकरण</option><option data-i18n="marketChipAgriculture">कृषि सामग्री</option>
+                <option data-i18n="marketChipBusiness">व्यवसाय बिक्री</option><option data-i18n="marketChipServices">सेवा</option><option data-i18n="marketChipNew">नयाँ सामान</option>
+                <option data-i18n="marketChipUsed">प्रयोग भएका सामान</option><option data-i18n="marketChipOther">अन्य</option>
               </select>
             </div>
             <div>
-              <label for="mcond">Condition</label>
-              <select id="mcond" name="condition"><option>नयाँ</option><option>प्रयोग भएको (उत्कृष्ट)</option><option>प्रयोग भएको (राम्रो)</option><option>प्रयोग भएको (सामान्य)</option></select>
+              <label for="mcond" data-i18n="conditionLabel">Condition</label>
+              <select id="mcond" name="condition"><option data-i18n="conditionNew">नयाँ</option><option data-i18n="conditionUsedExcellent">प्रयोग भएको (उत्कृष्ट)</option><option data-i18n="conditionUsedGood">प्रयोग भएको (राम्रो)</option><option data-i18n="conditionUsedFair">प्रयोग भएको (सामान्य)</option></select>
             </div>
-            <div><label for="mprice">Price</label><input id="mprice" name="price" type="number" min="0" step="0.01" placeholder="रु."></div>
+            <div><label for="mprice" data-i18n="priceEnLabel">Price</label><input id="mprice" name="price" type="number" min="0" step="0.01" placeholder="रु." data-i18n-placeholder="pricePlaceholder"></div>
             <div>
-              <label for="mneg">Negotiable?</label>
+              <label for="mneg" data-i18n="negotiableLabel">Negotiable?</label>
               <select id="mneg" name="price_negotiable">
-                <option value="true">Yes</option><option value="false">No</option>
+                <option value="true" data-i18n="yesOption">Yes</option><option value="false" data-i18n="noOption">No</option>
               </select>
             </div>
-            <div><label for="mloc">Location</label><input id="mloc" name="location" type="text"></div>
-            <div><label for="msn">Seller Name</label><input id="msn" name="seller_name" type="text" required></div>
-            <div><label for="mph">Phone</label><input id="mph" name="seller_phone" type="tel" required></div>
-            <div><label for="mem">Email</label><input id="mem" name="seller_email" type="email"></div>
-            <div><label for="mwa">WhatsApp Contact</label><input id="mwa" name="whatsapp" type="tel" placeholder="+977 9XXXXXXXXX"></div>
-            <div class="form-full"><label for="mdesc">Description</label><textarea id="mdesc" name="description" rows="3"></textarea></div>
-            <div><label for="mphoto">Photos</label><input id="mphoto" type="file" accept="image/*" multiple></div>
-            <div><label for="mvideo">Video</label><input id="mvideo" type="file" accept="video/*"></div>
+            <div><label for="mloc" data-i18n="locationPlaceholder">Location</label><input id="mloc" name="location" type="text"></div>
+            <div><label for="msn" data-i18n="sellerNameLabel">Seller Name</label><input id="msn" name="seller_name" type="text" required></div>
+            <div><label for="mph" data-i18n="phoneLabelEn">Phone</label><input id="mph" name="seller_phone" type="tel" required></div>
+            <div><label for="mem" data-i18n="emailLabelEn">Email</label><input id="mem" name="seller_email" type="email"></div>
+            <div><label for="mwa" data-i18n="whatsappContactLabel">WhatsApp Contact</label><input id="mwa" name="whatsapp" type="tel" placeholder="+977 9XXXXXXXXX"></div>
+            <div class="form-full"><label for="mdesc" data-i18n="descriptionLabel">Description</label><textarea id="mdesc" name="description" rows="3"></textarea></div>
+            <div><label for="mphoto" data-i18n="photosLabel">Photos</label><input id="mphoto" name="photo" type="file" accept="image/*" multiple></div>
+            <div><label for="mvideo" data-i18n="videoLabel">Video</label><input id="mvideo" name="video" type="file" accept="video/*"></div>
             <div class="form-full consent-row">
               <input type="checkbox" id="mconsent" name="consent" value="true" required style="margin-top:3px;">
-              <label for="mconsent">सबमिट गरिएको लिस्टिङ 4P टोलीको स्वीकृतिपछि मात्र प्रकाशित हुनेछ भन्ने कुरा बुझें।</label>
+              <label for="mconsent" data-i18n="marketplaceConsent">सबमिट गरिएको लिस्टिङ 4P टोलीको स्वीकृतिपछि मात्र प्रकाशित हुनेछ भन्ने कुरा बुझें।</label>
             </div>
           </div>
-          <button type="submit" class="btn btn-solid">लिस्टिङ पेश गर्नुहोस्</button>
+          <button type="submit" class="btn btn-solid" data-i18n="marketplaceSubmit">लिस्टिङ पेश गर्नुहोस्</button>
         </form>
         <div class="form-status" data-submit-status="marketplace" role="status" aria-live="polite"></div>
       </div>
@@ -1016,26 +1082,26 @@
         <div class="news-tip-dialog-head">
           <div>
             <span class="eyebrow">4P BUY & SELL</span>
-            <h2 id="buy-request-title">किनुको अनुरोध पठाउनुहोस्</h2>
+            <h2 id="buy-request-title" data-i18n="buyRequestTitle">किनुको अनुरोध पठाउनुहोस्</h2>
           </div>
-          <button class="news-tip-close" type="button" aria-label="बन्द गर्नुहोस्" data-action="close-buy-request">×</button>
+          <button class="news-tip-close" type="button" aria-label="बन्द गर्नुहोस्" data-i18n-aria-label="closeAria" data-action="close-buy-request">×</button>
         </div>
         <p class="search-result-meta" id="buy-request-context"></p>
-        <p>तपाईंको अनुरोध 4P मार्फत विक्रेतासम्म पुग्छ। विक्रेताले सम्पर्क गर्नेछन्।</p>
+        <p data-i18n="buyRequestIntro">तपाईंको अनुरोध 4P मार्फत विक्रेतासम्म पुग्छ। विक्रेताले सम्पर्क गर्नेछन्।</p>
         <form class="lead-form news-tip-form" id="buy-request-form">
           <input type="hidden" name="listing_id" id="buy-request-id">
           <div class="form-grid">
-            <div><label for="buy-request-name">नाम *</label><input id="buy-request-name" name="name" type="text" autocomplete="name" required minlength="2" maxlength="200"></div>
-            <div><label for="buy-request-email">इमेल *</label><input id="buy-request-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
-            <div><label for="buy-request-phone">फोन नम्बर *</label><input id="buy-request-phone" name="phone" type="tel" autocomplete="tel" required minlength="7" maxlength="30"></div>
-            <div><label for="buy-request-quantity">मात्रा</label><input id="buy-request-quantity" name="quantity" type="number" min="1" max="100000000" step="1"></div>
-            <div class="form-full"><label for="buy-request-message">सन्देश</label><textarea id="buy-request-message" name="message" rows="3" maxlength="5000" placeholder="के चाहिन्छ, कहिले चाहिन्छ आदि"></textarea></div>
+            <div><label for="buy-request-name" data-i18n="nameRequiredNp">नाम *</label><input id="buy-request-name" name="name" type="text" autocomplete="name" required minlength="2" maxlength="200"></div>
+            <div><label for="buy-request-email" data-i18n="emailRequiredNp">इमेल *</label><input id="buy-request-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+            <div><label for="buy-request-phone" data-i18n="phoneRequiredNp">फोन नम्बर *</label><input id="buy-request-phone" name="phone" type="tel" autocomplete="tel" required minlength="7" maxlength="30"></div>
+            <div><label for="buy-request-quantity" data-i18n="quantityLabel">मात्रा</label><input id="buy-request-quantity" name="quantity" type="number" min="1" max="100000000" step="1"></div>
+            <div class="form-full"><label for="buy-request-message" data-i18n="messageLabel">सन्देश</label><textarea id="buy-request-message" name="message" rows="3" maxlength="5000" placeholder="के चाहिन्छ, कहिले चाहिन्छ आदि" data-i18n-placeholder="messagePlaceholder"></textarea></div>
             <div class="form-full consent-row">
               <input type="checkbox" id="buy-request-consent" name="consent" value="true" required style="margin-top:3px;">
-              <label for="buy-request-consent">मेरो सम्पर्क विवरण 4P र विक्रेतासँग साझा गर्न सहमत छु।</label>
+              <label for="buy-request-consent" data-i18n="buyRequestConsent">मेरो सम्पर्क विवरण 4P र विक्रेतासँग साझा गर्न सहमत छु।</label>
             </div>
           </div>
-          <button type="submit" class="btn btn-solid">अनुरोध पठाउनुहोस्</button>
+          <button type="submit" class="btn btn-solid" data-i18n="buyRequestSubmit">अनुरोध पठाउनुहोस्</button>
           <div class="form-status" data-submit-status="buy-request" role="status" aria-live="polite"></div>
         </form>
       </dialog>
@@ -1045,32 +1111,32 @@
     <section id="track">
       <div class="section-head">
         <div class="htitle">
-          <span class="eyebrow">APPLICATIONS & ENQUIRIES</span>
-          <h2>आवेदन / सोधपुछ ट्र्याक</h2>
-          <p class="section-sub">आवेदन, किनुको अनुरोध, व्यवसाय सोधपुछ, सम्पर्क र अनुसन्धान अनुरोधको स्थिति एउटै ठाउँबाट हेर्नुहोस्।</p>
+          <span class="eyebrow" data-i18n="trackEyebrow">APPLICATIONS & ENQUIRIES</span>
+          <h2 data-i18n="trackTitle">आवेदन / सोधपुछ ट्र्याक</h2>
+          <p class="section-sub" data-i18n="trackSubtitle">आवेदन, किनुको अनुरोध, व्यवसाय सोधपुछ, सम्पर्क र अनुसन्धान अनुरोधको स्थिति एउटै ठाउँबाट हेर्नुहोस्।</p>
         </div>
       </div>
       <div class="directory-panel">
         <form id="track-form" class="directory-search" role="search">
-          <label class="visually-hidden" for="track-reference">Reference कोड</label>
-          <input id="track-reference" name="reference" type="text" placeholder="Reference (जस्तै: JOB-1A2B3C4D)" required minlength="4" maxlength="20" autocomplete="off">
-          <label class="visually-hidden" for="track-email">इमेल</label>
-          <input id="track-email" name="email" type="email" placeholder="आवेदनमा प्रयोग गरिएको इमेल" required maxlength="254" autocomplete="email">
-          <button type="submit">स्थिति हेर्नुहोस्</button>
+          <label class="visually-hidden" for="track-reference" data-i18n="trackRefLabel">Reference कोड</label>
+          <input id="track-reference" name="reference" type="text" placeholder="Reference (जस्तै: JOB-1A2B3C4D)" data-i18n-placeholder="trackRefPlaceholder" required minlength="4" maxlength="20" autocomplete="off">
+          <label class="visually-hidden" for="track-email" data-i18n="labelEmail">इमेल</label>
+          <input id="track-email" name="email" type="email" placeholder="आवेदनमा प्रयोग गरिएको इमेल" data-i18n-placeholder="trackEmailPlaceholder" required maxlength="254" autocomplete="email">
+          <button type="submit" data-i18n="trackSubmit">स्थिति हेर्नुहोस्</button>
         </form>
         <div class="search-status" id="track-status" role="status" aria-live="polite"></div>
         <div id="track-result" class="track-result" hidden></div>
-        <p class="track-help">सबै आवेदन र अनुरोध पठाउँदा reference कोड देखिन्छ — त्यो कोड र आवेदनमा प्रयोग गरिएको इमेल यहाँ राख्नुहोस्। अनुरोध पठाएपछि इमेलमा पनि reference पठाइन्छ।</p>
+        <p class="track-help" data-i18n="trackHelp">सबै आवेदन र अनुरोध पठाउँदा reference कोड देखिन्छ — त्यो कोड र आवेदनमा प्रयोग गरिएको इमेल यहाँ राख्नुहोस्। अनुरोध पठाएपछि इमेलमा पनि reference पठाइन्छ।</p>
       </div>
     </section>
     <!-- Blog -->
     <section id="blog">
       <div class="section-head">
-        <div class="htitle"><span class="eyebrow">विचार / ब्लग</span><h2>विचार</h2></div>
+        <div class="htitle"><span class="eyebrow" data-i18n="blogEyebrow">विचार / ब्लग</span><h2 data-i18n="blogTitle">विचार</h2></div>
       </div>
       <div class="empty-state-block">
         <span class="es-icon">✍️</span>
-        <p>अहिलेसम्म कुनै विचार/स्तम्भ लेख प्रकाशित गरिएको छैन।</p>
+        <p data-i18n="blogEmpty">अहिलेसम्म कुनै विचार/स्तम्भ लेख प्रकाशित गरिएको छैन।</p>
       </div>
     </section>
     <!-- Explain & Verify -->
@@ -1078,37 +1144,37 @@
       <div class="two-col">
         <div class="format-card">
           <span class="tag">4P EXPLAIN</span>
-          <h3 style="font-size:20px; margin-top:6px;">जटिल विषय, सरल नेपालीमा</h3>
-          <p class="dek" style="margin-top:10px;">अर्थ, व्यवसाय वा प्रविधिका जटिल विषयलाई तथ्य र स्रोतसहित सरल नेपालीमा व्याख्या गर्ने ढाँचा। पहिलो 4P Explain लेख प्रकाशित भएपछि यहाँ देखा पर्नेछ।</p>
+          <h3 style="font-size:20px; margin-top:6px;" data-i18n="explainTitle">जटिल विषय, सरल नेपालीमा</h3>
+          <p class="dek" style="margin-top:10px;" data-i18n="explainText">अर्थ, व्यवसाय वा प्रविधिका जटिल विषयलाई तथ्य र स्रोतसहित सरल नेपालीमा व्याख्या गर्ने ढाँचा। पहिलो 4P Explain लेख प्रकाशित भएपछि यहाँ देखा पर्नेछ।</p>
         </div>
         <div class="format-card">
           <span class="tag" style="color:var(--slate); background:var(--tag-bg);">4P VERIFY</span>
-          <h3 style="font-size:20px; margin-top:6px;">तथ्य जाँच ढाँचा</h3>
-          <p class="dek" style="margin-top:10px;">भाइरल दाबी, फोटो वा भिडियोको तथ्य जाँच — दाबी, हामीले के जाँच्यौँ, प्रमाण/स्रोत, र निष्कर्ष सहित। पहिलो 4P Verify जाँच प्रकाशित भएपछि यहाँ देखा पर्नेछ।</p>
+          <h3 style="font-size:20px; margin-top:6px;" data-i18n="verifyTitle">तथ्य जाँच ढाँचा</h3>
+          <p class="dek" style="margin-top:10px;" data-i18n="verifyText">भाइरल दाबी, फोटो वा भिडियोको तथ्य जाँच — दाबी, हामीले के जाँच्यौँ, प्रमाण/स्रोत, र निष्कर्ष सहित। पहिलो 4P Verify जाँच प्रकाशित भएपछि यहाँ देखा पर्नेछ।</p>
         </div>
       </div>
     </section>
     <!-- About preview -->
     <section id="about">
       <div class="section-head">
-        <div class="htitle"><span class="eyebrow">हाम्रो बारेमा</span><h2>4P Media & Research Center</h2></div>
+        <div class="htitle"><span class="eyebrow" data-i18n="navAbout">हाम्रो बारेमा</span><h2>4P Media & Research Center</h2></div>
       </div>
-      <p class="section-sub" style="max-width:80ch; font-size:15px;">4P Media & Research Center समाचार, व्यवसाय, अनुसन्धान, तथ्य र अवसरलाई एउटै डिजिटल प्लेटफर्ममा ल्याउने उद्देश्यले स्थापित नेपाली मिडिया र अनुसन्धान प्लेटफर्म हो।</p>
+      <p class="section-sub" style="max-width:80ch; font-size:15px;" data-i18n="aboutIntro">4P Media & Research Center समाचार, व्यवसाय, अनुसन्धान, तथ्य र अवसरलाई एउटै डिजिटल प्लेटफर्ममा ल्याउने उद्देश्यले स्थापित नेपाली मिडिया र अनुसन्धान प्लेटफर्म हो।</p>
       <div class="about-grid" style="margin-top:20px;">
-        <div class="about-card"><h4>दृष्टि (Vision)</h4><p>विश्वसनीय सूचना, अनुसन्धान र डिजिटल माध्यममार्फत नेपाली समाज र व्यवसायलाई जोड्ने।</p></div>
-        <div class="about-card"><h4>लक्ष्य (Mission)</h4><p>समाचार मात्र होइन — तथ्य, कथा, अनुसन्धान र अवसरलाई एउटै प्लेटफर्ममा ल्याउने।</p></div>
+        <div class="about-card"><h4 data-i18n="visionTitle">दृष्टि (Vision)</h4><p data-i18n="visionText">विश्वसनीय सूचना, अनुसन्धान र डिजिटल माध्यममार्फत नेपाली समाज र व्यवसायलाई जोड्ने।</p></div>
+        <div class="about-card"><h4 data-i18n="missionTitle">लक्ष्य (Mission)</h4><p data-i18n="missionText">समाचार मात्र होइन — तथ्य, कथा, अनुसन्धान र अवसरलाई एउटै प्लेटफर्ममा ल्याउने।</p></div>
       </div>
     </section>
     <!-- Contact -->
-    <section id="contact" class="cta-banner" style="margin:0 -20px; padding:44px 20px; border-radius:0;">
+    <section id="contact" class="cta-banner" style="padding:44px 20px; border-radius:0;">
       <div style="max-width:1180px; margin:0 auto;">
-        <span class="eyebrow" style="color:var(--gold);">सम्पर्क</span>
-        <h2 style="color:#fff; margin-top:8px; font-size:26px;">सम्पर्क गर्नुहोस्</h2>
-        <p style="color:rgba(255,255,255,.8); margin-top:8px; max-width:60ch; font-size:14.5px;">4P Media & Research Center सँग समाचार, व्यवसाय, अनुसन्धान, मिडिया सेवा वा साझेदारीका लागि सम्पर्क गर्नुहोस्।</p>
+        <span class="eyebrow" style="color:var(--gold);" data-i18n="contactEyebrow">सम्पर्क</span>
+        <h2 style="color:#fff; margin-top:8px; font-size:26px;" data-i18n="contactTitle">सम्पर्क गर्नुहोस्</h2>
+        <p style="color:rgba(255,255,255,.8); margin-top:8px; max-width:60ch; font-size:14.5px;" data-i18n="contactIntro">4P Media & Research Center सँग समाचार, व्यवसाय, अनुसन्धान, मिडिया सेवा वा साझेदारीका लागि सम्पर्क गर्नुहोस्।</p>
 
         <div class="contact-info-row">
           <a class="contact-info-item" href="mailto:4pmedia74@gmail.com">
-            <span class="ci-label">Email</span>
+            <span class="ci-label" data-i18n="emailLabelEn">Email</span>
             <span class="ci-value">4pmedia74@gmail.com</span>
           </a>
           <a class="contact-info-item" href="https://wa.me/9779851001890?text=%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%95%E0%A4%BE%E0%A4%B0%204P%20Media%20%26%20Research%20Center%2C%20%E0%A4%AE%20%E0%A4%A4%E0%A4%AA%E0%A4%BE%E0%A4%88%E0%A4%82%E0%A4%B9%E0%A4%B0%E0%A5%82%E0%A4%95%E0%A5%8B%20%E0%A4%B8%E0%A5%87%E0%A4%B5%E0%A4%BE%2F%E0%A4%B5%E0%A5%8D%E0%A4%AF%E0%A4%B5%E0%A4%B8%E0%A4%BE%E0%A4%AF%E0%A4%BF%E0%A4%95%20%E0%A4%B8%E0%A4%BE%E0%A4%9D%E0%A5%87%E0%A4%A6%E0%A4%BE%E0%A4%B0%E0%A5%80%E0%A4%AC%E0%A4%BE%E0%A4%B0%E0%A5%87%20%E0%A4%9C%E0%A4%BE%E0%A4%A8%E0%A4%95%E0%A4%BE%E0%A4%B0%E0%A5%80%20%E0%A4%B2%E0%A4%BF%E0%A4%A8%20%E0%A4%9A%E0%A4%BE%E0%A4%B9%E0%A4%A8%E0%A5%8D%E0%A4%9B%E0%A5%81%E0%A5%A4" target="_blank" rel="noopener">
@@ -1116,7 +1182,7 @@
             <span class="ci-value">+977 985 100 1890</span>
           </a>
           <div class="contact-info-item" style="cursor:default;">
-            <span class="ci-label">Social Media</span>
+            <span class="ci-label" data-i18n="socialMediaLabel">Social Media</span>
             <span class="ci-value social-icons-inline">
               <a href="https://www.youtube.com/@4ptvmedia" target="_blank" rel="noopener" aria-label="YouTube">▶</a>
               <a href="https://www.facebook.com/4ptvmedia" target="_blank" rel="noopener" aria-label="Facebook">f</a>
@@ -1128,68 +1194,68 @@
         </div>
 
         <div class="cta-grid">
-          <a class="cta-pill" href="#directory">व्यवसाय प्रस्तुत गर्नुहोस्</a>
-          <a class="cta-pill" href="#business">Business Story माग गर्नुहोस्</a>
-          <a class="cta-pill" href="#research">Research माग गर्नुहोस्</a>
-          <a class="cta-pill" href="#services">Media Proposal माग गर्नुहोस्</a>
-          <a class="cta-pill" href="https://wa.me/9779851001890" target="_blank" rel="noopener">WhatsApp मा कुरा गर्नुहोस्</a>
+          <a class="cta-pill" href="#directory" data-i18n="ctaPresentBusiness">व्यवसाय प्रस्तुत गर्नुहोस्</a>
+          <a class="cta-pill" href="#business" data-i18n="ctaRequestBusinessStory">Business Story माग गर्नुहोस्</a>
+          <a class="cta-pill" href="#research" data-i18n="ctaRequestResearch">Research माग गर्नुहोस्</a>
+          <a class="cta-pill" href="#services" data-i18n="ctaRequestMediaProposal">Media Proposal माग गर्नुहोस्</a>
+          <a class="cta-pill" href="https://wa.me/9779851001890" target="_blank" rel="noopener" data-i18n="whatsAppCta">WhatsApp मा कुरा गर्नुहोस्</a>
         </div>
 
         <form class="lead-form" data-file-submit="service-enquiry" enctype="multipart/form-data">
           <div class="form-grid">
-            <div><label for="enquiry-name">नाम *</label><input id="enquiry-name" name="name" type="text" autocomplete="name" maxlength="200" required></div>
-            <div><label for="enquiry-company">कम्पनी / संस्था</label><input id="enquiry-company" name="organization" type="text" autocomplete="organization" maxlength="240"></div>
-            <div><label for="enquiry-phone">फोन *</label><input id="enquiry-phone" name="phone" type="tel" autocomplete="tel" minlength="7" maxlength="20" required></div>
-            <div><label for="enquiry-email">इमेल *</label><input id="enquiry-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+            <div><label for="enquiry-name" data-i18n="nameRequiredNp">नाम *</label><input id="enquiry-name" name="name" type="text" autocomplete="name" maxlength="200" required></div>
+            <div><label for="enquiry-company" data-i18n="companyLabel">कम्पनी / संस्था</label><input id="enquiry-company" name="organization" type="text" autocomplete="organization" maxlength="240"></div>
+            <div><label for="enquiry-phone" data-i18n="phoneRequiredShortNp">फोन *</label><input id="enquiry-phone" name="phone" type="tel" autocomplete="tel" minlength="7" maxlength="20" required></div>
+            <div><label for="enquiry-email" data-i18n="emailRequiredNp">इमेल *</label><input id="enquiry-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
             <div class="form-full">
-              <label for="enquiry-service">आवश्यक सेवा *</label>
+              <label for="enquiry-service" data-i18n="requiredServiceLabel">आवश्यक सेवा *</label>
               <select id="enquiry-service" name="service_key" required>
-                <option value="">सेवा छान्नुहोस्</option>
-                <option value="media_content">Media & Content</option>
-                <option value="digital_marketing">Digital Marketing</option>
-                <option value="advertising">Advertising</option>
-                <option value="business_story">Business Story</option>
+                <option value="" data-i18n="selectServiceOption">सेवा छान्नुहोस्</option>
+                <option value="media_content" data-i18n="serviceMediaName">Media & Content</option>
+                <option value="digital_marketing" data-i18n="serviceDigitalMarketing">Digital Marketing</option>
+                <option value="advertising" data-i18n="serviceAdvertising">Advertising</option>
+                <option value="business_story" data-i18n="serviceBusinessStory">Business Story</option>
                 <option value="4p_tv">4P TV</option>
-                <option value="social_media_promotion">Social Media Promotion</option>
-                <option value="research">Research</option>
-                <option value="website_digital_services">Website/Digital Services</option>
-                <option value="brand_solutions">Brand Solutions</option>
-                <option value="other">Other</option>
+                <option value="social_media_promotion" data-i18n="serviceSocialPromotion">Social Media Promotion</option>
+                <option value="research" data-i18n="serviceResearchOption">Research</option>
+                <option value="website_digital_services" data-i18n="serviceWebsite">Website/Digital Services</option>
+                <option value="brand_solutions" data-i18n="serviceBrandSolutions">Brand Solutions</option>
+                <option value="other" data-i18n="serviceOtherOption">Other</option>
               </select>
             </div>
-            <div class="form-full"><label for="enquiry-details">Project विवरण *</label><textarea id="enquiry-details" name="message" rows="4" maxlength="10000" required></textarea></div>
+            <div class="form-full"><label for="enquiry-details" data-i18n="projectDetailsLabel">Project विवरण *</label><textarea id="enquiry-details" name="message" rows="4" maxlength="10000" required></textarea></div>
             <div>
-              <label for="enquiry-budget">अनुमानित Budget</label>
+              <label for="enquiry-budget" data-i18n="estimatedBudgetLabel">अनुमानित Budget</label>
               <select id="enquiry-budget" name="budget_range">
-                <option value="">छान्नुहोस् (वैकल्पिक)</option>
-                <option>रु. ५०,००० भन्दा कम</option>
-                <option>रु. ५०,०००–१,५०,०००</option>
-                <option>रु. १,५०,०००–५,००,०००</option>
-                <option>रु. ५,००,००० भन्दा बढी</option>
-                <option>छलफल गर्न चाहन्छु</option>
+                <option value="" data-i18n="selectOptionalOption">छान्नुहोस् (वैकल्पिक)</option>
+                <option data-i18n="budgetUnder50k">रु. ५०,००० भन्दा कम</option>
+                <option data-i18n="budget50kTo150k">रु. ५०,०००–१,५०,०००</option>
+                <option data-i18n="budget150kTo500k">रु. १,५०,०००–५,००,०००</option>
+                <option data-i18n="budgetAbove500kMore">रु. ५,००,००० भन्दा बढी</option>
+                <option data-i18n="wantsToDiscuss">छलफल गर्न चाहन्छु</option>
               </select>
             </div>
             <div>
-              <label for="enquiry-timeline">काम सुरु गर्ने समय</label>
+              <label for="enquiry-timeline" data-i18n="timelineLabel">काम सुरु गर्ने समय</label>
               <select id="enquiry-timeline" name="timeline">
-                <option value="">छान्नुहोस् (वैकल्पिक)</option>
-                <option>तुरुन्त / १ हप्ताभित्र</option>
-                <option>२–४ हप्ताभित्र</option>
-                <option>१–३ महिनाभित्र</option>
-                <option>लचिलो / छलफल गर्न चाहन्छु</option>
+                <option value="" data-i18n="selectOptionalOption">छान्नुहोस् (वैकल्पिक)</option>
+                <option data-i18n="timelineImmediate">तुरुन्त / १ हप्ताभित्र</option>
+                <option data-i18n="timeline2to4Weeks">२–४ हप्ताभित्र</option>
+                <option data-i18n="timeline1to3Months">१–३ महिनाभित्र</option>
+                <option data-i18n="timelineFlexible">लचिलो / छलफल गर्न चाहन्छु</option>
               </select>
             </div>
             <div class="form-full">
-              <label for="enquiry-attachment">सम्बन्धित फाइल (वैकल्पिक, अधिकतम १० MB)</label>
+              <label for="enquiry-attachment" data-i18n="relatedFileLabel">सम्बन्धित फाइल (वैकल्पिक, अधिकतम १० MB)</label>
               <input id="enquiry-attachment" name="attachment" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf">
-              <small>JPG, PNG, WebP वा PDF मात्र। फाइल Admin inbox मा सुरक्षित रूपमा उपलब्ध हुनेछ।</small>
+              <small data-i18n="fileHelpText">JPG, PNG, WebP वा PDF मात्र। फाइल Admin inbox मा सुरक्षित रूपमा उपलब्ध हुनेछ।</small>
             </div>
             <div class="form-full consent-row">
               <input type="checkbox" id="service-enquiry-consent" name="consent" value="true" required style="margin-top:3px;">
-              <label for="service-enquiry-consent">म 4P Media & Research Center लाई मेरो जानकारी यो enquiry सम्बन्धी सम्पर्कका लागि प्रयोग गर्न सहमति दिन्छु।</label>
+              <label for="service-enquiry-consent" data-i18n="enquiryConsent">म 4P Media & Research Center लाई मेरो जानकारी यो enquiry सम्बन्धी सम्पर्कका लागि प्रयोग गर्न सहमति दिन्छु।</label>
             </div>
           </div>
-          <button type="submit" class="btn btn-solid">Enquiry पठाउनुहोस्</button>
+          <button type="submit" class="btn btn-solid" data-i18n="enquirySubmit">Enquiry पठाउनुहोस्</button>
         </form>
         <div class="form-status" data-submit-status="service-enquiry" role="status" aria-live="polite"></div>
       </div>
@@ -1197,50 +1263,50 @@
     <section id="advertise" class="advertising-section">
       <div class="section-head">
         <div class="htitle">
-          <span class="eyebrow">4P ADVERTISING</span>
-          <h2>४P मा आफ्नो व्यवसायको विज्ञापन गर्नुहोस्</h2>
-          <p class="section-sub">समाचार, व्यवसाय, रोजगारी र 4P Business Directory का लागि मापनयोग्य विज्ञापन अभियान। अभियान प्रकाशनअघि 4P बाट समीक्षा गरिन्छ।</p>
+          <span class="eyebrow" data-i18n="advertiseEyebrow">4P ADVERTISING</span>
+          <h2 data-i18n="advertiseTitle">४P मा आफ्नो व्यवसायको विज्ञापन गर्नुहोस्</h2>
+          <p class="section-sub" data-i18n="advertiseSubtitle">समाचार, व्यवसाय, रोजगारी र 4P Business Directory का लागि मापनयोग्य विज्ञापन अभियान। अभियान प्रकाशनअघि 4P बाट समीक्षा गरिन्छ।</p>
         </div>
       </div>
       <div class="advertising-grid">
         <form id="advertiser-campaign-form" class="lead-form advertising-form">
           <div class="advertiser-auth-row">
-            <label><input type="radio" name="account_mode" value="register" checked> नयाँ Advertiser खाता</label>
-            <label><input type="radio" name="account_mode" value="login"> पहिल्यै खाता छ</label>
+            <label><input type="radio" name="account_mode" value="register" checked> <span data-i18n="newAdvertiserAccount">नयाँ Advertiser खाता</span></label>
+            <label><input type="radio" name="account_mode" value="login"> <span data-i18n="existingAccount">पहिल्यै खाता छ</span></label>
           </div>
           <div class="form-grid">
-            <div><label for="advertiser-name">व्यवसाय / सम्पर्क नाम *</label><input id="advertiser-name" name="advertiser_name" required minlength="2" maxlength="200"></div>
-            <div><label for="advertiser-email">इमेल *</label><input id="advertiser-email" name="advertiser_email" type="email" autocomplete="email" required maxlength="254"></div>
-            <div class="advertiser-register-field"><label for="advertiser-phone">फोन नम्बर *</label><input id="advertiser-phone" name="advertiser_phone" type="tel" autocomplete="tel" required minlength="7" maxlength="30"></div>
-            <div><label for="advertiser-password">पासवर्ड *</label><input id="advertiser-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></div>
-            <div><label for="ad-campaign-title">Campaign शीर्षक *</label><input id="ad-campaign-title" name="title" required minlength="2" maxlength="240"></div>
-            <div><label for="ad-placement">Placement *</label><select id="ad-placement" name="ad_space" required><option value="">Placement लोड हुँदैछ…</option></select></div>
-            <div><label for="ad-creative-type">Creative format</label><select id="ad-creative-type" name="creative_type"><option value="image">Image</option><option value="gif">GIF</option><option value="html5">HTML5 (HTTPS URL)</option></select></div>
-            <div class="advertiser-image-field"><label for="ad-creative-file">Image / GIF upload (अधिकतम 5 MB)</label><input id="ad-creative-file" name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
-            <div class="advertiser-html-field" hidden><label for="ad-creative-url">HTML5 creative HTTPS URL *</label><input id="ad-creative-url" name="creative_url" type="url" placeholder="https://"></div>
-            <div class="advertiser-image-field"><label for="ad-banner-url">वा Image/GIF HTTPS URL</label><input id="ad-banner-url" name="banner_url" type="url" placeholder="https://"></div>
-            <div><label for="ad-destination">Destination URL (HTTPS वा फोन tel:) *</label><input id="ad-destination" name="sponsored_url" type="text" required placeholder="https://your-business.com वा tel:+977…"></div>
-            <div><label for="ad-cta">CTA label</label><input id="ad-cta" name="cta_label" maxlength="60" placeholder="वेबसाइट हेर्नुहोस्"></div>
-            <div><label for="ad-category">Category / Section (ऐच्छिक)</label><input id="ad-category" name="category" maxlength="120" placeholder="जस्तै: Business"></div>
-            <div><label for="ad-start-date">Campaign सुरु हुने मिति *</label><input id="ad-start-date" name="start_date" type="date" required></div>
-            <div><label for="ad-end-date">Campaign अन्त्य हुने मिति *</label><input id="ad-end-date" name="end_date" type="date" required></div>
-            <div><label for="ad-device">Device targeting</label><select id="ad-device" name="target_device"><option value="all">सबै उपकरण</option><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></div>
-            <div><label for="ad-gateway">Online payment *</label><select id="ad-gateway" name="gateway" required><option value="">Payment विकल्प लोड हुँदैछ…</option></select></div>
-            <div class="form-full"><label for="ad-sponsored-copy">Sponsored content (Sponsored article का लागि आवश्यक)</label><textarea id="ad-sponsored-copy" name="sponsored_content" rows="4" maxlength="10000"></textarea></div>
+            <div><label for="advertiser-name" data-i18n="advertiserNameLabel">व्यवसाय / सम्पर्क नाम *</label><input id="advertiser-name" name="advertiser_name" required minlength="2" maxlength="200"></div>
+            <div><label for="advertiser-email" data-i18n="emailRequiredNp">इमेल *</label><input id="advertiser-email" name="advertiser_email" type="email" autocomplete="email" required maxlength="254"></div>
+            <div class="advertiser-register-field"><label for="advertiser-phone" data-i18n="phoneRequiredNp">फोन नम्बर *</label><input id="advertiser-phone" name="advertiser_phone" type="tel" autocomplete="tel" required minlength="7" maxlength="30"></div>
+            <div><label for="advertiser-password" data-i18n="passwordLabel">पासवर्ड *</label><input id="advertiser-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></div>
+            <div><label for="ad-campaign-title" data-i18n="campaignTitleLabel">Campaign शीर्षक *</label><input id="ad-campaign-title" name="title" required minlength="2" maxlength="240"></div>
+            <div><label for="ad-placement" data-i18n="placementLabel">Placement *</label><select id="ad-placement" name="ad_space" required><option value="" data-i18n="placementLoading">Placement लोड हुँदैछ…</option></select></div>
+            <div><label for="ad-creative-type" data-i18n="creativeFormatLabel">Creative format</label><select id="ad-creative-type" name="creative_type"><option value="image" data-i18n="creativeImage">Image</option><option value="gif" data-i18n="creativeGif">GIF</option><option value="html5" data-i18n="creativeHtml5">HTML5 (HTTPS URL)</option></select></div>
+            <div class="advertiser-image-field"><label for="ad-creative-file" data-i18n="creativeUploadLabel">Image / GIF upload (अधिकतम 5 MB)</label><input id="ad-creative-file" name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
+            <div class="advertiser-html-field" hidden><label for="ad-creative-url" data-i18n="html5UrlLabel">HTML5 creative HTTPS URL *</label><input id="ad-creative-url" name="creative_url" type="url" placeholder="https://"></div>
+            <div class="advertiser-image-field"><label for="ad-banner-url" data-i18n="imageUrlLabel">वा Image/GIF HTTPS URL</label><input id="ad-banner-url" name="banner_url" type="url" placeholder="https://"></div>
+            <div><label for="ad-destination" data-i18n="destinationUrlLabel">Destination URL (HTTPS वा फोन tel:) *</label><input id="ad-destination" name="sponsored_url" type="text" required placeholder="https://your-business.com वा tel:+977…"></div>
+            <div><label for="ad-cta" data-i18n="ctaLabel">CTA label</label><input id="ad-cta" name="cta_label" maxlength="60" placeholder="वेबसाइट हेर्नुहोस्" data-i18n-placeholder="ctaPlaceholder"></div>
+            <div><label for="ad-category" data-i18n="categorySectionLabel">Category / Section (ऐच्छिक)</label><input id="ad-category" name="category" maxlength="120" placeholder="जस्तै: Business" data-i18n-placeholder="categoryExamplePlaceholder"></div>
+            <div><label for="ad-start-date" data-i18n="campaignStartLabel">Campaign सुरु हुने मिति *</label><input id="ad-start-date" name="start_date" type="date" required></div>
+            <div><label for="ad-end-date" data-i18n="campaignEndLabel">Campaign अन्त्य हुने मिति *</label><input id="ad-end-date" name="end_date" type="date" required></div>
+            <div><label for="ad-device" data-i18n="deviceTargetingLabel">Device targeting</label><select id="ad-device" name="target_device"><option value="all" data-i18n="allDevicesOption">सबै उपकरण</option><option value="desktop" data-i18n="desktopOption">Desktop</option><option value="mobile" data-i18n="mobileOption">Mobile</option></select></div>
+            <div><label for="ad-gateway" data-i18n="onlinePaymentLabel">Online payment *</label><select id="ad-gateway" name="gateway" required><option value="" data-i18n="paymentLoading">Payment विकल्प लोड हुँदैछ…</option></select></div>
+            <div class="form-full"><label for="ad-sponsored-copy" data-i18n="sponsoredContentLabel">Sponsored content (Sponsored article का लागि आवश्यक)</label><textarea id="ad-sponsored-copy" name="sponsored_content" rows="4" maxlength="10000"></textarea></div>
           </div>
-          <p id="ad-quote" class="advertising-quote" aria-live="polite">Placement र मिति छानेपछि शुल्क देखिन्छ।</p>
+          <p id="ad-quote" class="advertising-quote" aria-live="polite" data-i18n="adQuoteHint">Placement र मिति छानेपछि शुल्क देखिन्छ।</p>
           <div class="advertising-preview" id="ad-preview" hidden aria-live="polite"></div>
           <div class="advertising-actions">
-            <button id="preview-advertisement" class="btn btn-outline" type="button">Preview</button>
-            <button id="submit-advertisement" class="btn btn-solid" type="submit">Campaign पेश गरी Payment गर्नुहोस्</button>
+            <button id="preview-advertisement" class="btn btn-outline" type="button" data-i18n="previewButtonEn">Preview</button>
+            <button id="submit-advertisement" class="btn btn-solid" type="submit" data-i18n="submitCampaign">Campaign पेश गरी Payment गर्नुहोस्</button>
           </div>
           <p id="advertiser-status" class="form-status" role="status" aria-live="polite"></p>
         </form>
         <aside class="advertiser-campaigns-panel">
-          <h3>मेरो Campaigns</h3>
-          <p class="section-sub">Login गरेपछि आफ्नो review, payment, schedule र performance हेर्नुहोस्।</p>
-          <button id="advertiser-report-download" class="btn btn-outline" type="button" hidden>Campaign report CSV डाउनलोड</button>
-          <div id="advertiser-campaigns" aria-live="polite"><p>कुनै campaign लोड गरिएको छैन।</p></div>
+          <h3 data-i18n="myCampaignsTitle">मेरो Campaigns</h3>
+          <p class="section-sub" data-i18n="myCampaignsDesc">Login गरेपछि आफ्नो review, payment, schedule र performance हेर्नुहोस्।</p>
+          <button id="advertiser-report-download" class="btn btn-outline" type="button" hidden data-i18n="downloadReport">Campaign report CSV डाउनलोड</button>
+          <div id="advertiser-campaigns" aria-live="polite"><p data-i18n="noCampaigns">कुनै campaign लोड गरिएको छैन।</p></div>
         </aside>
       </div>
     </section>
@@ -1249,39 +1315,39 @@
   <!-- Newsletter -->
   <section class="newsletter" style="border:none;" id="newsletter">
     <div class="wrap newsletter-inner">
-      <div>
-        <span class="eyebrow" style="color:#fff; opacity:.85;">4P BUSINESS BRIEF</span>
-        <h2>नेपालका समाचार, व्यवसाय, बजार र अनुसन्धानको साप्ताहिक सारांश</h2>
-        <p>हरेक हप्ता महत्वपूर्ण जानकारी सिधै तपाईंको इमेलमा।</p>
+      <div class="newsletter-copy">
+        <span class="eyebrow">4P BUSINESS BRIEF</span>
+        <h2 data-i18n="newsletterTitle">नेपालका समाचार, व्यवसाय, बजार र अनुसन्धानको साप्ताहिक सारांश</h2>
+        <p data-i18n="newsletterText">हरेक हप्ता महत्वपूर्ण जानकारी सिधै तपाईंको इमेलमा।</p>
+        <form class="nl-form" data-api-submit="newsletter">
+          <input type="text" name="name" placeholder="नाम" data-i18n-placeholder="labelName" aria-label="नाम" data-i18n-aria-label="labelName">
+          <input type="email" name="email" placeholder="इमेल ठेगाना" data-i18n-placeholder="emailAddressPlaceholder" aria-label="इमेल" data-i18n-aria-label="labelEmail" required>
+          <button type="submit" data-i18n="subscribeButton">सदस्यता लिनुहोस्</button>
+        </form>
+        <div class="form-status" data-submit-status="newsletter" role="status" aria-live="polite"></div>
       </div>
       <form class="profile-form" data-api-submit="visitor-profile">
-        <h3>तपाईंलाई केमा रुचि छ?</h3>
-        <label>नाम<input type="text" name="name" autocomplete="name" required maxlength="200"></label>
-        <label>इमेल<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-        <label>फोन नम्बर<input type="tel" name="phone" autocomplete="tel" required minlength="7" maxlength="20"></label>
-        <label>रुचि
+        <h3 data-i18n="interestTitle">तपाईंलाई केमा रुचि छ?</h3>
+        <label><span data-i18n="labelName">नाम</span><input type="text" name="name" autocomplete="name" required maxlength="200"></label>
+        <label><span data-i18n="labelEmail">इमेल</span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+        <label><span data-i18n="labelPhone">फोन नम्बर</span><input type="tel" name="phone" autocomplete="tel" required minlength="7" maxlength="20"></label>
+        <label><span data-i18n="interestLabel">रुचि</span>
           <select name="interest" required>
-            <option value="">छान्नुहोस्</option>
-            <option value="news">समाचार</option>
-            <option value="business">व्यवसाय</option>
-            <option value="research">अनुसन्धान</option>
-            <option value="jobs">रोजगारी</option>
-            <option value="marketplace">किनबेच</option>
-            <option value="digital_media">डिजिटल मिडिया</option>
-            <option value="other">अन्य</option>
+            <option value="" data-i18n="selectPlaceholder">छान्नुहोस्</option>
+            <option value="news" data-i18n="navNews">समाचार</option>
+            <option value="business" data-i18n="navBusiness">व्यवसाय</option>
+            <option value="research" data-i18n="navResearch">अनुसन्धान</option>
+            <option value="jobs" data-i18n="navJobs">रोजगारी</option>
+            <option value="marketplace" data-i18n="navMarketplace">किनबेच</option>
+            <option value="digital_media" data-i18n="digitalMediaOption">डिजिटल मिडिया</option>
+            <option value="other" data-i18n="otherOption">अन्य</option>
           </select>
         </label>
-        <label class="profile-consent"><input type="checkbox" name="consent" value="true" required> मेरो विवरण 4P ले सुरक्षित राखोस् भन्ने म सहमत छु।</label>
-        <label class="profile-consent"><input type="checkbox" name="behavior_tracking_consent" value="true"> मेरो विवरणसँग मेरो साइट प्रयोग गतिविधि जोड्न म सहमत छु।</label>
-        <button type="submit">विवरण सुरक्षित गर्नुहोस्</button>
+        <label class="profile-consent"><input type="checkbox" name="consent" value="true" required> <span data-i18n="profileConsent">मेरो विवरण 4P ले सुरक्षित राखोस् भन्ने म सहमत छु।</span></label>
+        <label class="profile-consent"><input type="checkbox" name="behavior_tracking_consent" value="true"> <span data-i18n="trackingConsent">मेरो विवरणसँग मेरो साइट प्रयोग गतिविधि जोड्न म सहमत छु।</span></label>
+        <button type="submit" data-i18n="saveProfileButton">विवरण सुरक्षित गर्नुहोस्</button>
       </form>
       <div class="form-status" data-submit-status="visitor-profile" role="status" aria-live="polite"></div>
-      <form class="nl-form" data-api-submit="newsletter">
-        <input type="text" name="name" placeholder="नाम" aria-label="नाम">
-        <input type="email" name="email" placeholder="इमेल ठेगाना" aria-label="इमेल" required>
-        <button type="submit">सदस्यता लिनुहोस्</button>
-      </form>
-      <div class="form-status" data-submit-status="newsletter" role="status" aria-live="polite"></div>
     </div>
   </section>
   <!-- Footer -->
@@ -1290,7 +1356,7 @@
       <div class="footer-grid">
         <div>
           <h4>4P Media & Research Center</h4>
-          <p>नेपाली मिडिया, व्यवसाय, अनुसन्धान र विचारलाई एउटै डिजिटल प्लेटफर्ममा ल्याउने प्रयास।</p>
+          <p data-i18n="footerAbout">नेपाली मिडिया, व्यवसाय, अनुसन्धान र विचारलाई एउटै डिजिटल प्लेटफर्ममा ल्याउने प्रयास।</p>
           <h5 style="margin-top:18px;">FOLLOW 4P</h5>
           <div class="social-row" style="display:flex; gap:10px; margin-top:8px;">
             <a href="https://www.youtube.com/@4ptvmedia" target="_blank" rel="noopener" aria-label="YouTube" style="width:30px;height:30px;border:1px solid var(--line);border-radius:50%;display:flex;align-items:center;justify-content:center;">▶</a>
@@ -1299,49 +1365,49 @@
             <a href="https://www.tiktok.com/@4ptvmedia" target="_blank" rel="noopener" aria-label="TikTok" style="width:30px;height:30px;border:1px solid var(--line);border-radius:50%;display:flex;align-items:center;justify-content:center;">♪</a>
             <a href="https://www.linkedin.com/company/143889394" target="_blank" rel="noopener" aria-label="LinkedIn" style="width:30px;height:30px;border:1px solid var(--line);border-radius:50%;display:flex;align-items:center;justify-content:center;">in</a>
           </div>
-          <p style="margin-top:14px; font-size:13px;">Email: <a href="mailto:4pmedia74@gmail.com" style="color:var(--burgundy);">4pmedia74@gmail.com</a></p>
+          <p style="margin-top:14px; font-size:13px;"><span data-i18n="emailLabelColon">Email:</span> <a href="mailto:4pmedia74@gmail.com" style="color:var(--burgundy);">4pmedia74@gmail.com</a></p>
           <p style="margin-top:4px; font-size:13px;">WhatsApp: <a href="https://wa.me/9779851001890" target="_blank" rel="noopener" style="color:var(--burgundy);">+977 985 100 1890</a></p>
-          <p style="margin-top:4px; font-size:13px;">Official Website: <a href="https://4ptvmedia.carrd.co" target="_blank" rel="noopener" style="color:var(--ink-soft);">4ptvmedia.carrd.co</a></p>
+          <p style="margin-top:4px; font-size:13px;"><span data-i18n="officialWebsiteLabel">Official Website:</span> <a href="https://4ptvmedia.carrd.co" target="_blank" rel="noopener" style="color:var(--ink-soft);">4ptvmedia.carrd.co</a></p>
         </div>
         <div class="footer-col">
           <h5>4P</h5>
           <ul>
-            <li><a href="#about">About</a></li>
-            <li><a href="#about">Our Team</a></li>
-            <li>Editorial Policy</li>
-            <li><a href="#contact">Contact</a></li>
+            <li><a href="#about" data-i18n="footerAboutLink">About</a></li>
+            <li><a href="#about" data-i18n="ourTeamLink">Our Team</a></li>
+            <li data-i18n="editorialPolicyLink">Editorial Policy</li>
+            <li><a href="#contact" data-i18n="contactLink">Contact</a></li>
           </ul>
         </div>
         <div class="footer-col">
           <h5>MEDIA</h5>
           <ul>
-            <li><a href="#news">News</a></li>
+            <li><a href="#news" data-i18n="newsEnLink">News</a></li>
             <li><a href="#tv">4P TV</a></li>
-            <li><a href="#business">Business Story</a></li>
-            <li><a href="#blog">Opinion</a></li>
+            <li><a href="#business" data-i18n="serviceBusinessStory">Business Story</a></li>
+            <li><a href="#blog" data-i18n="opinionLink">Opinion</a></li>
           </ul>
         </div>
         <div class="footer-col">
           <h5>BUSINESS</h5>
           <ul>
-            <li><a href="#directory">Business Directory</a></li>
-            <li><a href="#jobs">Jobs</a></li>
-            <li><a href="#marketplace">Buy & Sell</a></li>
-            <li><a href="#services">Business Services</a></li>
+            <li><a href="#directory" data-i18n="businessDirectoryLink">Business Directory</a></li>
+            <li><a href="#jobs" data-i18n="jobsLink">Jobs</a></li>
+            <li><a href="#marketplace" data-i18n="buySellLink">Buy & Sell</a></li>
+            <li><a href="#services" data-i18n="businessServicesLink">Business Services</a></li>
           </ul>
         </div>
         <div class="footer-col">
           <h5>RESEARCH</h5>
           <ul>
-            <li><a href="#research">Consumer Pulse</a></li>
-            <li><a href="#research">Market Research</a></li>
-            <li><a href="#research">Industry Reports</a></li>
-            <li><a href="#research">Research Request</a></li>
+            <li><a href="#research" data-i18n="consumerPulseLink">Consumer Pulse</a></li>
+            <li><a href="#research" data-i18n="marketResearchTitle">Market Research</a></li>
+            <li><a href="#research" data-i18n="industryReportsTitle">Industry Reports</a></li>
+            <li><a href="#research" data-i18n="researchRequestLink">Research Request</a></li>
           </ul>
         </div>
       </div>
       <div class="footer-bottom">
-        <span>© २०८३ 4P Media & Research Center। सर्वाधिकार सुरक्षित।</span>
+        <span data-i18n="copyrightText">© २०८३ 4P Media & Research Center। सर्वाधिकार सुरक्षित।</span>
       </div>
     </div>
   </footer>
@@ -1351,14 +1417,15 @@
       <span class="mcb-icon">💬</span> WhatsApp
     </a>
     <a href="tel:+9779851001890">
-      <span class="mcb-icon">📞</span> Call
+      <span class="mcb-icon">📞</span> <span data-i18n="callLabel">Call</span>
     </a>
     <a href="mailto:4pmedia74@gmail.com">
-      <span class="mcb-icon">✉️</span> Email
+      <span class="mcb-icon">✉️</span> <span data-i18n="emailLabelEn">Email</span>
     </a>
   </div>
   
 
+  <script defer src="assets/js/translations.js?v=20261024"></script>
   <script defer src="assets/js/config.js?v=20261024"></script>
   <script defer src="assets/js/main.js?v=20261024"></script>
 </body>

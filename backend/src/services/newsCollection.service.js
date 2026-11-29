@@ -202,6 +202,16 @@ export async function analyzeIngestion(rowOrId) {
 /** Analyze queued items in the background. Returns how many were processed. */
 export async function processQueuedIngestions(max = 3) {
   let processed = 0;
+  const ready = await repo.listReadyAutoPublishIngestions(max);
+  for (const row of ready) {
+    try {
+      await convertIngestionToArticle(row, { status: "published" });
+      processed += 1;
+    } catch (error) {
+      await repo.updateIngestion(row.id, { status: "failed", error: error.message });
+      console.error("[news-collection] Auto-publish failed.", { id: row.id, error: error.message });
+    }
+  }
   for (let index = 0; index < max; index += 1) {
     const row = await repo.claimNextNewIngestion();
     if (!row) break;

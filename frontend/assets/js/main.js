@@ -26,6 +26,8 @@
   const sectionIds = new Set([
     'top', 'news', 'business', 'directory', 'jobs', 'marketplace', 'track',
     'research', 'tv', 'about', 'contact', 'advertise', 'services',
+    'service-media', 'service-research', 'service-digital',
+    'service-verify', 'service-corporate',
   ]);
   const sectionPath = (id) => (!id || id === 'top' ? '/' : `/${id}`);
   const sectionFromPath = () => {
@@ -36,7 +38,17 @@
   const scrollToSection = (id, behavior = 'smooth') => {
     const target = document.getElementById(id);
     if (!target) return false;
+    const startY = window.scrollY;
     target.scrollIntoView({ behavior, block: 'start' });
+    if (behavior === 'smooth') {
+      // Some browsers drop a smooth scroll when the click also closes a
+      // dropdown (layout change in the same task). If nothing moved, jump.
+      window.setTimeout(() => {
+        if (Math.abs(window.scrollY - startY) < 4) {
+          target.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+      }, 500);
+    }
     return true;
   };
   const setSectionUrl = (id, replace = false) => {
@@ -51,8 +63,12 @@
   };
   const navigateToSection = (id, replace = false) => {
     setSectionUrl(id, replace);
-    if (id === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
-    else scrollToSection(id);
+    // Let the current click (which may close a dropdown) finish first, so its
+    // layout change cannot cancel the scroll.
+    window.requestAnimationFrame(() => {
+      if (id === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+      else scrollToSection(id);
+    });
   };
   const followNavTarget = (hash) => {
     const id = hash.slice(1);
@@ -167,6 +183,40 @@
       if (contact) contact.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }));
+  const validateFormSubmission = (event) => {
+    const form = event.target instanceof HTMLFormElement ? event.target : null;
+    if (!form) return;
+    let invalidField = null;
+    form.querySelectorAll('input, select, textarea').forEach((field) => {
+      if (field.type === 'hidden' || field.disabled) return;
+      field.setCustomValidity('');
+      if (field.required && field.type !== 'checkbox' && field.type !== 'radio'
+        && typeof field.value === 'string' && field.value.trim() === '') {
+        field.setCustomValidity('यो फाँट अनिवार्य छ।');
+      }
+      if (field.validity.valid) field.removeAttribute('aria-invalid');
+      else {
+        field.setAttribute('aria-invalid', 'true');
+        invalidField ||= field;
+      }
+    });
+    if (!invalidField && !form.checkValidity()) {
+      invalidField = form.querySelector(':invalid');
+    }
+    if (invalidField) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      invalidField.reportValidity();
+      invalidField.focus();
+    }
+  };
+  document.addEventListener('submit', validateFormSubmission, true);
+  document.addEventListener('input', (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement)) return;
+    field.setCustomValidity('');
+    field.removeAttribute('aria-invalid');
+  });
   document.querySelectorAll('form').forEach((form) => form.addEventListener('submit', (event) => event.preventDefault()));
 
   const directoryForm = document.getElementById('free-listing-form');
@@ -309,7 +359,7 @@
     if (status.dataset.feedbackFor === message) return;
     status.dataset.feedbackFor = message;
     status.classList.remove('is-dismissing');
-    if (initialLoadComplete) {
+    if (initialLoadComplete && !(success && status.hasAttribute('data-search-status'))) {
       status.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       notify(message, error ? 'error' : 'success', error ? 6500 : 4500);
     }
@@ -354,6 +404,24 @@
   let premiumFeeAmount = null;
   let premiumDurationMonths = 12;
   let premiumWalletNumber = '9843769474';
+  let premiumWalletQrCodes = {};
+
+  const updatePremiumWalletQr = (form) => {
+    if (!form) return;
+    const qrSection = form.querySelector('[data-wallet-qr]');
+    const image = qrSection?.querySelector('[data-wallet-qr-image]');
+    const method = form.elements.namedItem('gateway')?.value;
+    const imageUrl = premiumWalletQrCodes[method];
+    if (!qrSection || !image) return;
+    qrSection.hidden = !imageUrl;
+    if (!imageUrl) {
+      image.removeAttribute('src');
+      image.alt = '';
+      return;
+    }
+    image.src = imageUrl;
+    image.alt = `${method === 'esewa_wallet' ? 'eSewa' : 'Khalti'} Wallet payment QR code`;
+  };
 
   const loadPremiumOptions = async (silent = false) => {
     if (!premiumForm) return false;
@@ -368,6 +436,7 @@
       if (!response.ok) throw new Error(options.error || `Request failed (${response.status})`);
       premiumFeeAmount = Number(options.amount) > 0 ? Number(options.amount) : null;
       premiumDurationMonths = Number(options.duration_months) || premiumDurationMonths;
+      premiumWalletQrCodes = options.wallet_qr_codes || {};
       if (premiumPrice) {
         premiumPrice.textContent = premiumFeeAmount
           ? `Premium शुल्क: NPR ${premiumFeeAmount.toLocaleString('en-IN')} / ${premiumDurationMonths} महिना`
@@ -376,6 +445,8 @@
       if (options.wallet_number) premiumWalletNumber = String(options.wallet_number);
       updatePremiumWalletInstructions();
       applyPremiumPriceLabels();
+      updatePremiumWalletQr(premiumForm);
+      updatePremiumWalletQr(upgradeForm);
       if (premiumGateway instanceof HTMLSelectElement) premiumGateway.disabled = false;
       if (premiumSubmitButton) premiumSubmitButton.disabled = false;
       return true;
@@ -454,7 +525,10 @@
   });
 
   if (upgradeForm) {
-    upgradeForm.elements.namedItem('gateway')?.addEventListener('change', () => applyPremiumPriceLabels());
+    upgradeForm.elements.namedItem('gateway')?.addEventListener('change', () => {
+      applyPremiumPriceLabels();
+      updatePremiumWalletQr(upgradeForm);
+    });
     upgradeForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!upgradeForm.reportValidity()) return;
@@ -539,14 +613,6 @@
     const showPremiumPreview = () => {
       if (!premiumForm.reportValidity() || !validateProductFields()) return;
       const descriptionText = premiumForm.elements.namedItem('description').value.trim();
-      const wordCount = descriptionText.split(/\s+/u).filter(Boolean).length;
-      if (wordCount < 200 || wordCount > 500) {
-        const descriptionInput = premiumForm.elements.namedItem('description');
-        descriptionInput.setCustomValidity('व्यवसायको विवरण २०० देखि ५०० शब्द हुनुपर्छ।');
-        descriptionInput.reportValidity();
-        descriptionInput.setCustomValidity('');
-        return;
-      }
       if (!premiumPreviewContent || !premiumPreview) return;
       premiumPreviewContent.querySelectorAll('img').forEach((image) => URL.revokeObjectURL(image.src));
       premiumPreviewContent.replaceChildren();
@@ -617,7 +683,7 @@
       row.innerHTML = `
         <label>नाम *<input data-product-name required maxlength="160"></label>
         <label>मूल्य / मूल्य दायरा<input data-product-price maxlength="120" placeholder="वैकल्पिक"></label>
-        <label class="premium-form-wide">छोटो विवरण *<textarea data-product-description required maxlength="1000" rows="2"></textarea></label>
+        <label class="premium-form-wide"><span data-i18n="productDescriptionOptionalLabel">छोटो विवरण (वैकल्पिक)</span><textarea data-product-description maxlength="1000" rows="2"></textarea></label>
         <label>तस्बिर<input data-product-image type="file" accept="image/jpeg,image/png,image/webp"></label>
         <button type="button" class="btn btn-outline" data-remove-product>यो हटाउनुहोस्</button>`;
       row.querySelector('[data-remove-product]').addEventListener('click', () => {
@@ -644,7 +710,10 @@
     profileInputs?.addEventListener('change', hidePremiumReview);
     productList?.addEventListener('input', hidePremiumReview);
     productList?.addEventListener('change', hidePremiumReview);
-    premiumGateway?.addEventListener('change', updatePremiumWalletInstructions);
+    premiumGateway?.addEventListener('change', () => {
+      updatePremiumWalletInstructions();
+      updatePremiumWalletQr(premiumForm);
+    });
 
     premiumForm.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -909,6 +978,11 @@
     }
   };
 
+  if (window.FOURP_I18N) {
+    Object.assign(translations.np, window.FOURP_I18N.np || {});
+    Object.assign(translations.en, window.FOURP_I18N.en || {});
+  }
+
   const applyLanguage = (language) => {
     const values = translations[language] || translations.np;
     document.documentElement.lang = language === 'en' ? 'en' : 'ne';
@@ -924,6 +998,13 @@
       const key = element.dataset.i18nPlaceholder;
       if (Object.prototype.hasOwnProperty.call(values, key)) {
         element.placeholder = values[key];
+      }
+    });
+
+    document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
+      const key = element.dataset.i18nAriaLabel;
+      if (Object.prototype.hasOwnProperty.call(values, key)) {
+        element.setAttribute('aria-label', values[key]);
       }
     });
   };
@@ -1187,6 +1268,58 @@
     return element;
   };
 
+  const createNewsImage = (item) => {
+    if (!item.image_url) return null;
+    const image = document.createElement('img');
+    image.className = 'news-card-image';
+    image.src = item.image_url;
+    image.alt = `${item.title} समाचार तस्बिर`;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    return image;
+  };
+
+  const renderLatestNews = (items) => {
+    const latestFeed = document.querySelector('.latest-news-feed');
+    if (!latestFeed) return;
+    const latestEmpty = latestFeed.querySelector('.latest-news-empty');
+    let latestGrid = latestFeed.querySelector('.latest-news-grid');
+    if (!items.length) {
+      if (latestGrid) {
+        latestGrid.replaceChildren();
+        latestGrid.hidden = true;
+      }
+      if (latestEmpty) latestEmpty.hidden = false;
+      return;
+    }
+    if (latestEmpty) latestEmpty.hidden = true;
+    if (!latestGrid) {
+      latestGrid = document.createElement('div');
+      latestGrid.className = 'latest-news-grid';
+      latestFeed.append(latestGrid);
+    }
+    latestGrid.hidden = false;
+    latestGrid.replaceChildren();
+    items.slice(0, 8).forEach((item, index) => {
+      const card = document.createElement('article');
+      card.className = `latest-news-card${index === 0 ? ' latest-news-card-main' : ''}`;
+      const image = createNewsImage(item);
+      if (image) card.append(image);
+      const category = document.createElement('span');
+      category.className = 'latest-news-card-category';
+      category.textContent = item.category || 'समाचार';
+      const title = document.createElement('h3');
+      title.textContent = item.title;
+      const summary = document.createElement('p');
+      summary.textContent = item.description || '';
+      const meta = document.createElement('div');
+      meta.className = 'latest-news-card-meta';
+      meta.textContent = item.published_at ? new Date(item.published_at).toLocaleDateString() : '';
+      card.append(category, title, summary, meta);
+      latestGrid.append(card);
+    });
+  };
+
   const renderSearchResults = (form, data, page) => {
     const type = form.dataset.searchForm;
     const output = document.querySelector(`[data-search-results="${type}"]`);
@@ -1207,11 +1340,15 @@
         const badge = addText(card, 'span', 'search-result-badge is-premium', 'Premium');
         badge.title = 'Premium listing';
       }
+      if (item.type === 'news') {
+        const image = createNewsImage(item);
+        if (image) card.prepend(image);
+      }
       addText(card, 'h3', '', item.title);
       if (item.description && item.type !== 'directory') addText(card, 'p', '', item.description);
       if (item.salary_text) addText(card, 'p', 'search-result-meta', item.salary_text);
       if (item.price_negotiable) addText(card, 'p', 'search-result-meta', 'मोलमोलाइ सम्भव');
-      const metadata = [item.category, item.location, item.organization]
+      const metadata = [item.category, item.location, item.type === 'news' ? null : item.organization]
         .filter(Boolean)
         .join(' · ');
       if (metadata) addText(card, 'p', 'search-result-meta', metadata);
@@ -1473,12 +1610,98 @@
     status.textContent = 'खोज्दै...';
     if (button) button.disabled = true;
     try {
-      const response = await fetch(`${apiBase}/search?${params.toString()}`, {
+      let moduleUrl = null;
+      if (type === 'directory') {
+        const moduleParams = new URLSearchParams({
+          page: String(page),
+          limit: '12',
+        });
+        if (query) moduleParams.set('q', query);
+        const categoryValue = String(formData.get('category') || '').trim();
+        const provinceValue = String(formData.get('province') || '').trim();
+        const locationValue = String(formData.get('location') || '').trim();
+        const sortValue = String(formData.get('sort') || '').trim();
+        if (categoryValue) moduleParams.set('category', categoryValue);
+        if (provinceValue) moduleParams.set('province', provinceValue);
+        if (locationValue) moduleParams.set('location', locationValue);
+        if (sortValue) moduleParams.set('sort', sortValue);
+        moduleUrl = `${apiBase}/modules/directory?${moduleParams.toString()}`;
+      }
+      if (type === 'jobs') {
+        const moduleParams = new URLSearchParams({
+          page: String(page),
+          limit: '12',
+        });
+        if (query) moduleParams.set('q', query);
+        const categoryValue = String(formData.get('category') || '').trim();
+        const locationValue = String(formData.get('location') || '').trim();
+        const employmentValue = String(formData.get('employmentType') || '').trim();
+        const experienceValue = String(formData.get('experience') || '').trim();
+        if (categoryValue) moduleParams.set('category', categoryValue);
+        if (locationValue) moduleParams.set('location', locationValue);
+        if (employmentValue) moduleParams.set('employmentType', employmentValue);
+        if (experienceValue) moduleParams.set('experience', experienceValue);
+        moduleUrl = `${apiBase}/modules/jobs?${moduleParams.toString()}`;
+      }
+      if (type === 'marketplace') {
+        const moduleParams = new URLSearchParams({
+          page: String(page),
+          limit: '12',
+        });
+        if (query) moduleParams.set('q', query);
+        const categoryValue = String(formData.get('category') || '').trim();
+        const locationValue = String(formData.get('location') || '').trim();
+        if (categoryValue) moduleParams.set('category', categoryValue);
+        if (locationValue) moduleParams.set('location', locationValue);
+        moduleUrl = `${apiBase}/modules/marketplace?${moduleParams.toString()}`;
+      }
+      const response = await fetch(moduleUrl || `${apiBase}/search?${params.toString()}`, {
         signal: controller.signal,
       });
       const result = await parseJsonResponse(response);
       if (!response.ok) throw new Error(result.error || `Search failed (${response.status})`);
+      if (type === 'directory') {
+        result.items = result.items.map((item) => ({
+          ...item,
+          type: 'directory',
+          location: [item.city, item.province].filter(Boolean).join(', '),
+          organization: item.title,
+          profile: {
+            tagline: item.tagline,
+            established_year: item.established_year,
+            phone: item.phone,
+            secondary_phone: item.secondary_phone,
+            email: item.email,
+            website: item.website,
+            physical_address: item.physical_address,
+            working_hours: item.working_hours,
+            highlights: item.highlights || [],
+            logo_url: item.logo_url,
+            cover_image_url: item.cover_image_url,
+            gallery_images: item.gallery_images || [],
+            promotional_video_url: item.promotional_video_url,
+            products_services: item.products_services || [],
+            social_links: item.social_links || {},
+          },
+        }));
+      }
+      if (type === 'jobs') {
+        result.items = result.items.map((item) => ({
+          ...item,
+          type: 'jobs',
+          organization: item.company_name,
+          published_at: item.published_at,
+        }));
+      }
+      if (type === 'marketplace') {
+        result.items = result.items.map((item) => ({
+          ...item,
+          type: 'marketplace',
+          organization: item.seller_name,
+        }));
+      }
       renderSearchResults(form, result, page);
+      if (type === 'news') renderLatestNews(result.items);
     } catch (error) {
       if (error.name === 'AbortError') return;
       console.error(`Search request failed for ${type}.`, error);
@@ -1492,12 +1715,57 @@
     }
   };
 
+  const siteSearchForm = document.querySelector('[data-search-form="all"]');
+  const siteSearchInput = siteSearchForm?.querySelector('[name="q"]');
+  const siteSearchType = siteSearchForm?.querySelector('[name="type"]');
+  let siteSearchTimer;
+  const clearSiteSearchResults = () => {
+    if (!siteSearchForm) return;
+    activeSearches.get(siteSearchForm)?.abort();
+    activeSearches.delete(siteSearchForm);
+    const status = document.querySelector('[data-search-status="all"]');
+    const output = document.querySelector('[data-search-results="all"]');
+    if (status) {
+      clearTimeout(statusTimers.get(status));
+      status.textContent = '';
+      delete status.dataset.state;
+      delete status.dataset.feedbackFor;
+      status.classList.remove('is-dismissing');
+    }
+    output?.replaceChildren();
+    const button = siteSearchForm.querySelector('button[type="submit"]');
+    if (button) button.disabled = false;
+  };
+  siteSearchInput?.addEventListener('input', () => {
+    clearTimeout(siteSearchTimer);
+    siteSearchTimer = setTimeout(() => {
+      if (!siteSearchInput.value.trim()) {
+        clearSiteSearchResults();
+        return;
+      }
+      runSearch(siteSearchForm, 1);
+    }, 300);
+  });
+  siteSearchType?.addEventListener('change', () => {
+    clearTimeout(siteSearchTimer);
+    runSearch(siteSearchForm, 1);
+  });
+
   document.querySelectorAll('[data-search-form]').forEach((form) => {
     form.addEventListener('submit', (event) => {
       event.preventDefault();
+      if (form === siteSearchForm) clearTimeout(siteSearchTimer);
       runSearch(form, 1);
     });
   });
+
+  const loadPublishedNews = () => {
+    const newsForm = document.querySelector('[data-search-form="news"]');
+    if (newsForm) runSearch(newsForm, 1);
+  };
+
+  if (document.readyState === 'complete') loadPublishedNews();
+  else window.addEventListener('load', loadPublishedNews, { once: true });
 
   document.querySelectorAll('[data-search-filter]').forEach((filter) => {
     filter.setAttribute('aria-pressed', 'false');
@@ -1520,6 +1788,76 @@
       filter.setAttribute('aria-pressed', String(!isActive));
       runSearch(form, 1);
     });
+  });
+
+  const featuredDirectory = document.querySelector('[data-featured-directory]');
+  const featuredClear = document.querySelector('[data-directory-clear]');
+  const loadFeaturedDirectory = async () => {
+    if (!featuredDirectory) return;
+    featuredDirectory.innerHTML = '<div class="search-status" data-state="loading">Featured व्यवसाय लोड हुँदैछ…</div>';
+    try {
+      const response = await fetch(`${apiBase}/modules/directory?featured=true&limit=6&page=1`);
+      const result = await parseJsonResponse(response);
+      if (!response.ok) throw new Error(result.error || 'Featured listings could not be loaded');
+      if (!result.items?.length) {
+        featuredDirectory.innerHTML = `
+          <div class="empty-state-block">
+            <span class="es-icon">🗂️</span>
+            <p>अहिलेसम्म कुनै व्यवसाय सूचीकृत गरिएको छैन। यो तपाईंको व्यवसाय हो? पहिलो दर्ता गर्नुहोस्।</p>
+            <button type="button" class="btn btn-outline" data-listing-plan="free">पहिलो व्यवसाय दर्ता गर्नुहोस् →</button>
+          </div>`;
+        return;
+      }
+      featuredDirectory.className = 'featured-directory-results search-results';
+      featuredDirectory.replaceChildren();
+      result.items.forEach((item) => {
+        const card = document.createElement('article');
+        card.className = 'search-result-card directory-featured-card';
+        if (item.cover_image_url) {
+          const cover = document.createElement('img');
+          cover.className = 'directory-result-cover';
+          cover.src = item.cover_image_url;
+          cover.alt = `${item.title} कभर फोटो`;
+          cover.loading = 'lazy';
+          card.append(cover);
+        }
+        addText(card, 'span', 'search-result-type', item.is_featured ? 'प्रायोजित / Featured' : 'Featured');
+        addText(card, 'h3', '', item.title);
+        if (item.tagline) addText(card, 'p', 'directory-result-tagline', item.tagline);
+        if (item.description) addText(card, 'p', '', item.description.slice(0, 180));
+        addText(card, 'p', 'search-result-meta', [item.category, item.city, item.province].filter(Boolean).join(' · '));
+        const view = document.createElement('button');
+        view.type = 'button';
+        view.className = 'btn btn-outline search-result-action';
+        view.textContent = 'प्रोफाइल हेर्नुहोस्';
+        view.addEventListener('click', () => {
+          const form = document.querySelector('[data-search-form="directory"]');
+          const input = form?.querySelector('[name="q"]');
+          if (input) input.value = item.title;
+          runSearch(form, 1);
+          document.getElementById('directory')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        card.append(view);
+        featuredDirectory.append(card);
+      });
+      if (featuredClear) featuredClear.hidden = false;
+    } catch (error) {
+      console.error('Featured directory listings could not be loaded.', error);
+      featuredDirectory.innerHTML = '<div class="search-status" data-state="error">Featured व्यवसाय लोड हुन सकेन।</div>';
+    }
+  };
+  loadFeaturedDirectory();
+
+  featuredClear?.addEventListener('click', () => {
+    const form = document.querySelector('[data-search-form="directory"]');
+    if (!form) return;
+    form.reset();
+    runSearch(form, 1);
+  });
+
+  const searchDirectoryForm = document.querySelector('[data-search-form="directory"]');
+  searchDirectoryForm?.querySelectorAll('select[name="province"], select[name="sort"]').forEach((select) => {
+    select.addEventListener('change', () => runSearch(searchDirectoryForm, 1));
   });
 
   const submissionMessages = {
@@ -1683,12 +2021,45 @@
       return '';
     }
   };
+  let advertiserRefreshPromise = null;
+  const refreshAdvertiserToken = () => {
+    if (advertiserRefreshPromise) return advertiserRefreshPromise;
+    advertiserRefreshPromise = (async () => {
+      try {
+        const response = await fetch(`${advertisingApi}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+        });
+        const result = await parseJsonResponse(response).catch(() => ({}));
+        if (!response.ok || !result.accessToken) {
+          sessionStorage.removeItem(advertiserTokenKey);
+          return '';
+        }
+        sessionStorage.setItem(advertiserTokenKey, result.accessToken);
+        return result.accessToken;
+      } catch {
+        return '';
+      } finally {
+        advertiserRefreshPromise = null;
+      }
+    })();
+    return advertiserRefreshPromise;
+  };
   const advertiserRequest = async (path, options = {}) => {
     const headers = new Headers(options.headers || {});
     const token = getVisitorToken();
     if (token) headers.set('Authorization', `Bearer ${token}`);
     if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
-    const response = await fetch(`${advertisingApi}${path}`, { ...options, headers, credentials: 'include' });
+    const send = () => fetch(`${advertisingApi}${path}`, { ...options, headers, credentials: 'include' });
+    let response = await send();
+    const isCredentialEndpoint = /\/auth\/(login|register|refresh)$/.test(path);
+    if (response.status === 401 && !isCredentialEndpoint) {
+      const refreshedToken = await refreshAdvertiserToken();
+      if (refreshedToken) {
+        headers.set('Authorization', `Bearer ${refreshedToken}`);
+        response = await send();
+      }
+    }
     const result = await parseJsonResponse(response).catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
     return result;

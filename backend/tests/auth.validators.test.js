@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registerSchema } from "../src/validators/auth.validators.js";
+import { changePasswordSchema, registerSchema } from "../src/validators/auth.validators.js";
 
 const validRegistration = {
   fullName: "Test User",
@@ -28,5 +28,32 @@ test("registration distinguishes public users and business account categories", 
     ...validRegistration,
     accountType: "business",
     businessType: "administrator",
+  }).success, false);
+});
+
+test("Super Admin password changes require a strong matching new password", () => {
+  const validChange = {
+    currentPassword: "current-password",
+    newPassword: "a-strong-new-password",
+    confirmNewPassword: "a-strong-new-password",
+  };
+  assert.equal(changePasswordSchema.safeParse(validChange).success, true);
+  assert.equal(changePasswordSchema.safeParse({
+    ...validChange,
+    confirmNewPassword: "different-password",
+  }).success, false);
+  assert.equal(changePasswordSchema.safeParse({
+    ...validChange,
+    newPassword: "short",
+    confirmNewPassword: "short",
+  }).success, false);
+  assert.equal(changePasswordSchema.safeParse({
+    ...validChange,
+    newPassword: "current-password",
+    confirmNewPassword: "current-password",
+  }).success, false);
+  assert.equal(changePasswordSchema.safeParse({
+    ...validChange,
+    extra: "unexpected",
   }).success, false);
 });

@@ -41,7 +41,7 @@ async function runNewsPipeline() {
   newsPipelineRunning = true;
   try {
     await runDueCollections(5);
-    await processQueuedIngestions(3);
+    await processQueuedIngestions(40);
   } catch (error) {
     console.error("[4p-backend] AI news pipeline run failed.", error);
   } finally {

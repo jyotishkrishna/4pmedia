@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { query } from "../config/db.js";
+import { query, withTransaction } from "../config/db.js";
 import { referencePrefixes, submissionTypes } from "../validators/submission.validators.js";
 
 const SUBMISSION_TABLES = Object.freeze({
@@ -177,6 +177,30 @@ export async function deleteSubmission(type, id) {
   }
   const table = SUBMISSION_TABLES[type];
   if (!table) throw Object.assign(new Error("Unknown submission type"), { status: 404 });
-  const result = await query(`DELETE FROM ${table} WHERE id = $1 RETURNING id`, [id]);
-  return result.rows[0] || null;
+  const fileColumn = type === "contact" ? "attachment_file_id"
+    : type === "job_application" ? "cv_file_id"
+      : null;
+  if (!fileColumn) {
+    const result = await query(`DELETE FROM ${table} WHERE id = $1 RETURNING id`, [id]);
+    return result.rows[0] || null;
+  }
+
+  // Return the private file keys so the controller can remove the bytes after
+  // the database transaction commits.
+  return withTransaction(async (client) => {
+    const files = await client.query(
+      `SELECT f.id, f.storage_key
+       FROM ${table} s
+       JOIN files f ON f.id = s.${fileColumn}
+       WHERE s.id = $1
+       FOR UPDATE OF s`,
+      [id],
+    );
+    const result = await client.query(`DELETE FROM ${table} WHERE id = $1 RETURNING id`, [id]);
+    if (!result.rows[0]) return null;
+    if (files.rows.length) {
+      await client.query("DELETE FROM files WHERE id = ANY($1)", [files.rows.map((file) => file.id)]);
+    }
+    return { ...result.rows[0], files: files.rows };
+  });
 }

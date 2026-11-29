@@ -184,7 +184,18 @@ async function saveAdvertiserBanner(id, userId, file) {
     );
     if (!campaign.rows[0]) throw Object.assign(new Error("Campaign not found"), { status: 404 });
     saved = await storage.saveFile("ads", file);
+    let replacedStorageKey = null;
     const item = await withTransaction(async (client) => {
+      const current = await client.query(
+        `SELECT f.storage_key
+         FROM ad_campaigns c
+         LEFT JOIN files f ON f.id = c.banner_file_id
+         WHERE c.id = $1 AND c.advertiser_user_id = $2
+         FOR UPDATE OF c`,
+        [id, userId],
+      );
+      if (!current.rows[0]) throw Object.assign(new Error("Campaign not found"), { status: 404 });
+      replacedStorageKey = current.rows[0].storage_key || null;
       const uploadedFile = await client.query(
         `INSERT INTO files (uploaded_by, module, driver, storage_key, public_url, mime_type, size_bytes)
          VALUES ($1, 'ads', $2, $3, $4, $5, $6) RETURNING id, public_url`,
@@ -200,6 +211,13 @@ async function saveAdvertiserBanner(id, userId, file) {
       );
       return update.rows[0];
     });
+    if (replacedStorageKey) {
+      try {
+        await storage.deleteFile(replacedStorageKey);
+      } catch (cleanupError) {
+        console.error("[ad-banner] Old banner cleanup failed.", cleanupError);
+      }
+    }
     return item;
   } catch (error) {
     if (saved) {

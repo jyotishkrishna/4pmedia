@@ -4,7 +4,8 @@ import { signAccessToken, generateRefreshToken, hashRefreshToken } from "../serv
 import * as usersRepo from "../db/users.repo.js";
 import * as sessionsRepo from "../db/sessions.repo.js";
 import { notifyStaff } from "../services/notifications.service.js";
-import { recordLogin } from "../services/activityLog.service.js";
+import { recordActivity, recordLogin } from "../services/activityLog.service.js";
+import { env } from "../config/env.js";
 
 function publicUser(user, roles) {
   return {
@@ -18,20 +19,22 @@ function publicUser(user, roles) {
   };
 }
 
-async function issueSession(res, user, req) {
+async function issueSession(res, user, req, refreshData = null) {
   const roles = user.account_type === "staff" ? await usersRepo.getRolesForUser(user.id) : [];
   const accessToken = signAccessToken({ ...user, roles });
-  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-  await sessionsRepo.createSession({
-    userId: user.id,
-    refreshTokenHash: tokenHash,
-    expiresAt,
-    userAgent: req.headers["user-agent"],
-    ipAddress: req.ip,
-  });
+  const { token: refreshToken, tokenHash, expiresAt } = refreshData || generateRefreshToken();
+  if (!refreshData) {
+    await sessionsRepo.createSession({
+      userId: user.id,
+      refreshTokenHash: tokenHash,
+      expiresAt,
+      userAgent: req.headers["user-agent"],
+      ipAddress: req.ip,
+    });
+  }
   res.cookie("refreshToken", refreshToken, {
     httpOnly: true,
-    secure: true,
+    secure: env.isProduction,
     sameSite: "strict",
     expires: expiresAt,
     path: "/api/v1/auth",
@@ -63,17 +66,22 @@ export async function register(req, res, next) {
 
 export async function login(req, res, next) {
   try {
-    const { email, password } = req.body;
-    const user = email ? await usersRepo.findByEmail(email) : null;
+    const { email, phone, password } = req.body;
+    const identifier = email || phone || null;
+    const user = email
+      ? await usersRepo.findByEmail(email)
+      : phone
+        ? await usersRepo.findByPhone(phone)
+        : null;
     if (!user || !(await verifyPassword(password, user.password_hash))) {
-      await recordLogin(req, { userId: user?.id || null, email: email || null, status: "failed", failureReason: !user ? "Unknown email" : "Invalid password" });
-      return res.status(401).json({ error: "Invalid email or password" });
+      await recordLogin(req, { userId: user?.id || null, email: identifier, status: "failed", failureReason: !user ? "Unknown account" : "Invalid password" });
+      return res.status(401).json({ error: "Invalid credentials" });
     }
     if (!user.is_active) {
-      await recordLogin(req, { userId: user.id, email, status: "failed", failureReason: "Account deactivated" });
+      await recordLogin(req, { userId: user.id, email: identifier, status: "failed", failureReason: "Account deactivated" });
       return res.status(403).json({ error: "Account is deactivated" });
     }
-    await recordLogin(req, { userId: user.id, email, status: "success" });
+    await recordLogin(req, { userId: user.id, email: identifier, status: "success" });
     const session = await issueSession(res, user, req);
     res.json(session);
   } catch (err) {
@@ -92,9 +100,22 @@ export async function refresh(req, res, next) {
     const user = await usersRepo.findById(session.user_id);
     if (!user || !user.is_active) return res.status(401).json({ error: "Account unavailable" });
 
-    // Rotate: revoke the used refresh token, issue a new one.
-    await sessionsRepo.revoke(session.id);
-    const issued = await issueSession(res, user, req);
+    // Rotate atomically: only the first request presenting this token may
+    // replace it; concurrent/replayed requests fail closed.
+    const refreshData = generateRefreshToken();
+    const rotated = await sessionsRepo.rotateSession({
+      oldSessionId: session.id,
+      userId: user.id,
+      refreshTokenHash: refreshData.tokenHash,
+      expiresAt: refreshData.expiresAt,
+      userAgent: req.headers["user-agent"],
+      ipAddress: req.ip,
+    });
+    if (!rotated) {
+      res.clearCookie("refreshToken", { path: "/api/v1/auth" });
+      return res.status(401).json({ error: "Refresh token already used" });
+    }
+    const issued = await issueSession(res, user, req, refreshData);
     res.json(issued);
   } catch (err) {
     next(err);
@@ -121,6 +142,31 @@ export async function me(req, res, next) {
     if (!user) return res.status(404).json({ error: "User not found" });
     const roles = user.account_type === "staff" ? await usersRepo.getRolesForUser(user.id) : [];
     res.json(publicUser(user, roles));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function changePassword(req, res, next) {
+  try {
+    const user = await usersRepo.findById(req.user.id);
+    if (!user || !user.is_active) {
+      return res.status(401).json({ error: "Account unavailable" });
+    }
+    if (!(await verifyPassword(req.body.currentPassword, user.password_hash))) {
+      return res.status(400).json({ error: "Current password is incorrect" });
+    }
+    const passwordHash = await hashPassword(req.body.newPassword);
+    const updated = await usersRepo.updatePasswordAndRevokeSessions(user.id, passwordHash);
+    if (!updated) return res.status(404).json({ error: "User not found" });
+    await recordActivity(req, {
+      action: "account.password_changed",
+      entityType: "user",
+      entityId: user.id,
+      summary: `Changed password for ${user.email || user.id} and revoked all sessions`,
+    });
+    res.clearCookie("refreshToken", { path: "/api/v1/auth" });
+    res.status(204).end();
   } catch (err) {
     next(err);
   }

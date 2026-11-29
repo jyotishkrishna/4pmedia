@@ -23,6 +23,19 @@ export const loginSchema = z.object({
   message: "Either email or phone is required",
 });
 
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(72),
+  newPassword: z.string().min(12).max(72)
+    .refine((password) => Buffer.byteLength(password, "utf8") <= 72),
+  confirmNewPassword: z.string().min(1).max(72),
+}).strict().refine((data) => data.newPassword === data.confirmNewPassword, {
+  message: "New passwords do not match",
+  path: ["confirmNewPassword"],
+}).refine((data) => data.currentPassword !== data.newPassword, {
+  message: "New password must be different from the current password",
+  path: ["newPassword"],
+});
+
 export function validate(schema) {
   return (req, res, next) => {
     const result = schema.safeParse(req.body);

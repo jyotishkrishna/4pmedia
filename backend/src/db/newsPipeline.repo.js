@@ -235,6 +235,23 @@ export async function claimNextNewIngestion() {
   return result.rows[0] || null;
 }
 
+/** Find analyzed rows from sources that opted into automatic publication. */
+export async function listReadyAutoPublishIngestions(limit = 3) {
+  const result = await query(
+    `SELECT i.*
+     FROM news_ingestions i
+     JOIN news_sources s ON s.id = i.source_id
+     WHERE i.status = 'analyzed'
+       AND i.ai_review_status = 'unreviewed'
+       AND s.auto_publish = TRUE
+       AND s.is_active = TRUE
+     ORDER BY i.created_at ASC
+     LIMIT $1`,
+    [limit],
+  );
+  return result.rows;
+}
+
 export async function countByStatus() {
   const result = await query(
     `SELECT status, COUNT(*)::int AS total

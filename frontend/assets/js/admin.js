@@ -1,4 +1,37 @@
 (() => {
+  document.addEventListener("submit", (event) => {
+    const form = event.target instanceof HTMLFormElement ? event.target : null;
+    if (!form) return;
+    let invalidField = null;
+    form.querySelectorAll("input, select, textarea").forEach((field) => {
+      if (field.type === "hidden" || field.disabled) return;
+      field.setCustomValidity("");
+      if (field.required && field.type !== "checkbox" && field.type !== "radio"
+        && typeof field.value === "string" && field.value.trim() === "") {
+        field.setCustomValidity("यो फाँट अनिवार्य छ।");
+      }
+      if (field.validity.valid) {
+        field.removeAttribute("aria-invalid");
+      } else {
+        field.setAttribute("aria-invalid", "true");
+        invalidField ||= field;
+      }
+    });
+    if (!invalidField && !form.checkValidity()) invalidField = form.querySelector(":invalid");
+    if (invalidField) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      invalidField.reportValidity();
+      invalidField.focus();
+    }
+  }, true);
+  document.addEventListener("input", (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement)) return;
+    field.setCustomValidity("");
+    field.removeAttribute("aria-invalid");
+  });
+
   const resolveApiBase = () => {
     const configured = String(window.FOURP_API_BASE || document.body.dataset.apiBase || "").replace(/\/$/, "");
     if (configured) return configured;
@@ -168,6 +201,13 @@
     adminApp.hidden = false;
     $("#user-name").textContent = user.fullName || user.email || "Staff";
     $("#user-role").textContent = (user.roles || []).join(", ") || "Staff account";
+    const credentialsPanel = $("#superadmin-credentials");
+    const isSuperAdmin = (user.roles || []).includes("super_admin");
+    credentialsPanel.hidden = !isSuperAdmin;
+    $("#premium-wallet-qr-panel").hidden = !isSuperAdmin;
+    $("#superadmin-identity").textContent = user.fullName
+      ? `${user.fullName}${user.email ? ` · ${user.email}` : ""}`
+      : user.email || "Super Admin account";
   }
 
   loginForm.addEventListener("submit", async (event) => {
@@ -592,6 +632,108 @@
       });
     } catch (error) {
       showNotice($("#payments-message"), `Gateway settings लोड भएन: ${readableError(error)}`);
+    }
+  }
+
+  const premiumWalletQrMethods = [
+    { key: "esewa_wallet", label: "eSewa Wallet" },
+    { key: "khalti_wallet", label: "Khalti Wallet" },
+  ];
+
+  async function loadPremiumWalletQrSettings() {
+    const panel = $("#premium-wallet-qr-panel");
+    const container = $("#premium-wallet-qr-settings");
+    if (!currentUser?.roles?.includes("super_admin")) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    container.replaceChildren();
+    try {
+      const result = await apiRequest("/directory/premium/payment-qr");
+      const qrByMethod = new Map(result.items.map((item) => [item.payment_method, item]));
+      premiumWalletQrMethods.forEach((method) => {
+        const item = qrByMethod.get(method.key);
+        const card = document.createElement("form");
+        card.className = "premium-wallet-qr-card";
+        const heading = document.createElement("strong");
+        heading.textContent = method.label;
+        card.append(heading);
+        if (item?.url) {
+          const image = document.createElement("img");
+          image.className = "premium-wallet-qr-preview";
+          image.src = item.url;
+          image.alt = `${method.label} QR code`;
+          image.loading = "lazy";
+          card.append(image);
+        } else {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.textContent = "No QR image uploaded yet.";
+          card.append(empty);
+        }
+        const label = document.createElement("label");
+        label.textContent = "QR image (JPG, PNG or WebP; maximum 5 MB)";
+        const fileInput = document.createElement("input");
+        fileInput.type = "file";
+        fileInput.name = "file";
+        fileInput.accept = "image/jpeg,image/png,image/webp";
+        label.append(fileInput);
+        const actions = document.createElement("div");
+        actions.className = "premium-wallet-qr-actions";
+        const save = document.createElement("button");
+        save.className = "button primary";
+        save.type = "submit";
+        save.textContent = item?.url ? "Replace QR" : "Upload QR";
+        actions.append(save);
+        if (item?.url) {
+          const remove = document.createElement("button");
+          remove.className = "button secondary";
+          remove.type = "button";
+          remove.textContent = "Remove QR";
+          remove.addEventListener("click", async () => {
+            if (!window.confirm(`Remove the ${method.label} QR code?`)) return;
+            remove.disabled = true;
+            try {
+              await apiRequest(`/directory/premium/payment-qr/${method.key}`, { method: "DELETE" });
+              await loadPremiumWalletQrSettings();
+              showNotice($("#premium-wallet-qr-message"), `${method.label} QR code removed.`, true);
+            } catch (error) {
+              showNotice($("#premium-wallet-qr-message"), readableError(error));
+              remove.disabled = false;
+            }
+          });
+          actions.append(remove);
+        }
+        card.append(label, actions);
+        card.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const file = fileInput.files[0];
+          if (!file) {
+            showNotice($("#premium-wallet-qr-message"), `Choose an image for ${method.label}.`);
+            return;
+          }
+          if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+            showNotice($("#premium-wallet-qr-message"), "Choose a JPG, PNG or WebP image up to 5 MB.");
+            return;
+          }
+          save.disabled = true;
+          showNotice($("#premium-wallet-qr-message"), `${method.label} QR image uploading…`);
+          try {
+            const form = new FormData();
+            form.append("file", file);
+            await apiRequest(`/directory/premium/payment-qr/${method.key}`, { method: "PUT", body: form });
+            await loadPremiumWalletQrSettings();
+            showNotice($("#premium-wallet-qr-message"), `${method.label} QR code saved.`, true);
+          } catch (error) {
+            showNotice($("#premium-wallet-qr-message"), readableError(error));
+            save.disabled = false;
+          }
+        });
+        container.append(card);
+      });
+    } catch (error) {
+      showNotice($("#premium-wallet-qr-message"), `QR settings could not be loaded: ${readableError(error)}`);
     }
   }
 
@@ -1649,6 +1791,32 @@
       showNotice($("#roles-message"), readableError(error));
     }
   });
+  $("#superadmin-password-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const currentPassword = String(formData.get("currentPassword") || "");
+    const newPassword = String(formData.get("newPassword") || "");
+    const confirmNewPassword = String(formData.get("confirmNewPassword") || "");
+    if (newPassword !== confirmNewPassword) {
+      showNotice($("#superadmin-password-message"), "New passwords do not match.");
+      form.elements.confirmNewPassword.focus();
+      return;
+    }
+    try {
+      await apiRequest("/auth/change-password", {
+        method: "PATCH",
+        body: JSON.stringify({ currentPassword, newPassword, confirmNewPassword }),
+      });
+      form.reset();
+      accessToken = "";
+      sessionStorage.removeItem(tokenKey);
+      currentUser = null;
+      showLogin("Password changed. All sessions were signed out. Please log in with your new password.");
+    } catch (error) {
+      showNotice($("#superadmin-password-message"), readableError(error));
+    }
+  });
   $("#refresh-roles").addEventListener("click", loadStaffRoles);
 
   let securitySessions = [];
@@ -2185,8 +2353,26 @@
 
   const newsForm = $("#article-form");
   const newsDialog = $("#article-dialog");
+  const newsImageFile = newsForm.elements.image_file;
+  const newsImageUrl = newsForm.elements.image_url;
+  const newsImagePreview = $("#news-image-preview");
+  const newsImagePreviewImage = $("#news-image-preview-image");
+  let newsImagePreviewObjectUrl = null;
+  function showNewsImagePreview(url, isObjectUrl = false) {
+    if (newsImagePreviewObjectUrl) {
+      URL.revokeObjectURL(newsImagePreviewObjectUrl);
+      newsImagePreviewObjectUrl = null;
+    }
+    newsImagePreviewImage.removeAttribute("src");
+    newsImagePreview.hidden = !url;
+    if (!url) return;
+    newsImagePreviewImage.src = url;
+    if (isObjectUrl) newsImagePreviewObjectUrl = url;
+  }
+  newsDialog.addEventListener("close", () => showNewsImagePreview(""));
   function clearNewsForm() {
     newsForm.reset();
+    showNewsImagePreview("");
     newsForm.elements.status.value = "draft";
     newsForm.elements.editorial_track.value = "latest";
     newsForm.elements.ai_review_status.value = "unreviewed";
@@ -2215,6 +2401,7 @@
     }).forEach(([name, value]) => {
       if (value != null) newsForm.elements[name].value = value;
     });
+    showNewsImagePreview(newsImageUrl.value);
     newsForm.elements.is_featured.checked = Boolean(item?.is_featured);
     newsForm.elements.is_breaking.checked = Boolean(item?.is_breaking);
     newsForm.elements.ai_generated.checked = Boolean(item?.ai_generated);
@@ -2229,6 +2416,35 @@
   $("#new-article-button").addEventListener("click", () => setNewsForm());
   $("#close-article-dialog").addEventListener("click", () => newsDialog.close());
   $("#cancel-article").addEventListener("click", () => newsDialog.close());
+  newsImageFile.addEventListener("change", () => {
+    const file = newsImageFile.files[0];
+    if (!file) {
+      showNewsImagePreview(newsImageUrl.value);
+      return;
+    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      newsImageFile.value = "";
+      showNewsImagePreview(newsImageUrl.value);
+      showNotice($("#article-form-message"), "JPG, PNG वा WebP तस्बिर मात्र अपलोड गर्न सकिन्छ।");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      newsImageFile.value = "";
+      showNewsImagePreview(newsImageUrl.value);
+      showNotice($("#article-form-message"), "तस्बिरको आकार १० MB भन्दा कम हुनुपर्छ।");
+      return;
+    }
+    newsImageUrl.value = "";
+    showNewsImagePreview(URL.createObjectURL(file), true);
+  });
+  newsImageUrl.addEventListener("input", () => {
+    if (!newsImageFile.files[0]) showNewsImagePreview(newsImageUrl.value.trim());
+  });
+  $("#remove-news-image").addEventListener("click", () => {
+    newsImageFile.value = "";
+    newsImageUrl.value = "";
+    showNewsImagePreview("");
+  });
   newsForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = new FormData(newsForm);
@@ -2254,18 +2470,31 @@
       ai_generated: newsForm.elements.ai_generated.checked,
       ai_review_status: String(form.get("ai_review_status")),
     };
+    const imageFile = newsImageFile.files[0];
     if (payload.status === "scheduled" && !payload.scheduled_at) {
       showNotice($("#article-form-message"), "Scheduled status का लागि प्रकाशन समय छान्नुहोस्।");
       return;
     }
-    showNotice($("#article-form-message"), "सेभ हुँदैछ…");
+    const saveButton = newsForm.querySelector('button[type="submit"]');
+    saveButton.disabled = true;
     try {
+      if (imageFile) {
+        showNotice($("#article-form-message"), "तस्बिर अपलोड हुँदैछ…");
+        const uploadForm = new FormData();
+        uploadForm.append("file", imageFile);
+        const uploadedImage = await apiRequest("/files/news", { method: "POST", body: uploadForm });
+        if (!uploadedImage.url) throw new Error("Uploaded image URL was not returned by the server");
+        payload.image_url = uploadedImage.url;
+      }
+      showNotice($("#article-form-message"), "सेभ हुँदैछ…");
       const path = editingNewsId ? `/content/news/${editingNewsId}` : "/content/news";
       await apiRequest(path, { method: editingNewsId ? "PUT" : "POST", body: JSON.stringify(payload) });
       newsDialog.close();
       await Promise.all([loadNews(), loadOverview()]);
     } catch (error) {
       showNotice($("#article-form-message"), readableError(error));
+    } finally {
+      saveButton.disabled = false;
     }
   });
 
@@ -3043,7 +3272,283 @@
   document.querySelectorAll(".side-link[href^='#']").forEach((link) => link.addEventListener("click", () => {
     document.querySelectorAll(".side-link[href^='#']").forEach((entry) => entry.classList.remove("active"));
     link.classList.add("active");
+    $("#admin-sidebar").classList.remove("open");
+    $("#admin-menu-toggle").setAttribute("aria-expanded", "false");
   }));
+
+  $("#admin-menu-toggle").addEventListener("click", () => {
+    const sidebar = $("#admin-sidebar");
+    const isOpen = sidebar.classList.toggle("open");
+    $("#admin-menu-toggle").setAttribute("aria-expanded", String(isOpen));
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      $("#admin-sidebar").classList.remove("open");
+      $("#admin-menu-toggle").setAttribute("aria-expanded", "false");
+    }
+  });
+
+  const sidebarSections = [...document.querySelectorAll(".dashboard-section")];
+  if ("IntersectionObserver" in window) {
+    const sectionObserver = new IntersectionObserver((entries) => {
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (!visible) return;
+      const activeHref = `#${visible.target.id}`;
+      document.querySelectorAll(".side-link[href^='#']").forEach((link) => {
+        link.classList.toggle("active", link.getAttribute("href") === activeHref);
+      });
+    }, { rootMargin: "-20% 0px -65% 0px", threshold: [0.05, 0.25, 0.5] });
+    sidebarSections.forEach((section) => sectionObserver.observe(section));
+  }
+
+  const sectionHelp = {
+    overview: {
+      title: "Dashboard Overview",
+      purpose: "Use this page for a live summary of records, pending approvals, enquiries, traffic and system activity.",
+      steps: ["Check metric cards for content and enquiry volume.", "Open a metric card to jump to its module.", "Use Refresh when you need the latest totals immediately."],
+      statuses: ["Pending = requires moderation.", "Published/Active = visible or running.", "Unavailable = your role cannot access that API."],
+      controls: ["Refresh Overview reloads all permitted dashboard counts."],
+      caution: "A lower metric count may mean access is restricted, not that the record is missing.",
+      live: "overview",
+    },
+    "news-management": {
+      title: "News & Content",
+      purpose: "Create original stories or manage collected and manually entered news.",
+      steps: ["Use Search and Status filters to find an article.", "Click Edit to correct title, category, source, summary, body or SEO fields.", "Select Workflow status: Draft, Review, Published, Scheduled or Rejected.", "Save the article and verify the status badge and public website."],
+      statuses: ["Draft = internal only.", "Review = waiting for approval.", "Published = live publicly.", "Scheduled = publishes at the selected time.", "Rejected = should not be published."],
+      controls: ["＋ नयाँ समाचार creates a new article.", "Edit opens all editorial fields.", "Delete removes the record after confirmation."],
+      caution: "Preserve source attribution and do not publish unverified or copied claims.",
+      live: "/content/news?limit=1",
+    },
+    "ai-news-desk": {
+      title: "AI News Desk",
+      purpose: "Control RSS/API sources, collect external stories, remove duplicates and prepare AI-assisted drafts.",
+      steps: ["Check the source table for active feeds and last collection status.", "Use Refresh to update source and queue counts.", "Use Review on a draft to edit headline, summary, body, category, tags and SEO.", "Approve to convert it into a Published or Scheduled article; reject unsuitable items."],
+      statuses: ["New = waiting for AI.", "Analyzed = draft ready.", "Duplicate = duplicate story skipped.", "Converted = article created.", "Rejected = removed from review.", "Failed = collection or analysis error."],
+      controls: ["Collect Now checks every active pollable source.", "＋ स्रोत adds a validated RSS/API/Webhook source.", "＋ AI draft creates manual staging content.", "Source Edit controls URL, interval, auto-analysis and auto-publish."],
+      caution: "Automatic publishing is powerful. Keep source attribution, verify facts and use auto-publish only for trusted feeds.",
+      live: "/news-pipeline/status",
+    },
+    "directory-management": {
+      title: "Business Directory",
+      purpose: "Moderate public business listings, verify details and maintain premium visibility.",
+      steps: ["Search or filter by status.", "Open the listing and verify name, category, location and contact details.", "Approve with Published or send back with Rejected.", "Use Featured/Premium settings only after verification and payment review."],
+      statuses: ["Pending = needs moderation.", "Published = visible publicly.", "Rejected = hidden and needs correction.", "Premium = paid/approved profile features may be active."],
+      controls: ["Edit updates the business profile.", "Status controls publication.", "Featured/Premium fields only become active through verified office workflow."],
+      caution: "Do not promise verification if identity, phone or payment is not confirmed.",
+      live: "/content/directory?limit=1",
+    },
+    "jobs-management": {
+      title: "Jobs & Opportunities",
+      purpose: "Review vacancies, maintain recruitment records and moderate applications.",
+      steps: ["Filter vacancies by status and search by title or company.", "Check title, salary, category, location, deadline and responsibilities.", "Publish, close or reject the vacancy.", "Open Applications to review applicant status, assignment and follow-up fields."],
+      statuses: ["Pending = waiting for approval.", "Published = visible to seekers.", "Closed = not accepting applications.", "Rejected = not publishable."],
+      controls: ["Edit/Open manages vacancy data.", "Status changes control public visibility.", "Application status follows the recruitment workflow."],
+      caution: "Check misleading salary claims, deadlines and prohibited job terms before publication.",
+      live: "/content/jobs?limit=1",
+    },
+    "marketplace-management": {
+      title: "Buy & Sell",
+      purpose: "Moderate marketplace listings and review seller or buyer reports.",
+      steps: ["Search/filter listings by status.", "Review title, description, category, price, location, condition and photos.", "Publish or reject; mark Sold only after seller confirmation.", "Review reports and remove suspicious or prohibited listings."],
+      statuses: ["Pending = review queue.", "Published = visible publicly.", "Rejected = hidden.", "Sold = completed listing."],
+      controls: ["Edit corrects listing fields.", "Delete/Deactivate is for confirmed invalid listings.", "Status and expiry control availability."],
+      caution: "Do not publish prohibited, counterfeit, unsafe or deceptive items.",
+      live: "/content/marketplace?limit=1",
+    },
+    "enquiries-management": {
+      title: "Leads & Enquiries",
+      purpose: "Assign and track applications, buy requests, directory enquiries, contact messages and research requests.",
+      steps: ["Choose the enquiry type and status filter.", "Search by name or reference code.", "Assign one staff member and set a follow-up date.", "Add internal notes, update status and save.", "Share the public reference code only with the customer."],
+      statuses: ["Pending = unprocessed.", "In progress = staff is working.", "Resolved/Completed = finished.", "Rejected = cannot be fulfilled."],
+      controls: ["Assignee, follow-up date and notes are staff-only fields.", "Reference is used by public tracking."],
+      caution: "Keep private phone/email data out of public comments and summaries.",
+      live: "enquiries",
+    },
+    "payments-management": {
+      title: "Payments & Premium",
+      purpose: "Review transactions, premium subscriptions, wallet references and refunds.",
+      steps: ["Open Transactions or Premium tabs.", "Match customer, purpose, amount and payment reference.", "Verify evidence and update the status.", "Record refunds only after approval and keep an audit trail."],
+      statuses: ["Pending = verification required.", "Success/Active = paid or active.", "Failed = payment did not succeed.", "Refunded/Expired/Cancelled = no active entitlement."],
+      controls: ["Gateway settings are environment-sensitive.", "Premium expiry and receipt actions affect customer entitlements."],
+      caution: "Never change payment records to hide an error. Verify external gateway evidence first.",
+      live: "/payments",
+    },
+    "advertising-management": {
+      title: "Advertising",
+      purpose: "Configure ad spaces, approve campaigns, monitor performance and report exports.",
+      steps: ["Review ad placement, dates, creative, destination and target device.", "Approve campaigns only after the payment and creative pass checks.", "Monitor impressions and clicks.", "Download reports for billing and review."],
+      statuses: ["Pending = approval needed.", "Active = running.", "Inactive = outside schedule or paused.", "Rejected = not publishable."],
+      controls: ["Ad Space settings control enabled placements and pricing.", "Campaign Edit updates schedule or creative.", "CSV report downloads are read-only exports."],
+      caution: "Verify HTTPS destinations and avoid misleading or inappropriate ads.",
+      live: "/ads",
+    },
+    "analytics-management": {
+      title: "Analytics & Reports",
+      purpose: "Understand public website activity, visitors, profiles and platform performance.",
+      steps: ["Select the date or report range.", "Review page views, clicks, scroll depth and visitors.", "Use CSV exports for external reporting.", "Compare trends only from consistent date ranges."],
+      statuses: ["Available = tracking data exists.", "No data = consent, activity or date range produced no rows."],
+      controls: ["Download Report exports permitted analytics data.", "Visitor profiles respect tracking consent."],
+      caution: "Do not export or share identifiable analytics beyond approved privacy procedures.",
+      live: "/analytics/summary?days=30",
+    },
+    "media-management": {
+      title: "Media Library",
+      purpose: "Upload, locate and manage files used by articles and modules.",
+      steps: ["Check existing files before uploading duplicates.", "Upload permitted file types only.", "Copy or open the public path for approved content.", "Delete unused files only after confirming no module references them."],
+      statuses: ["Public = usable in public content.", "Private = restricted or submission file.", "Orphaned = no known active reference."],
+      controls: ["Search filters modules and file types.", "Replace is available for safe file updates."],
+      caution: "Do not upload personal documents, secrets or unlicensed copyrighted media.",
+      live: "/media",
+    },
+    "users-management": {
+      title: "Users & Accounts",
+      purpose: "Search accounts, change account types and activate or deactivate access.",
+      steps: ["Filter by User, Admin, Employer or Seller.", "Open account details and confirm identity.", "Activate/deactivate only for a documented reason.", "Reset a password or revoke sessions when account recovery is required."],
+      statuses: ["Active = login permitted.", "Inactive = login blocked.", "Public = reader account.", "Business = employer/seller/business owner.", "Staff = admin portal access."],
+      controls: ["Status changes revoke sessions.", "Do not assign super-admin access casually."],
+      caution: "Account changes are security-sensitive and should be recorded in Activity & Security.",
+      live: "/users",
+    },
+    "roles-management": {
+      title: "Roles & Permissions",
+      purpose: "Assign staff roles and limit access by least privilege.",
+      steps: ["Review existing staff roles.", "Assign only the module permission needed.", "Remove a role immediately after responsibility changes.", "Use the Super Admin Credentials panel to change your own password with your current password and confirm the new one.", "Verify super-admin count stays protected."],
+      statuses: ["Permission present = staff can perform that operation.", "Missing permission = endpoint returns 403."],
+      controls: ["Role assignments apply to staff accounts only.", "Existing routes enforce permissions again on the server."],
+      caution: "Never grant Super Admin for convenience. Password changes are self-service, require the current password, and revoke all sessions.",
+      live: "/users/roles",
+    },
+    "security-management": {
+      title: "Activity & Security",
+      purpose: "Review login activity, staff actions, sessions and security events.",
+      steps: ["Filter security or activity records.", "Inspect actor, IP, action and timestamp.", "Revoke suspicious sessions.", "Create backups and verify restore procedures separately."],
+      statuses: ["Success = action/session succeeded.", "Failed = authentication or operation failed.", "Active session = refresh session currently valid."],
+      controls: ["Backup and restore actions are operationally sensitive.", "Revoked sessions stop further API access."],
+      caution: "Investigate anomalies before deleting records or blocking a user.",
+      live: "/security/activity",
+    },
+    "future-services": {
+      title: "Future Services",
+      purpose: "Review future roadmap modules and avoid enabling unfinished features manually.",
+      steps: ["Check module status and dependencies.", "Request implementation or configuration only after requirements are confirmed.", "Do not expose disabled APIs as production features."],
+      statuses: ["Planned = not production-ready.", "Available = implemented and tested.", "Disabled = intentionally not exposed."],
+      controls: ["This section is informational until a module is delivered."],
+      caution: "No hidden module should be treated as live simply because it appears in the navigation.",
+    },
+  };
+
+  function escapeHelp(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[char]);
+  }
+
+  async function refreshSectionLive(panel, help) {
+    const live = panel.querySelector("[data-section-live]");
+    if (!live) return;
+    live.textContent = "Checking live status…";
+    try {
+      if (!help.live) {
+        live.textContent = "Live status depends on this section's available records.";
+        return;
+      }
+      if (help.live === "overview") {
+        live.textContent = "Dashboard totals refresh when Overview is loaded or Refresh is clicked.";
+        return;
+      }
+      if (help.live === "enquiries") {
+        const types = ["contact", "research", "business_enquiry", "job_application", "buy_request"];
+        const results = await Promise.allSettled(types.map((type) => apiRequest(`/submissions/${type}?limit=1`)));
+        const total = results.reduce((sum, result) => sum + (result.status === "fulfilled"
+          ? Number(result.value.pagination?.total || result.value.items?.length || 0)
+          : 0), 0);
+        live.textContent = `${total} enquiry/application record(s) are available to permitted staff.`;
+        return;
+      }
+      const result = await apiRequest(`${help.live}`);
+      const total = result.pagination?.total ?? result.items?.length;
+      live.textContent = total === undefined
+        ? "This module is available and ready."
+        : `${total} live record(s) match the current permitted query.`;
+    } catch (error) {
+      live.textContent = "Live status unavailable for this role or module.";
+    }
+  }
+
+  Object.entries(sectionHelp).forEach(([sectionId, help]) => {
+    const section = document.getElementById(sectionId);
+    if (!section) return;
+    const heading = section.querySelector(".section-heading");
+    if (!heading) return;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "section-help";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "section-help-trigger";
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.innerHTML = '<span aria-hidden="true">?</span><span>How to Use</span>';
+
+    const panel = document.createElement("aside");
+    panel.className = "section-help-panel";
+    panel.hidden = true;
+    panel.innerHTML = `
+      <div class="section-help-head">
+        <div><span>Section Guide</span><h3>${escapeHelp(help.title)}</h3></div>
+        <button type="button" class="section-help-close" aria-label="Close guide">×</button>
+      </div>
+      <p class="section-help-purpose">${escapeHelp(help.purpose)}</p>
+      <div class="section-help-block">
+        <h4>How to perform the work</h4>
+        <ol>${help.steps.map((step) => `<li>${escapeHelp(step)}</li>`).join("")}</ol>
+      </div>
+      <div class="section-help-block">
+        <h4>Status meanings</h4>
+        <ul>${help.statuses.map((status) => `<li>${escapeHelp(status)}</li>`).join("")}</ul>
+      </div>
+      <div class="section-help-block">
+        <h4>Controls</h4>
+        <ul>${help.controls.map((control) => `<li>${escapeHelp(control)}</li>`).join("")}</ul>
+      </div>
+      <div class="section-help-caution"><strong>Important:</strong> ${escapeHelp(help.caution)}</div>
+      <div class="section-help-live"><span>Live status</span><strong data-section-live>Checking…</strong></div>
+      <button type="button" class="section-help-refresh button secondary">↻ Refresh Guide Status</button>
+    `;
+    wrapper.append(trigger, panel);
+    heading.append(wrapper);
+
+    const close = () => {
+      panel.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+    };
+    trigger.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const willOpen = panel.hidden;
+      document.querySelectorAll(".section-help-panel:not([hidden])").forEach((openPanel) => {
+        openPanel.hidden = true;
+        const openTrigger = openPanel.parentElement.querySelector(".section-help-trigger");
+        openTrigger?.setAttribute("aria-expanded", "false");
+      });
+      panel.hidden = !willOpen;
+      trigger.setAttribute("aria-expanded", String(willOpen));
+      if (willOpen) refreshSectionLive(panel, help);
+    });
+    panel.querySelector(".section-help-close").addEventListener("click", close);
+    panel.querySelector(".section-help-refresh").addEventListener("click", () => refreshSectionLive(panel, help));
+  });
+
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".section-help")) return;
+    document.querySelectorAll(".section-help-panel:not([hidden])").forEach((panel) => {
+      panel.hidden = true;
+      panel.parentElement.querySelector(".section-help-trigger")?.setAttribute("aria-expanded", "false");
+    });
+  });
+
 
   // ---- AI News Desk: collection sources + AI analysis review queue ----
   const aiSourceTypeLabels = { rss: "RSS / Atom", api: "JSON API", webhook: "Webhook" };
@@ -3566,6 +4071,7 @@
       loadNotifications(),
       loadPayments(),
       loadGatewaySettings(),
+      loadPremiumWalletQrSettings(),
       loadSubscriptions(),
       loadAds(),
       loadAdSpaces(),

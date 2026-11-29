@@ -6,6 +6,11 @@ export async function findByEmail(email) {
   return rows[0] || null;
 }
 
+export async function findByPhone(phone) {
+  const { rows } = await query("SELECT * FROM users WHERE phone = $1", [phone]);
+  return rows[0] || null;
+}
+
 export async function findById(id) {
   const { rows } = await query("SELECT * FROM users WHERE id = $1", [id]);
   return rows[0] || null;

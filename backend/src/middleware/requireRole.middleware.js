@@ -1,5 +1,5 @@
 // backend/src/middleware/requireRole.middleware.js
-import { getPermissionsForUser } from "../db/users.repo.js";
+import { getPermissionsForUser, getRolesForUser } from "../db/users.repo.js";
 
 /**
  * requirePermission('news.review') — 403s unless the authenticated staff user
@@ -46,6 +46,22 @@ export function requireAnyPermission(permissionKeys) {
       next(err);
     }
   };
+}
+
+/** Requires a current Super Admin role assignment, rather than a token-only role claim. */
+export function requireSuperAdmin(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: "Authentication required" });
+  if (req.user.accountType !== "staff") {
+    return res.status(403).json({ error: "Staff access required" });
+  }
+  getRolesForUser(req.user.id)
+    .then((roles) => {
+      if (!roles.includes("super_admin")) {
+        return res.status(403).json({ error: "Super Admin access required" });
+      }
+      next();
+    })
+    .catch(next);
 }
 
 /** requireAccountType('business') — for endpoints only business accounts may use. */

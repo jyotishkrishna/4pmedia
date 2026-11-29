@@ -25,6 +25,7 @@ import notificationsRoutes from "./routes/notifications.routes.js";
 import trackRoutes from "./routes/track.routes.js";
 import securityRoutes from "./routes/security.routes.js";
 import newsPipelineRoutes from "./routes/newsPipeline.routes.js";
+import modulesRoutes from "./routes/modules.routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, "..", "..", "frontend");
@@ -36,6 +37,7 @@ const versionedAssets = [
   "assets/css/styles.css",
   "assets/css/admin.css",
   "assets/js/config.js",
+  "assets/js/translations.js",
   "assets/js/main.js",
   "assets/js/admin.js",
   "assets/js/payment-result.js",
@@ -109,7 +111,11 @@ const contentSecurityPolicy = {
   frameSrc: ["'self'", "https:"],
   objectSrc: ["'none'"],
   baseUri: ["'self'"],
-  formAction: ["'self'"],
+  formAction: [
+    "'self'",
+    "https://epay.esewa.com.np",
+    "https://rc-epay.esewa.com.np",
+  ],
 };
 if (!env.isProduction) contentSecurityPolicy.upgradeInsecureRequests = null;
 
@@ -168,6 +174,7 @@ export function createApp() {
   api.use("/analytics", analyticsRoutes);
   api.use("/security", securityRoutes);
   api.use("/news-pipeline", newsPipelineRoutes);
+  api.use("/modules", modulesRoutes);
   app.use("/api/v1", api);
 
   // Serves locally-stored uploads in dev; a no-op 404 responder when STORAGE_DRIVER=s3.
@@ -214,6 +221,8 @@ export function createApp() {
   const sectionSlugs = [
     "news", "business", "directory", "jobs", "marketplace", "track",
     "research", "tv", "about", "contact", "advertise", "services",
+    "service-media", "service-research", "service-digital",
+    "service-verify", "service-corporate",
   ];
   app.get(/^\/admin\/+$/, (_req, res) => res.redirect(301, "/admin"));
   app.get(/^\/payment-result\/+$/, (_req, res) => res.redirect(301, "/payment-result"));

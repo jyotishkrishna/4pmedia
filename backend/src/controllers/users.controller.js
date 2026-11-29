@@ -108,21 +108,32 @@ export async function inviteStaff(req, res, next) {
     if (!fullName || !email || !roleKey || !temporaryPassword) {
       return res.status(400).json({ error: "fullName, email, roleKey and temporaryPassword are required" });
     }
+    const normalizedName = String(fullName).trim();
+    const normalizedEmail = String(email).trim();
+    if (normalizedName.length < 2 || normalizedName.length > 200) {
+      return res.status(400).json({ error: "fullName must be between 2 and 200 characters" });
+    }
+    if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: "A valid email address is required" });
+    }
+    if (String(temporaryPassword).length < 8 || String(temporaryPassword).length > 72) {
+      return res.status(400).json({ error: "temporaryPassword must be between 8 and 72 characters" });
+    }
     const roles = await usersRepo.listRolesWithPermissions();
     if (!roles.some((role) => role.key === roleKey)) {
       return res.status(400).json({ error: "Unknown staff role" });
     }
-    if (await usersRepo.findByEmail(email)) {
+    if (await usersRepo.findByEmail(normalizedEmail)) {
       return res.status(409).json({ error: "A user with this email already exists" });
     }
     const passwordHash = await hashPassword(temporaryPassword);
-    const user = await usersRepo.createUser({ accountType: "staff", email, passwordHash, fullName });
+    const user = await usersRepo.createUser({ accountType: "staff", email: normalizedEmail, passwordHash, fullName: normalizedName });
     await usersRepo.assignRole(user.id, roleKey);
     await recordActivity(req, {
       action: "staff.invite",
       entityType: "user",
       entityId: user.id,
-      summary: `Invited staff ${fullName || email} with role ${roleKey}`,
+      summary: `Invited staff ${normalizedName || normalizedEmail} with role ${roleKey}`,
     });
     res.status(201).json({ id: user.id, email: user.email, fullName: user.full_name, role: roleKey });
   } catch (err) {

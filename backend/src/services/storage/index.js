@@ -27,6 +27,18 @@ export function moduleConfig(moduleName) {
   return cfg;
 }
 
+const signatureChecks = {
+  "image/jpeg": (b) => b.length > 2 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  "image/png": (b) => b.length > 7 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  "image/webp": (b) => b.length > 11 && b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP",
+  "image/gif": (b) => b.length > 5 && ["GIF87a", "GIF89a"].includes(b.subarray(0, 6).toString("ascii")),
+  "application/pdf": (b) => b.length > 4 && b.subarray(0, 5).toString("ascii") === "%PDF-",
+  "application/msword": (b) => b.length > 7 && b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])),
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (b) => b.length > 3 && b.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])),
+  "video/mp4": (b) => b.length > 11 && b.subarray(4, 8).toString("ascii") === "ftyp",
+  "video/webm": (b) => b.length > 3 && b.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])),
+};
+
 export function assertAllowed(moduleName, file) {
   const cfg = moduleConfig(moduleName);
   const maxMB = cfg.maxFileSizeMB || appConfig.uploads.maxFileSizeMB;
@@ -35,6 +47,13 @@ export function assertAllowed(moduleName, file) {
   }
   if (cfg.allowedMime && !cfg.allowedMime.includes(file.mimetype)) {
     throw Object.assign(new Error(`File type ${file.mimetype} not allowed for "${moduleName}"`), { status: 415 });
+  }
+  const check = signatureChecks[file.mimetype];
+  if (check && !(file.buffer && check(file.buffer))) {
+    throw Object.assign(
+      new Error(`File contents do not match the declared type ${file.mimetype}`),
+      { status: 415 }
+    );
   }
 }
 

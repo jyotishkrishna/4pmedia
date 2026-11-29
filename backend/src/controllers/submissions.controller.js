@@ -494,6 +494,13 @@ export async function remove(req, res, next) {
   try {
     const item = await submissionsRepo.deleteSubmission(req.params.type, id.data);
     if (!item) return res.status(404).json({ error: "Submission not found" });
+    for (const file of item.files || []) {
+      try {
+        await storage.deleteFile(file.storage_key);
+      } catch (cleanupError) {
+        console.error("[submissions] Attachment cleanup failed.", cleanupError);
+      }
+    }
     res.status(204).end();
   } catch (error) {
     next(error);

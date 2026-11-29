@@ -44,13 +44,34 @@ test("accepts a premium listing with a detailed profile and supported promotiona
   assert.equal(productsServicesSchema.safeParse(JSON.parse(result.data.products_services_json)).success, true);
 });
 
-test("requires a 200-500 word description and limits highlights", () => {
-  const short = premiumDirectorySchema.safeParse({ ...premiumListing, description: "A short description.".repeat(30) });
+test("premium listing descriptions are optional", () => {
+  const withoutDescription = premiumDirectorySchema.safeParse({ ...premiumListing, description: "" });
+  const withoutDescriptionField = { ...premiumListing };
+  delete withoutDescriptionField.description;
+  const missingDescription = premiumDirectorySchema.safeParse(withoutDescriptionField);
+  const shortDescription = premiumDirectorySchema.safeParse({ ...premiumListing, description: "A short description." });
+  assert.equal(withoutDescription.success, true);
+  assert.equal(withoutDescription.data.description, "");
+  assert.equal(missingDescription.success, true);
+  assert.equal(missingDescription.data.description, "");
+  assert.equal(shortDescription.success, true);
+  assert.equal(shortDescription.data.description, "A short description.");
+  assert.equal(premiumDirectorySchema.safeParse({ ...premiumListing, description: "a".repeat(5001) }).success, false);
+});
+
+test("product and service descriptions are optional", () => {
+  const productsWithoutDescription = productsServicesSchema.safeParse([
+    { name: "Consulting", price: "" },
+  ]);
+  assert.equal(productsWithoutDescription.success, true);
+  assert.equal(productsWithoutDescription.data[0].description, "");
+});
+
+test("premium listing still limits highlights", () => {
   const manyHighlights = premiumDirectorySchema.safeParse({
     ...premiumListing,
     highlights: Array.from({ length: 11 }, (_, index) => `Feature ${index}`).join("\n"),
   });
-  assert.equal(short.success, false);
   assert.equal(manyHighlights.success, false);
 });
 

@@ -38,7 +38,7 @@
   </div>
 
   <div id="admin-app" class="admin-app" hidden>
-    <aside class="sidebar">
+    <aside class="sidebar" id="admin-sidebar">
       <a class="sidebar-brand" href="#overview">
         <img src="assets/images/4p-logo.png" alt="4P" width="873" height="286" decoding="async">
         <span>ADMIN<br><small>Media & Research Center</small></span>
@@ -68,6 +68,10 @@
 
     <div class="main-area">
       <header class="top-header">
+        <button id="admin-menu-toggle" class="admin-menu-toggle" type="button" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded="false">
+          <span aria-hidden="true">☰</span>
+          <span>Menu</span>
+        </button>
         <div>
           <p class="eyebrow">ADMINISTRATION</p>
           <h1>4P Dashboard</h1>
@@ -366,6 +370,14 @@
             <p class="muted">eSewa र Khalti checkout उपलब्ध छन्। Gateway merchant secret सुरक्षित server environment मा configure गरेर मात्रै enable गर्नुहोस्।</p>
             <div id="gateway-settings" class="gateway-settings"></div>
           </article>
+          <article id="premium-wallet-qr-panel" class="panel premium-wallet-qr-panel" hidden>
+            <div class="panel-title">
+              <div><p class="eyebrow">SUPER ADMIN ONLY</p><h3>Premium wallet QR codes</h3></div>
+            </div>
+            <p class="muted">Upload the QR image for each wallet. The matching QR appears when customers select that payment method.</p>
+            <div id="premium-wallet-qr-settings" class="premium-wallet-qr-grid"></div>
+            <p id="premium-wallet-qr-message" class="notice" role="status" aria-live="polite"></p>
+          </article>
           <div class="subsection-heading"><h3>Payment records</h3><button id="refresh-payments" class="button secondary" type="button">↻ Refresh</button></div>
           <div class="panel filters-panel">
             <label class="filter-field">स्थिति
@@ -521,6 +533,20 @@
         <section id="roles-management" class="dashboard-section news-section">
           <div class="section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>Admin Roles & Permissions</h2><p class="muted">Staff लाई role assign गरेर त्यही role का अनुमति भएका API मा मात्र access दिनुहोस्।</p></div><button id="refresh-roles" class="button secondary" type="button">↻ Refresh</button></div>
           <div id="roles-message" class="notice" role="status" aria-live="polite"></div>
+          <article id="superadmin-credentials" class="panel credentials-panel" hidden>
+            <div class="credentials-heading">
+              <div><p class="eyebrow">SUPER ADMIN ONLY</p><h3>Credentials & Account Security</h3></div>
+              <span class="pill available">Self-service</span>
+            </div>
+            <p class="muted">Signed in as <strong id="superadmin-identity"></strong>. Your password is never displayed or retrievable. Changing it signs out all active sessions.</p>
+            <form id="superadmin-password-form" class="credentials-form">
+              <label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label>
+              <label>New password<input name="newPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+              <label>Confirm new password<input name="confirmNewPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+              <button class="button primary" type="submit">Change password</button>
+            </form>
+            <p id="superadmin-password-message" class="notice" role="status" aria-live="polite"></p>
+          </article>
           <article class="panel invite-panel">
             <h3>नयाँ staff आमन्त्रण</h3>
             <form id="staff-invite-form" class="invite-form">
@@ -606,7 +632,17 @@
         <label class="span-2">समाचारको मुख्य सामग्री *
           <textarea name="body" rows="7" required></textarea>
         </label>
-        <label class="span-2">Image URL
+        <div class="span-2 news-image-field">
+          <label for="news-image-file">News image (optional)
+            <input id="news-image-file" name="image_file" type="file" accept="image/jpeg,image/png,image/webp">
+          </label>
+          <small>JPG, PNG or WebP; maximum 10 MB. You can also use an image URL below.</small>
+          <div id="news-image-preview" class="news-image-preview" hidden>
+            <img id="news-image-preview-image" alt="News image preview">
+            <button id="remove-news-image" class="button secondary" type="button">Remove image</button>
+          </div>
+        </div>
+        <label class="span-2">Image URL (optional)
           <input name="image_url" type="url" placeholder="https://…">
         </label>
         <label class="span-2">Video URL

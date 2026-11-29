@@ -12,6 +12,7 @@ export function signAccessToken(user) {
     {
       sub: user.id,
       accountType: user.account_type,
+      businessType: user.business_type || null,
       roles: user.roles || [],
       tokenVersion: user.token_version,
     },

@@ -472,6 +472,46 @@ export async function getGatewaySetting(provider) {
   return rows[0] || null;
 }
 
+export async function listPremiumWalletQrCodes() {
+  const { rows } = await query(
+    `SELECT qr.payment_method, qr.file_id, files.public_url AS url, qr.updated_at
+     FROM premium_wallet_qr_codes qr
+     JOIN files ON files.id = qr.file_id
+     ORDER BY qr.payment_method`,
+  );
+  return rows;
+}
+
+export async function savePremiumWalletQrCode({ paymentMethod, file, uploadedBy }) {
+  return withTransaction(async (client) => {
+    const uploaded = await client.query(
+      `INSERT INTO files (uploaded_by, module, driver, storage_key, public_url, mime_type, size_bytes)
+       VALUES ($1, 'media', $2, $3, $4, $5, $6)
+       RETURNING id, public_url`,
+      [uploadedBy, file.driver, file.storageKey, file.publicUrl, file.mimeType, file.sizeBytes],
+    );
+    const savedQr = await client.query(
+      `INSERT INTO premium_wallet_qr_codes (payment_method, file_id)
+       VALUES ($1, $2)
+       ON CONFLICT (payment_method) DO UPDATE
+         SET file_id = EXCLUDED.file_id, updated_at = now()
+       RETURNING payment_method, file_id, updated_at`,
+      [paymentMethod, uploaded.rows[0].id],
+    );
+    return { ...savedQr.rows[0], url: uploaded.rows[0].public_url };
+  });
+}
+
+export async function deletePremiumWalletQrCode(paymentMethod) {
+  const { rows } = await query(
+    `DELETE FROM premium_wallet_qr_codes
+     WHERE payment_method = $1
+     RETURNING payment_method, file_id`,
+    [paymentMethod],
+  );
+  return rows[0] || null;
+}
+
 export async function createAd(data) {
   return withTransaction(async (client) => {
     const space = await client.query(
