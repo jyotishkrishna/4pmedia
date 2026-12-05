@@ -22,9 +22,42 @@ function driverFor() {
 }
 
 export function moduleConfig(moduleName) {
-  const cfg = appConfig.uploads.modules[moduleName];
-  if (!cfg) throw new Error(`Unknown upload module: ${moduleName}`);
+  // Own-property lookup only: "__proto__", "constructor" etc. must not resolve
+  // to an inherited object (that would bypass the allowedMime/upload policy).
+  const modules = appConfig.uploads.modules;
+  const cfg = typeof moduleName === "string" && Object.hasOwn(modules, moduleName) ? modules[moduleName] : null;
+  if (!cfg) throw Object.assign(new Error(`Unknown upload module: ${moduleName}`), { status: 404 });
   return cfg;
+}
+
+/** Per-module upload size limit in bytes (used to size multer's hard limit). */
+export function maxUploadBytes(moduleName) {
+  const cfg = moduleConfig(moduleName);
+  return (cfg.maxFileSizeMB || appConfig.uploads.maxFileSizeMB) * 1024 * 1024;
+}
+
+/**
+ * Stored file extensions are derived from the validated MIME type, never from the
+ * client-supplied file name, so an upload can never land on disk as ".html"/".svg".
+ */
+export const extensionForMime = Object.freeze({
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "application/pdf": ".pdf",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "video/mp4": ".mp4",
+  "video/webm": ".webm",
+});
+
+/** Content-Type to serve for a stored file name; unknown extensions return null. */
+export function mimeForStoredFile(fileName) {
+  const ext = path.extname(String(fileName || "")).toLowerCase();
+  if (ext === ".jpeg") return "image/jpeg";
+  const entry = Object.entries(extensionForMime).find(([, value]) => value === ext);
+  return entry ? entry[0] : null;
 }
 
 const signatureChecks = {
@@ -41,15 +74,19 @@ const signatureChecks = {
 
 export function assertAllowed(moduleName, file) {
   const cfg = moduleConfig(moduleName);
+  if (!file || !file.buffer || !file.buffer.length) {
+    throw Object.assign(new Error("Uploaded file is empty"), { status: 400 });
+  }
   const maxMB = cfg.maxFileSizeMB || appConfig.uploads.maxFileSizeMB;
-  if (file.size > maxMB * 1024 * 1024) {
+  if (file.buffer.length > maxMB * 1024 * 1024) {
     throw Object.assign(new Error(`File exceeds ${maxMB}MB limit for "${moduleName}"`), { status: 413 });
   }
-  if (cfg.allowedMime && !cfg.allowedMime.includes(file.mimetype)) {
+  // Deny by default: a module without an allow-list accepts nothing.
+  if (!Array.isArray(cfg.allowedMime) || !cfg.allowedMime.includes(file.mimetype)) {
     throw Object.assign(new Error(`File type ${file.mimetype} not allowed for "${moduleName}"`), { status: 415 });
   }
   const check = signatureChecks[file.mimetype];
-  if (check && !(file.buffer && check(file.buffer))) {
+  if (!check || !check(file.buffer)) {
     throw Object.assign(
       new Error(`File contents do not match the declared type ${file.mimetype}`),
       { status: 415 }
@@ -65,6 +102,7 @@ export async function saveFile(moduleName, file) {
     module: moduleName,
     buffer: file.buffer,
     originalName: file.originalname,
+    extension: extensionForMime[file.mimetype] || "",
     mimeType: file.mimetype,
   });
   return {

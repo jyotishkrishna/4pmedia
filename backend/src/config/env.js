@@ -97,6 +97,18 @@ const newsMaxItemsPerFetch = Number(process.env.NEWS_MAX_ITEMS_PER_FETCH || 40);
 if (!Number.isInteger(newsMaxItemsPerFetch) || newsMaxItemsPerFetch < 1 || newsMaxItemsPerFetch > 200) {
   throw new Error("NEWS_MAX_ITEMS_PER_FETCH must be an integer between 1 and 200");
 }
+// Timezone used for "today" in database date logic (ad schedules, job closing
+// dates, expiry). Must be a valid IANA name.
+const dbTimezone = process.env.DB_TIMEZONE || "Asia/Kathmandu";
+if (!/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/.test(dbTimezone)) {
+  throw new Error("DB_TIMEZONE must be an IANA timezone name such as Asia/Kathmandu");
+}
+// Published news is permanently deleted this many days after publication.
+// 0 turns automatic deletion off.
+const newsRetentionDays = Number(process.env.NEWS_RETENTION_DAYS ?? 7);
+if (!Number.isInteger(newsRetentionDays) || newsRetentionDays < 0 || newsRetentionDays > 3650) {
+  throw new Error("NEWS_RETENTION_DAYS must be an integer between 0 and 3650 (0 disables auto-delete)");
+}
 
 const nodeEnv = process.env.NODE_ENV || "development";
 const isProduction = nodeEnv === "production";
@@ -112,6 +124,9 @@ if (isProduction) {
     throw new Error(
       `Refusing to start in production: set a unique ${insecureSecrets.map(([name]) => name).join(" and ")} of at least 32 characters`,
     );
+  }
+  if (process.env.JWT_ACCESS_SECRET === process.env.JWT_REFRESH_SECRET) {
+    throw new Error("Refusing to start in production: JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ");
   }
   if (!process.env.DATABASE_URL) {
     throw new Error("Refusing to start in production: DATABASE_URL must be set explicitly");
@@ -132,11 +147,16 @@ function parseTrustProxy(raw) {
 }
 const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 
+const port = Number(process.env.PORT || 4000);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  throw new Error("PORT must be a valid TCP port");
+}
+
 export const env = {
   nodeEnv,
   isProduction,
   trustProxy,
-  port: Number(process.env.PORT || 4000),
+  port,
   databaseUrl: required("DATABASE_URL", defaultDatabaseUrl),
   jwtAccessSecret: required("JWT_ACCESS_SECRET", defaultJwtAccessSecret),
   jwtRefreshSecret: required("JWT_REFRESH_SECRET", defaultJwtRefreshSecret),
@@ -177,7 +197,9 @@ export const env = {
     intervalMs: newsPipelineIntervalMs,
     fetchTimeoutMs: newsFetchTimeoutMs,
     maxItemsPerFetch: newsMaxItemsPerFetch,
+    retentionDays: newsRetentionDays,
   },
+  dbTimezone,
   storageDriver: process.env.STORAGE_DRIVER || "local",
   storageLocalRoot: process.env.STORAGE_LOCAL_ROOT || "storage/uploads",
   storagePublicBaseUrl: process.env.STORAGE_PUBLIC_BASE_URL || "http://localhost:4000/files",
@@ -187,5 +209,19 @@ export const env = {
     accessKeyId: process.env.S3_ACCESS_KEY_ID,
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
     publicBaseUrl: process.env.S3_PUBLIC_BASE_URL,
+    // S3-compatible stores (R2, Spaces, MinIO …): custom endpoint + path-style URLs.
+    endpoint: process.env.S3_ENDPOINT || "",
+    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
   },
 };
+
+/** Today's calendar date (YYYY-MM-DD) in the business timezone (DB_TIMEZONE). */
+export function businessToday(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: env.dbTimezone }).format(now);
+}
+
+/** Configured premium directory fee in NPR (0 when not configured). Never taken from the client. */
+export function premiumDirectoryFee() {
+  const amount = Number(env.premiumDirectoryAmount);
+  return Number.isFinite(amount) && amount > 0 ? amount : 0;
+}

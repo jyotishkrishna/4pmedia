@@ -173,13 +173,10 @@ function parseJsonObject(text) {
 }
 
 async function withTimeout(url, options) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), env.ai.timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  // AbortSignal.timeout stays armed while the body is read, so a provider that
+  // sends headers and then stalls cannot hang the pipeline (the previous timer
+  // was cleared as soon as the headers arrived).
+  return fetch(url, { ...options, signal: AbortSignal.timeout(env.ai.timeoutMs) });
 }
 
 async function callOpenAiCompatible({ system, user }) {
@@ -214,10 +211,12 @@ async function callOpenAiCompatible({ system, user }) {
 }
 
 async function callGemini({ system, user }) {
-  const endpoint = `${env.ai.baseUrl}/models/${env.ai.model}:generateContent?key=${encodeURIComponent(env.ai.apiKey)}`;
+  // Send the key as a header, not in the URL, so it never lands in proxy or
+  // access logs or in error messages that echo the request URL.
+  const endpoint = `${env.ai.baseUrl}/models/${env.ai.model}:generateContent`;
   const response = await withTimeout(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": env.ai.apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: user }] }],

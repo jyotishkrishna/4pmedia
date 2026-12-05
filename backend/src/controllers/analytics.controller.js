@@ -26,13 +26,9 @@ export async function createEvent(req, res, next) {
         [target_id],
       );
     }
-    if (target_type === "ad" && target_id && ["ad_impression", "ad_click"].includes(event_type)) {
-      const counter = event_type === "ad_impression" ? "impressions" : "clicks";
-      await query(
-        `UPDATE ad_campaigns SET ${counter} = ${counter} + 1 WHERE id = $1 AND status = 'active'`,
-        [target_id],
-      );
-    }
+    // Ad impression/click counters are owned by the ad-serving endpoints (ad_events,
+    // with per-visitor cooldown). Incrementing ad_campaigns from this anonymous,
+    // unauthenticated stream let anyone inflate billed ad metrics at will.
     res.status(202).json({ accepted: true });
   } catch (error) {
     next(error);
@@ -88,11 +84,15 @@ export async function listVisitorProfiles(_req, res, next) {
               COUNT(events.id) FILTER (WHERE events.event_type = 'click')::int AS clicks,
               COUNT(events.id) FILTER (WHERE events.event_type = 'scroll_50')::int AS scroll_50s,
               MAX(events.created_at) AS last_activity_at
-       FROM visitor_profiles profiles
+       FROM (
+         -- Pick the 100 newest profiles first so only their events are aggregated
+         -- (previously every profile's events were grouped, then 100 kept).
+         SELECT * FROM visitor_profiles ORDER BY created_at DESC LIMIT 100
+       ) profiles
        LEFT JOIN analytics_events events ON events.visitor_id = profiles.visitor_id
-       GROUP BY profiles.id
-       ORDER BY profiles.created_at DESC
-       LIMIT 100`,
+       GROUP BY profiles.id, profiles.name, profiles.email, profiles.phone, profiles.interest,
+                profiles.behavior_tracking_consent, profiles.created_at
+       ORDER BY profiles.created_at DESC`,
     );
     res.json({ items: rows });
   } catch (error) {
@@ -104,7 +104,8 @@ export async function summary(req, res, next) {
   const parsedDays = daysSchema.safeParse(req.query.days ?? 30);
   if (!parsedDays.success) return res.status(400).json({ error: "days must be between 1 and 365" });
   try {
-    const { rows } = await query(
+    // The five aggregates are independent; run them concurrently.
+    const [{ rows }, news, premium, storage, ads] = await Promise.all([query(
       `SELECT
          COUNT(*) FILTER (WHERE event_type = 'page_view')::int AS page_views,
          COUNT(*) FILTER (WHERE event_type = 'click')::int AS clicks,
@@ -122,8 +123,8 @@ export async function summary(req, res, next) {
        FROM analytics_events
        WHERE created_at >= now() - ($1::int * interval '1 day')`,
       [parsedDays.data],
-    );
-    const news = await query(
+    ),
+    query(
       `SELECT COALESCE(articles.title, 'News item') AS title,
               COUNT(*)::int AS clicks
        FROM analytics_events
@@ -134,29 +135,29 @@ export async function summary(req, res, next) {
        ORDER BY clicks DESC
        LIMIT 10`,
       [parsedDays.data],
-    );
-    const premium = await query(
+    ),
+    query(
       `SELECT COUNT(*)::int AS conversions
        FROM payment_transactions
        WHERE status = 'success' AND purpose = 'premium'
          AND transaction_type = 'payment'
          AND created_at >= now() - ($1::int * interval '1 day')`,
       [parsedDays.data],
-    );
-    const storage = await query(
+    ),
+    query(
       `SELECT COUNT(*)::int AS file_count,
               COALESCE(SUM(size_bytes), 0)::bigint AS bytes_used
        FROM files`,
-    );
+    ),
     // Advertising metrics come from the ad serving tables (ad_events), not the
     // generic analytics_events stream, so the dashboard shows real ad delivery.
-    const ads = await query(
+    query(
       `SELECT COUNT(*) FILTER (WHERE event_type = 'impression')::int AS ad_impressions,
               COUNT(*) FILTER (WHERE event_type = 'click')::int AS ad_clicks
        FROM ad_events
        WHERE created_at >= now() - ($1::int * interval '1 day')`,
       [parsedDays.data],
-    );
+    )]);
     res.json({
       days: parsedDays.data,
       metrics: {

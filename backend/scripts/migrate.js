@@ -62,4 +62,7 @@ async function main() {
   }
 }
 
-main();
+main().catch((err) => {
+  console.error("[migrate] failed:", err.message);
+  process.exitCode = 1;
+});

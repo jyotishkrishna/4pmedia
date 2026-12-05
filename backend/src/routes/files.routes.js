@@ -3,13 +3,21 @@ import { Router } from "express";
 import multer from "multer";
 import { authRequired } from "../middleware/auth.middleware.js";
 import { getPermissionsForUser } from "../db/users.repo.js";
-import { moduleConfig } from "../services/storage/index.js";
+import { maxUploadBytes, moduleConfig } from "../services/storage/index.js";
 import * as filesController from "../controllers/files.controller.js";
 
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
-});
+// One multer instance per module so the hard size limit matches the module's
+// configured maxFileSizeMB (e.g. 25MB for media, 2MB for avatars).
+const uploaders = new Map();
+function uploaderFor(moduleName) {
+  if (!uploaders.has(moduleName)) {
+    uploaders.set(moduleName, multer({
+      storage: multer.memoryStorage(),
+      limits: { fileSize: maxUploadBytes(moduleName), files: 1, fields: 5 },
+    }));
+  }
+  return uploaders.get(moduleName);
+}
 const router = Router();
 
 async function authorizeModuleUpload(req, res, next) {
@@ -18,6 +26,11 @@ async function authorizeModuleUpload(req, res, next) {
     config = moduleConfig(req.params.module);
   } catch {
     return res.status(404).json({ error: "Unknown file module" });
+  }
+  // Private modules (submission attachments/CVs) are only written by their own
+  // submission endpoints; a generic upload there would just be an orphaned blob.
+  if (config.visibility === "private") {
+    return res.status(403).json({ error: "Not allowed to upload to this file module" });
   }
   const policy = config.upload || {};
   const accountAllowed = (policy.accountTypes || []).includes(req.user.accountType);
@@ -38,13 +51,24 @@ async function authorizeModuleUpload(req, res, next) {
   }
 }
 
+/**
+ * Wrap a multer middleware so its errors carry an HTTP status
+ * (413 for oversize, 400 for other malformed multipart input).
+ * Shared by the submissions and media routers.
+ */
+export function handleUpload(upload) {
+  return (req, res, next) => {
+    upload(req, res, (error) => {
+      if (!error) return next();
+      if (error.code === "LIMIT_FILE_SIZE") error.status = 413;
+      else if (!error.status) error.status = 400;
+      next(error);
+    });
+  };
+}
+
 function receiveFile(req, res, next) {
-  upload.single("file")(req, res, (error) => {
-    if (!error) return next();
-    if (error.code === "LIMIT_FILE_SIZE") error.status = 413;
-    else if (!error.status) error.status = 400;
-    next(error);
-  });
+  handleUpload(uploaderFor(req.params.module).single("file"))(req, res, next);
 }
 
 router.post("/:module", authRequired, authorizeModuleUpload, receiveFile, filesController.upload);

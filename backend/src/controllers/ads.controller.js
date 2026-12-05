@@ -5,8 +5,8 @@ import * as commercialRepo from "../db/commercial.repo.js";
 import * as storage from "../services/storage/index.js";
 import { recordActivity } from "../services/activityLog.service.js";
 import { notifyStaff } from "../services/notifications.service.js";
-import { ensureVisitorId } from "../services/adVisitor.service.js";
-import { createCheckoutForPayment } from "./commercial.controller.js";
+import { ensureVisitorId, readVisitorCookie } from "../services/adVisitor.service.js";
+import { createCheckoutForPayment, hasValidImageSignature } from "./commercial.controller.js";
 import {
   adSpaceUpdateSchema,
   advertiserCampaignSchema,
@@ -58,15 +58,7 @@ export async function createAdvertiserCampaign(req, res, next) {
   if (parsed.data.creative_type !== "html5" && !parsed.data.banner_url && !req.file && !contentOnlyPlacement) {
     return res.status(400).json({ error: "Upload a JPG, PNG, WebP or GIF creative, or provide its HTTPS URL" });
   }
-  if (req.file) {
-    const supported = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-    if (!supported.has(req.file.mimetype)) {
-      return res.status(415).json({ error: "Creative must be a JPG, PNG, WebP or GIF image" });
-    }
-    if (req.file.size > 5 * 1024 * 1024) {
-      return res.status(413).json({ error: "Creative image must not exceed 5MB" });
-    }
-  }
+  // The creative itself was already checked by advertiserBannerUploadMiddleware.
   try {
     const owner = await query(
       "SELECT email FROM users WHERE id = $1 AND account_type = 'business' AND is_active = TRUE",
@@ -154,25 +146,13 @@ export async function checkoutAdvertiserCampaign(req, res, next) {
 
 export function advertiserBannerUploadMiddleware(req, res, next) {
   if (!req.file) return next();
-  const supported = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-  if (!supported.has(req.file.mimetype) || !hasValidImageSignature(req.file)) {
+  if (!hasValidImageSignature(req.file)) {
     return res.status(415).json({ error: "Creative must be a JPG, PNG, WebP or GIF image" });
   }
   if (req.file.size > 5 * 1024 * 1024) {
     return res.status(413).json({ error: "Creative image must not exceed 5MB" });
   }
   next();
-}
-
-function hasValidImageSignature(file) {
-  const buffer = file.buffer;
-  if (!buffer) return false;
-  if (file.mimetype === "image/jpeg") return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-  if (file.mimetype === "image/png") return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  if (file.mimetype === "image/gif") return ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6));
-  return file.mimetype === "image/webp"
-    && buffer.toString("ascii", 0, 4) === "RIFF"
-    && buffer.toString("ascii", 8, 12) === "WEBP";
 }
 
 async function saveAdvertiserBanner(id, userId, file) {
@@ -267,7 +247,7 @@ export async function click(req, res, next) {
   const pagePath = pagePathSchema.safeParse(req.query.path || "/");
   if (!pagePath.success) return validationError(res, pagePath);
   try {
-    const destination = await adsRepo.recordClick(id.data, pagePath.data);
+    const destination = await adsRepo.recordClick(id.data, pagePath.data, readVisitorCookie(req));
     if (!destination) return res.status(404).json({ error: "Advertisement is unavailable" });
     res.redirect(302, destination);
   } catch (error) {

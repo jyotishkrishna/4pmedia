@@ -1,17 +1,23 @@
 import { z } from "zod";
 
-const optionalText = (max) => z.string().trim().max(max).optional().nullable();
+export const optionalText = (max) => z.string().trim().max(max).optional().nullable();
 const optionalNumber = (max) => z.preprocess(
   (value) => value === "" ? undefined : value,
   z.coerce.number().finite().min(0).max(max).optional().nullable(),
 );
-const optionalDate = z.preprocess(
+export const optionalDate = z.preprocess(
   (value) => value === "" ? undefined : value,
   z.string().date().optional().nullable(),
 );
-const optionalUrl = z.preprocess(
+/**
+ * Optional absolute http(s) URL. Plain `z.string().url()` also accepts
+ * "javascript:" / "data:" URLs, which become stored XSS once rendered as an href.
+ */
+export const optionalUrl = z.preprocess(
   (value) => value === "" ? undefined : value,
-  z.string().trim().url().max(2000).optional().nullable(),
+  z.string().trim().url().max(2000)
+    .refine((value) => /^https?:\/\//i.test(value), "URL must start with http:// or https://")
+    .optional().nullable(),
 );
 
 const article = z.object({
@@ -42,7 +48,7 @@ const directory = z.object({
   city: optionalText(120),
   province: optionalText(120),
   phone: optionalText(30),
-  website: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().url().max(2000).optional().nullable()),
+  website: optionalUrl,
   status: z.enum(["pending", "published", "rejected"]).optional(),
 }).strict();
 
@@ -63,7 +69,7 @@ const job = z.object({
   salary_min: optionalNumber(100000000),
   salary_max: optionalNumber(100000000),
   salary_negotiable: z.boolean().optional(),
-  application_url: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().url().max(2000).optional().nullable()),
+  application_url: optionalUrl,
   application_method: optionalText(200),
   closes_at: optionalDate,
   is_featured: z.boolean().optional(),
@@ -106,7 +112,7 @@ export function validateContentPayload(type, payload, partial = false) {
       path: ["salary_min"],
     }).safeParse(payload)
     : schema.safeParse(payload);
-  if (result.success && type === "news" && result.data.status === "scheduled" && !result.data.scheduled_at) {
+  if (result.success && config.discriminator && result.data.status === "scheduled" && !result.data.scheduled_at) {
     return {
       success: false,
       error: new z.ZodError([{

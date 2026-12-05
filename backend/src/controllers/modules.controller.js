@@ -1,5 +1,6 @@
 import { z } from "zod";
 import * as repo from "../db/modules.repo.js";
+import { jobUpdateSchema, listingUpdateSchema } from "../validators/modules.validators.js";
 
 const idSchema = z.string().uuid();
 const positivePage = z.coerce.number().int().min(1).max(100000).default(1);
@@ -15,6 +16,14 @@ function validationError(res, result) {
   });
 }
 
+/** Validates the route :id; responds 400 and returns null when it is not a UUID. */
+function routeId(req, res, label) {
+  const parsed = idSchema.safeParse(req.params.id);
+  if (parsed.success) return parsed.data;
+  res.status(400).json({ error: `Invalid ${label} ID` });
+  return null;
+}
+
 export async function listJobs(req, res, next) {
   try {
     const parsed = z.object({
@@ -23,6 +32,10 @@ export async function listJobs(req, res, next) {
       location: z.string().trim().max(160).optional(),
       employmentType: z.string().trim().max(60).optional(),
       experience: z.string().trim().max(60).optional(),
+      // Same salary filter contract as /search (minSalary, maxSalary, salary=negotiable).
+      minSalary: z.coerce.number().finite().min(0).max(100000000).optional(),
+      maxSalary: z.coerce.number().finite().min(0).max(100000000).optional(),
+      salary: z.enum(["negotiable"]).optional(),
       sort: z.enum(["latest", "deadline"]).optional(),
       page: positivePage,
       limit: positiveLimit,
@@ -36,9 +49,9 @@ export async function listJobs(req, res, next) {
 
 export async function getJob(req, res, next) {
   try {
-    const parsed = idSchema.safeParse(req.params.id);
-    if (!parsed.success) return res.status(400).json({ error: "Invalid job ID" });
-    const job = await repo.getJob(parsed.data);
+    const id = routeId(req, res, "job");
+    if (!id) return;
+    const job = await repo.getJob(id);
     if (!job) return res.status(404).json({ error: "Job not found" });
     res.json({ item: job });
   } catch (error) {
@@ -48,10 +61,11 @@ export async function getJob(req, res, next) {
 
 export async function saveJob(req, res, next) {
   try {
-    const id = idSchema.safeParse(req.params.id);
-    if (!id.success) return res.status(400).json({ error: "Invalid job ID" });
-    const saved = await repo.saveJob(req.user.id, id.data);
-    res.json({ saved: Boolean(saved) });
+    const id = routeId(req, res, "job");
+    if (!id) return;
+    const saved = await repo.saveJob(req.user.id, id);
+    if (!saved) return res.status(404).json({ error: "Job not found" });
+    res.json({ saved: true });
   } catch (error) {
     next(error);
   }
@@ -59,7 +73,9 @@ export async function saveJob(req, res, next) {
 
 export async function unsaveJob(req, res, next) {
   try {
-    await repo.unsaveJob(req.user.id, req.params.id);
+    const id = routeId(req, res, "job");
+    if (!id) return;
+    await repo.unsaveJob(req.user.id, id);
     res.json({ saved: false });
   } catch (error) {
     next(error);
@@ -127,7 +143,11 @@ export async function listOwnerJobs(req, res, next) {
 
 export async function updateOwnerJob(req, res, next) {
   try {
-    const item = await repo.updateOwnerJob(req.user.id, req.params.id, req.body);
+    const id = routeId(req, res, "job");
+    if (!id) return;
+    const parsed = jobUpdateSchema.safeParse(req.body);
+    if (!parsed.success) return validationError(res, parsed);
+    const item = await repo.updateOwnerJob(req.user.id, id, parsed.data);
     if (!item) return res.status(404).json({ error: "Job not found or not owned by this account" });
     res.json({ item, message: "Job updated" });
   } catch (error) {
@@ -188,9 +208,9 @@ export async function listDirectory(req, res, next) {
 
 export async function getDirectoryListing(req, res, next) {
   try {
-    const parsed = idSchema.safeParse(req.params.id);
-    if (!parsed.success) return res.status(400).json({ error: "Invalid listing ID" });
-    const item = await repo.getDirectoryListing(parsed.data);
+    const id = routeId(req, res, "listing");
+    if (!id) return;
+    const item = await repo.getDirectoryListing(id);
     if (!item) return res.status(404).json({ error: "Business listing not found" });
     res.json({ item });
   } catch (error) {
@@ -200,7 +220,9 @@ export async function getDirectoryListing(req, res, next) {
 
 export async function getListing(req, res, next) {
   try {
-    const item = await repo.getListing(req.params.id);
+    const id = routeId(req, res, "listing");
+    if (!id) return;
+    const item = await repo.getListing(id);
     if (!item) return res.status(404).json({ error: "Listing not found" });
     res.json({ item });
   } catch (error) {
@@ -219,7 +241,11 @@ export async function createListing(req, res, next) {
 
 export async function updateOwnerListing(req, res, next) {
   try {
-    const item = await repo.updateOwnerListing(req.user.id, req.params.id, req.body);
+    const id = routeId(req, res, "listing");
+    if (!id) return;
+    const parsed = listingUpdateSchema.safeParse(req.body);
+    if (!parsed.success) return validationError(res, parsed);
+    const item = await repo.updateOwnerListing(req.user.id, id, parsed.data);
     if (!item) return res.status(404).json({ error: "Listing not found or not owned by this account" });
     res.json({ item, message: "Listing updated" });
   } catch (error) {
@@ -229,7 +255,9 @@ export async function updateOwnerListing(req, res, next) {
 
 export async function deactivateOwnerListing(req, res, next) {
   try {
-    const item = await repo.deactivateOwnerListing(req.user.id, req.params.id);
+    const id = routeId(req, res, "listing");
+    if (!id) return;
+    const item = await repo.deactivateOwnerListing(req.user.id, id);
     if (!item) return res.status(404).json({ error: "Listing not found or not owned by this account" });
     res.json({ item, message: "Listing deactivated" });
   } catch (error) {
@@ -239,7 +267,10 @@ export async function deactivateOwnerListing(req, res, next) {
 
 export async function toggleFavorite(req, res, next) {
   try {
-    const item = await repo.toggleFavorite(req.user.id, req.params.id);
+    const id = routeId(req, res, "listing");
+    if (!id) return;
+    const item = await repo.toggleFavorite(req.user.id, id);
+    if (!item) return res.status(404).json({ error: "Listing not found" });
     res.json(item);
   } catch (error) {
     next(error);
@@ -256,11 +287,14 @@ export async function listFavorites(req, res, next) {
 
 export async function createInquiry(req, res, next) {
   try {
+    const listingId = routeId(req, res, "listing");
+    if (!listingId) return;
     const item = await repo.createInquiry({
-      listingId: req.params.id,
+      listingId,
       buyerUserId: req.user?.id || null,
       payload: req.body,
     });
+    if (!item) return res.status(404).json({ error: "Listing not found" });
     res.status(201).json({ item, message: `Inquiry sent. Reference: ${item.reference_code}` });
   } catch (error) {
     if (error.code === "23503") return res.status(404).json({ error: "Listing not found" });
@@ -270,11 +304,14 @@ export async function createInquiry(req, res, next) {
 
 export async function createReport(req, res, next) {
   try {
+    const listingId = routeId(req, res, "listing");
+    if (!listingId) return;
     const item = await repo.createReport({
-      listingId: req.params.id,
+      listingId,
       reporterUserId: req.user?.id || null,
       payload: req.body,
     });
+    if (!item) return res.status(404).json({ error: "Listing not found" });
     res.status(201).json({ item, message: "Report submitted for moderation" });
   } catch (error) {
     if (error.code === "23503") return res.status(404).json({ error: "Listing not found" });

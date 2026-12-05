@@ -34,6 +34,9 @@ async function askHidden(question) {
           return;
         }
         if (character === "\r" || character === "\n") {
+          // On Windows a line break left over from the previous readline prompt
+          // can arrive here first; ignore it instead of submitting "".
+          if (!password) continue;
           stdout.write("\n");
           finish(null, password);
           return;
@@ -92,13 +95,19 @@ async function main() {
       throw new Error("Enter a name and a valid email address.");
     }
 
-    const password = await askHidden("Password (minimum 12 characters): ");
-    const confirmation = await askHidden("Confirm password: ");
-    if (password.length < 12 || password.length > 72) {
-      throw new Error("Password must be between 12 and 72 characters.");
-    }
-    if (password !== confirmation) {
-      throw new Error("Passwords do not match.");
+    let password = "";
+    for (let attempt = 1; ; attempt += 1) {
+      password = await askHidden("Password (12-72 characters): ");
+      let problem = "";
+      // bcrypt ignores bytes past 72, so multi-byte passwords are capped by bytes too.
+      if (password.length < 12 || password.length > 72 || Buffer.byteLength(password, "utf8") > 72) {
+        problem = `Password must be between 12 and 72 characters (you entered ${password.length}).`;
+      } else if (password !== (await askHidden("Confirm password: "))) {
+        problem = "Passwords do not match.";
+      }
+      if (!problem) break;
+      if (attempt >= 3) throw new Error(problem);
+      console.log(`[admin:create] ${problem} Please try again.`);
     }
 
     await client.query("BEGIN");
@@ -133,6 +142,7 @@ async function main() {
         throw new Error("The super_admin role is missing. Verify all migrations were applied.");
       }
       await client.query("COMMIT");
+      console.log(`Super Admin created for ${email}. Sign in at http://localhost:4000/admin.`);
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -140,8 +150,6 @@ async function main() {
   } finally {
     await client.end();
   }
-
-  console.log(`Super Admin created for ${email}. Sign in at http://localhost:4000/admin.`);
 }
 
 main().catch((error) => {

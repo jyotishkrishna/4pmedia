@@ -159,6 +159,14 @@ export function createApp() {
   app.get("/health", (_req, res) => res.json({ status: "ok", service: "4p-backend" }));
 
   const api = express.Router();
+  // Token-bearing and per-user responses must never be stored by browsers or
+  // shared proxies. Public, anonymous API reads keep their default caching.
+  api.use((req, res, next) => {
+    if (req.headers.authorization || req.path.startsWith("/auth/")) {
+      res.setHeader("Cache-Control", "no-store");
+    }
+    next();
+  });
   api.use("/auth", authRoutes);
   api.use("/users", usersRoutes);
   api.use("/files", filesRoutes);

@@ -13,7 +13,16 @@ Copy-Item .env.example .env
 ```
 
 Set a valid PostgreSQL `DATABASE_URL` and unique JWT secrets in `.env`. Create
-the database before running migrations:
+the database before running migrations. For local development, this script
+creates the `admin` role and `4p_media` database that match
+`DATABASE_URL=postgres://admin:admin123@localhost:5432/4p_media`. It is safe to
+re-run. Never use these credentials in production.
+
+```powershell
+psql -U postgres -h localhost -f database/setup-local.sql
+```
+
+Then apply migrations, create the first Super Admin, and start the server:
 
 ```powershell
 npm run migrate
@@ -22,7 +31,8 @@ npm run dev
 ```
 
 `npm run admin:create` securely prompts for the first Super Admin's name,
-email, and password (password input is hidden). It only works after all database
+email, and password (password input is hidden; the password must be 12–72
+characters, and you get three attempts). It only works after all database
 migrations have been applied and refuses to create another initial Super Admin
 if one already exists. Keep the credentials private; do not put the password in
 commands, source code, or chat.

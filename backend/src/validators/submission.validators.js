@@ -1,8 +1,8 @@
 import { z } from "zod";
+import { optionalDate, optionalText, optionalUrl } from "./content.validators.js";
 
 const phone = z.string().trim().min(7).max(20);
 const email = z.string().trim().email().max(254);
-const optionalText = (max) => z.string().trim().max(max).optional().nullable();
 const optionalNumber = (max) => z.preprocess(
   (value) => value === "" ? undefined : value,
   z.coerce.number().finite().min(0).max(max).optional(),
@@ -10,10 +10,6 @@ const optionalNumber = (max) => z.preprocess(
 const optionalPositiveInteger = z.preprocess(
   (value) => value === "" ? undefined : value,
   z.coerce.number().int().positive().max(100000000).optional(),
-);
-const optionalDate = z.preprocess(
-  (value) => value === "" ? undefined : value,
-  z.string().date().optional().nullable(),
 );
 
 export const newsTipSchema = z.object({
@@ -86,7 +82,7 @@ export const submissionSchemas = Object.freeze({
     description: optionalText(20000),
     requirements: optionalText(10000),
     closes_at: optionalDate,
-    application_url: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().url().max(2000).optional().nullable()),
+    application_url: optionalUrl,
     application_method: optionalText(200),
     consent: z.literal("true"),
   }).strict().refine((data) => data.salary_min === undefined
@@ -119,7 +115,7 @@ export const submissionSchemas = Object.freeze({
     province: optionalText(120),
     phone: phone,
     email: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().email().max(254).optional().nullable()),
-    website: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().url().max(2000).optional().nullable()),
+    website: optionalUrl,
     description: optionalText(10000),
     consent: z.literal("true"),
   }).strict(),

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { query, withTransaction } from "../config/db.js";
 import { referencePrefixes, submissionTypes } from "../validators/submission.validators.js";
 
@@ -12,6 +12,73 @@ const SUBMISSION_TABLES = Object.freeze({
 });
 
 const ASSIGNABLE_TYPES = Object.freeze(["contact", "job_application", "buy_request", "business_enquiry"]);
+
+// Newsletter double opt-in (0038). Recipients = subscribed AND confirmed.
+export const NEWSLETTER_STATUS_FILTERS = Object.freeze({
+  active: "newsletter_subscribers.is_subscribed = TRUE AND newsletter_subscribers.confirmed_at IS NOT NULL",
+  pending: "newsletter_subscribers.is_subscribed = TRUE AND newsletter_subscribers.confirmed_at IS NULL",
+  unsubscribed: "newsletter_subscribers.is_subscribed = FALSE",
+});
+// Explicit columns: the confirmation token hash never leaves the database.
+const NEWSLETTER_SELECT = `newsletter_subscribers.id, newsletter_subscribers.name, newsletter_subscribers.email,
+  newsletter_subscribers.is_subscribed, newsletter_subscribers.subscribed_at,
+  newsletter_subscribers.unsubscribed_at, newsletter_subscribers.confirmed_at,
+  newsletter_subscribers.created_at, newsletter_subscribers.updated_at,
+  CASE WHEN NOT newsletter_subscribers.is_subscribed THEN 'unsubscribed'
+       WHEN newsletter_subscribers.confirmed_at IS NULL THEN 'pending'
+       ELSE 'active' END AS subscription_status`;
+export const NEWSLETTER_CONFIRMATION_TTL_HOURS = 48;
+
+function withoutNewsletterSecrets(row) {
+  if (!row) return row;
+  const { confirmation_token_hash: _hash, confirmation_expires_at: _expires, ...rest } = row;
+  return rest;
+}
+
+export function hashNewsletterToken(token) {
+  return createHash("sha256").update(String(token)).digest("hex");
+}
+
+/**
+ * Start (or restart) a double opt-in. Returns { token } for a new, pending or
+ * previously unsubscribed address, or { alreadyConfirmed: true } when the
+ * address is already an active confirmed subscriber (left untouched). Only the
+ * token's SHA-256 hash is stored.
+ */
+export async function requestNewsletterSubscription({ name, email }, { db = { query } } = {}) {
+  const token = randomBytes(32).toString("base64url");
+  const result = await db.query(
+    `INSERT INTO newsletter_subscribers
+       (name, email, is_subscribed, confirmed_at, confirmation_token_hash, confirmation_expires_at)
+     VALUES ($1, $2, TRUE, NULL, $3, now() + make_interval(hours => $4::int))
+     ON CONFLICT (email) DO UPDATE
+       SET name = COALESCE(EXCLUDED.name, newsletter_subscribers.name),
+           is_subscribed = TRUE,
+           unsubscribed_at = NULL,
+           confirmed_at = NULL,
+           confirmation_token_hash = EXCLUDED.confirmation_token_hash,
+           confirmation_expires_at = EXCLUDED.confirmation_expires_at
+       WHERE NOT (newsletter_subscribers.is_subscribed AND newsletter_subscribers.confirmed_at IS NOT NULL)
+     RETURNING id`,
+    [name || null, email, hashNewsletterToken(token), NEWSLETTER_CONFIRMATION_TTL_HOURS],
+  );
+  if (!result.rows[0]) return { alreadyConfirmed: true };
+  return { id: result.rows[0].id, token };
+}
+
+/** Confirm a pending subscription by its raw token; null for unknown/expired tokens. */
+export async function confirmNewsletterSubscription(token, { db = { query } } = {}) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) return null;
+  const result = await db.query(
+    `UPDATE newsletter_subscribers
+     SET confirmed_at = now(), is_subscribed = TRUE, subscribed_at = now(), unsubscribed_at = NULL,
+         confirmation_token_hash = NULL, confirmation_expires_at = NULL
+     WHERE confirmation_token_hash = $1 AND confirmation_expires_at > now()
+     RETURNING id`,
+    [hashNewsletterToken(token)],
+  );
+  return result.rows[0] || null;
+}
 
 export function generateReferenceCode(type) {
   const prefix = referencePrefixes[type];
@@ -36,17 +103,26 @@ export function buildSubmissionListQuery(type, { status, page, limit }) {
     + (type === "business_enquiry" ? ", directory_listings.business_name AS listing_name" : "");
   const values = [];
   let where = "";
-  if (status) {
-    values.push(type === "newsletter" ? status === "active" : status);
-    where = `WHERE ${type === "newsletter" ? "newsletter_subscribers.is_subscribed" : `${table}.status`} = $${values.length}`;
+  if (type === "newsletter") {
+    // Only confirmed (double opt-in) addresses are "active" recipients.
+    if (status) {
+      if (!NEWSLETTER_STATUS_FILTERS[status]) {
+        throw Object.assign(new Error("Newsletter status must be active, pending or unsubscribed"), { status: 400 });
+      }
+      where = `WHERE ${NEWSLETTER_STATUS_FILTERS[status]}`;
+    }
+  } else if (status) {
+    values.push(status);
+    where = `WHERE ${table}.status = $${values.length}`;
   }
+  const selectColumns = type === "newsletter" ? NEWSLETTER_SELECT : select;
   const count = {
     text: `SELECT COUNT(*)::int AS total FROM ${table} ${where}`,
     values: values.slice(),
   };
   values.push(limit, (page - 1) * limit);
   const items = {
-    text: `SELECT ${select}
+    text: `SELECT ${selectColumns}
            FROM ${table}${join}${titleJoin} ${where}
            ORDER BY ${table}.created_at DESC, ${table}.id DESC
            LIMIT $${values.length - 1} OFFSET $${values.length}`,
@@ -69,16 +145,8 @@ export async function createSubmission(type, payload) {
   if (!table) throw Object.assign(new Error("Unknown submission type"), { status: 404 });
 
   if (type === "newsletter") {
-    const result = await query(
-      `INSERT INTO ${table} (name, email)
-       VALUES ($1, $2)
-       ON CONFLICT (email) DO UPDATE
-         SET name = COALESCE(EXCLUDED.name, newsletter_subscribers.name),
-             is_subscribed = TRUE, unsubscribed_at = NULL
-       RETURNING id, is_subscribed`,
-      [payload.name || null, payload.email],
-    );
-    return result.rows[0];
+    // Always double opt-in; see requestNewsletterSubscription.
+    return requestNewsletterSubscription(payload);
   }
 
   const record = referencePrefixes[type] && !payload.reference_code
@@ -153,7 +221,7 @@ export async function updateSubmission(type, id, payload) {
   }
   if (Object.keys(payload).length === 0) {
     const result = await query(`SELECT * FROM ${table} WHERE id = $1`, [id]);
-    return result.rows[0] || null;
+    return type === "newsletter" ? withoutNewsletterSecrets(result.rows[0]) || null : result.rows[0] || null;
   }
   const record = { ...payload };
   if (type === "newsletter" && Object.hasOwn(record, "is_subscribed")) {
@@ -167,7 +235,7 @@ export async function updateSubmission(type, id, payload) {
      WHERE id = $${values.length} RETURNING *`,
     values,
   );
-  return result.rows[0] || null;
+  return type === "newsletter" ? withoutNewsletterSecrets(result.rows[0]) || null : result.rows[0] || null;
 }
 
 export async function deleteSubmission(type, id) {

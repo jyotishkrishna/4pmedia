@@ -1,9 +1,10 @@
 import { query } from "../config/db.js";
 
+// req.ip honours the app's "trust proxy" setting, so it is the real client
+// address behind the configured proxies. Reading X-Forwarded-For directly let any
+// client forge the logged IP (or break the INET insert with garbage).
 function clientIp(req) {
-  return req.headers?.["x-forwarded-for"]?.split(",")[0]?.trim()
-    || req.socket?.remoteAddress
-    || null;
+  return req.ip || req.socket?.remoteAddress || null;
 }
 
 function clientAgent(req) {
@@ -51,6 +52,13 @@ export async function recordLogin(req, { userId, email, status, failureReason = 
   }
 }
 
+function paginated(rows, total, page, limit) {
+  return {
+    items: rows,
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+  };
+}
+
 export async function listActivity({ page = 1, limit = 50, action, actorId }) {
   const filters = [];
   const values = [];
@@ -73,10 +81,7 @@ export async function listActivity({ page = 1, limit = 50, action, actorId }) {
      LIMIT $${values.length - 1} OFFSET $${values.length}`,
     values,
   );
-  return {
-    items: result.rows,
-    pagination: { page, limit, total: count.rows[0].total, pages: Math.ceil(count.rows[0].total / limit) },
-  };
+  return paginated(result.rows, count.rows[0].total, page, limit);
 }
 
 export async function listLoginHistory({ page = 1, limit = 50, status }) {
@@ -102,8 +107,5 @@ export async function listLoginHistory({ page = 1, limit = 50, status }) {
      LIMIT $${values.length - 1} OFFSET $${values.length}`,
     values,
   );
-  return {
-    items: result.rows,
-    pagination: { page, limit, total: count.rows[0].total, pages: Math.ceil(count.rows[0].total / limit) },
-  };
+  return paginated(result.rows, count.rows[0].total, page, limit);
 }

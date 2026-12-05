@@ -2,6 +2,7 @@ import { z } from "zod";
 import { query, withTransaction } from "../config/db.js";
 import * as storage from "../services/storage/index.js";
 import { recordActivity } from "../services/activityLog.service.js";
+import { findFileReferences } from "../services/fileReferences.service.js";
 const { deleteFile, saveFile } = storage;
 
 const listSchema = z.object({
@@ -11,11 +12,9 @@ const listSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 const idSchema = z.string().uuid();
-const allowedMimeTypes = new Set([
-  "image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm",
-  "application/pdf", "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-]);
+// Single source of truth: the "media" module allow-list/size in app.config.json.
+const allowedMimeTypes = new Set(storage.moduleConfig("media").allowedMime);
+const maxMediaBytes = storage.maxUploadBytes("media");
 
 function validationError(res, parsed) {
   return res.status(400).json({
@@ -49,18 +48,21 @@ export async function list(req, res, next) {
   }
   const where = `WHERE ${conditions.join(" AND ")}`;
   try {
-    const count = await query(`SELECT COUNT(*)::int AS total FROM files ${where}`, values);
-    values.push(limit, (page - 1) * limit);
-    const files = await query(
-      `SELECT id, module, driver, storage_key, public_url, mime_type, size_bytes, created_at
-       FROM files ${where}
-       ORDER BY created_at DESC, id DESC LIMIT $${values.length - 1} OFFSET $${values.length}`,
-      values,
-    );
-    const storage = await query(
-      `SELECT COUNT(*)::int AS file_count, COALESCE(SUM(size_bytes), 0)::bigint AS bytes_used
-       FROM files WHERE module <> 'submissions'`,
-    );
+    const pageValues = [...values, limit, (page - 1) * limit];
+    // Independent reads — run them concurrently.
+    const [count, files, storage] = await Promise.all([
+      query(`SELECT COUNT(*)::int AS total FROM files ${where}`, values),
+      query(
+        `SELECT id, module, driver, storage_key, public_url, mime_type, size_bytes, created_at
+         FROM files ${where}
+         ORDER BY created_at DESC, id DESC LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+        pageValues,
+      ),
+      query(
+        `SELECT COUNT(*)::int AS file_count, COALESCE(SUM(size_bytes), 0)::bigint AS bytes_used
+         FROM files WHERE module <> 'submissions'`,
+      ),
+    ]);
     res.json({
       items: files.rows,
       pagination: { page, limit, total: count.rows[0].total, pages: Math.ceil(count.rows[0].total / limit) },
@@ -76,7 +78,7 @@ export function validateMediaUpload(req, res, next) {
   if (!allowedMimeTypes.has(req.file.mimetype)) {
     return res.status(415).json({ error: "Unsupported media file type" });
   }
-  if (req.file.size > 25 * 1024 * 1024) {
+  if (req.file.size > maxMediaBytes) {
     return res.status(413).json({ error: "Media files must not exceed 25MB" });
   }
   next();
@@ -177,16 +179,34 @@ export async function remove(req, res, next) {
     );
     const file = result.rows[0];
     if (!file) return res.status(404).json({ error: "Media file not found" });
-    await deleteFile(file.storage_key);
+    // Refuse to break live content unless the editor explicitly forces it.
+    // The route already requires media.manage (the delete permission).
+    const force = req.query.force === "true";
+    if (!force) {
+      const references = await findFileReferences({ storageKey: file.storage_key, fileId: file.id });
+      if (references.length) {
+        return res.status(409).json({
+          error: `This file is still used by ${references.join(", ")}. Remove it there first, or delete with ?force=true.`,
+          references,
+        });
+      }
+    }
+    // Commit the metadata change first; only then remove the bytes, so a failed
+    // transaction never leaves a DB row pointing at a deleted file.
     await withTransaction(async (client) => {
       await client.query("UPDATE ad_campaigns SET banner_url = NULL WHERE banner_file_id = $1", [id]);
       await client.query("DELETE FROM files WHERE id = $1", [id]);
     });
+    try {
+      await deleteFile(file.storage_key);
+    } catch (cleanupError) {
+      console.error("[media] Deleted file cleanup failed.", cleanupError);
+    }
     await recordActivity(req, {
       action: "media.delete",
       entityType: "file",
       entityId: id,
-      summary: `Deleted media file ${file.storage_key}`,
+      summary: `Deleted media file ${file.storage_key}${force ? " (forced)" : ""}`,
     });
     res.status(204).end();
   } catch (error) {

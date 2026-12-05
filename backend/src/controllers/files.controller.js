@@ -7,6 +7,7 @@ import { env } from "../config/env.js";
 import { absolutePathFor } from "../services/storage/localDriver.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const storedFileNamePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.[a-z0-9]{1,8})?$/i;
 
 /** POST /api/v1/files/:module  (multipart, field name "file") */
 export async function upload(req, res, next) {
@@ -14,15 +15,24 @@ export async function upload(req, res, next) {
     const moduleName = req.params.module;
     if (!req.file) return res.status(400).json({ error: "No file uploaded (expected field 'file')" });
 
-    const cfg = storage.moduleConfig(moduleName); // throws for unknown module -> 500 via errorHandler, fine for foundation phase
+    const cfg = storage.moduleConfig(moduleName); // throws 404 for unknown module
     const saved = await storage.saveFile(moduleName, req.file);
 
-    const { rows } = await query(
-      `INSERT INTO files (uploaded_by, module, driver, storage_key, public_url, mime_type, size_bytes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING *`,
-      [req.user?.id || null, moduleName, saved.driver, saved.storageKey, saved.publicUrl, saved.mimeType, saved.sizeBytes]
-    );
+    let rows;
+    try {
+      ({ rows } = await query(
+        `INSERT INTO files (uploaded_by, module, driver, storage_key, public_url, mime_type, size_bytes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING *`,
+        [req.user?.id || null, moduleName, saved.driver, saved.storageKey, saved.publicUrl, saved.mimeType, saved.sizeBytes]
+      ));
+    } catch (dbError) {
+      // Don't leave an orphaned (publicly reachable) file behind.
+      await storage.deleteFile(saved.storageKey).catch((cleanupError) => {
+        console.error("[files] Upload cleanup failed.", cleanupError);
+      });
+      throw dbError;
+    }
     const file = rows[0];
     res.status(201).json({
       id: file.id,
@@ -51,13 +61,27 @@ export async function serveLocal(req, res) {
   if (cfg.visibility === "private") {
     return res.status(403).json({ error: "This file is private" });
   }
-  if (req.params.filename.includes("/") || req.params.filename.includes("\\")) {
+  // Stored names are always "<uuid><.ext>" (see localDriver.save); anything else
+  // ("..", dot-files, encoded separators) is rejected before touching the disk.
+  if (!storedFileNamePattern.test(req.params.filename)) {
     return res.status(400).json({ error: "Invalid file name" });
   }
   const storageKey = `${req.params.module}/${req.params.filename}`;
   const abs = absolutePathFor(storageKey);
   if (!existsSync(abs)) return res.status(404).json({ error: "File not found" });
-  createReadStream(abs).pipe(res);
+  // Never let the browser guess: serve only known types, and force a download for
+  // anything that is not a plain image/video (legacy files may carry any extension).
+  const mimeType = storage.mimeForStoredFile(req.params.filename);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'");
+  res.type(mimeType || "application/octet-stream");
+  if (!mimeType || !/^(image|video)\//.test(mimeType)) res.attachment(req.params.filename);
+  const stream = createReadStream(abs);
+  stream.on("error", (error) => {
+    if (res.headersSent) return res.destroy(error);
+    res.status(404).json({ error: "File not found" });
+  });
+  stream.pipe(res);
 }
 
 export async function downloadNewsTipAttachment(req, res, next) {

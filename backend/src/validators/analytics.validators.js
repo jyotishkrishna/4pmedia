@@ -10,7 +10,8 @@ export const eventSchema = z.object({
   ]),
   target_type: z.enum(["news", "business", "job", "marketplace", "ad", "premium", "contact", "website", "other"]).default("other"),
   target_id: z.string().uuid().optional().nullable(),
-  page_path: z.string().trim().max(300).default("/"),
+  // Path only: query strings/fragments can carry emails, tokens or reference codes.
+  page_path: z.string().trim().max(300).default("/").transform((value) => value.split(/[?#]/u)[0] || "/"),
 }).strict();
 
 export const visitorProfileSchema = z.object({

@@ -1,33 +1,100 @@
 // backend/src/services/storage/s3Driver.js
-// Production driver for any S3-compatible object store. Intentionally has no AWS
-// SDK dependency yet — this sandbox has no network access to install/verify one.
-// To activate: `npm install @aws-sdk/client-s3`, then fill in the two functions
-// below using that SDK's PutObjectCommand / DeleteObjectCommand. The rest of the
-// backend (controllers, module tables) already only depends on this file's
-// exported shape { driver, storageKey, publicUrl, mimeType, sizeBytes }, so no
-// other file needs to change when you switch STORAGE_DRIVER=s3.
+// Production driver for any S3-compatible object store (AWS S3, Cloudflare R2,
+// DigitalOcean Spaces, MinIO, Backblaze B2 …) using @aws-sdk/client-s3.
+// The rest of the backend only depends on this file's exported shape
+// { driver, storageKey, publicUrl, mimeType, sizeBytes } and remove(key), so
+// switching STORAGE_DRIVER=s3 needs no other code change.
+//
+// Configuration (backend/.env): S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID,
+// S3_SECRET_ACCESS_KEY, S3_PUBLIC_BASE_URL (public/CDN URL that serves the
+// bucket), and for S3-compatible stores S3_ENDPOINT + S3_FORCE_PATH_STYLE=true.
+// The SDK is imported lazily so local-driver installs never load it.
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { env } from "../../config/env.js";
 
-export async function save({ module, buffer, originalName, mimeType }) {
-  const ext = path.extname(originalName || "") || "";
-  const key = `${module}/${randomUUID()}${ext}`;
+const SAFE_SEGMENT = /^[a-z0-9_-]+$/i;
+const STORAGE_KEY = /^[a-z0-9_-]+\/[0-9a-f-]{36}(\.[a-z0-9]{1,8})?$/i;
 
-  throw Object.assign(
-    new Error(
-      "S3 storage driver is not implemented yet — install @aws-sdk/client-s3 and implement save()/remove() in backend/src/services/storage/s3Driver.js, then set STORAGE_DRIVER=s3 in backend/.env. Until then, use STORAGE_DRIVER=local."
-    ),
-    { status: 501 }
-  );
+let clientPromise;
 
-  // Reference shape once implemented:
-  // return { driver: "s3", storageKey: key, publicUrl: `${env.s3.publicBaseUrl}/${key}`, mimeType, sizeBytes: buffer.length };
+function configError(message) {
+  return Object.assign(new Error(message), { status: 503 });
 }
 
-export async function remove(_storageKey) {
-  throw Object.assign(
-    new Error("S3 storage driver is not implemented yet — see save() in this file."),
-    { status: 501 }
-  );
+export function assertS3Configured(config = env.s3) {
+  const missing = [
+    ["S3_BUCKET", config.bucket],
+    ["S3_REGION", config.region || config.endpoint],
+    ["S3_PUBLIC_BASE_URL", config.publicBaseUrl],
+  ].filter(([, value]) => !value).map(([name]) => name);
+  if (missing.length) {
+    throw configError(`S3 storage is not configured: set ${missing.join(", ")} in backend/.env (or use STORAGE_DRIVER=local).`);
+  }
+  if (Boolean(config.accessKeyId) !== Boolean(config.secretAccessKey)) {
+    throw configError("S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together.");
+  }
+}
+
+async function getClient() {
+  assertS3Configured();
+  if (!clientPromise) {
+    clientPromise = import("@aws-sdk/client-s3")
+      .then(({ S3Client }) => new S3Client({
+        // Many S3-compatible stores ignore the region but the SDK requires one.
+        region: env.s3.region || "us-east-1",
+        ...(env.s3.endpoint ? { endpoint: env.s3.endpoint } : {}),
+        forcePathStyle: Boolean(env.s3.forcePathStyle),
+        // Without explicit keys the SDK's default chain (IAM role, env, profile) is used.
+        ...(env.s3.accessKeyId
+          ? { credentials: { accessKeyId: env.s3.accessKeyId, secretAccessKey: env.s3.secretAccessKey } }
+          : {}),
+      }))
+      .catch((error) => {
+        clientPromise = null;
+        throw configError(`Could not load @aws-sdk/client-s3 (${error.message}). Run "npm install" in backend/.`);
+      });
+  }
+  return clientPromise;
+}
+
+export function publicUrlFor(storageKey, baseUrl = env.s3.publicBaseUrl) {
+  return `${String(baseUrl || "").replace(/\/+$/, "")}/${storageKey}`;
+}
+
+export async function save({ module, buffer, extension = "", mimeType }) {
+  if (!SAFE_SEGMENT.test(String(module))) throw new Error(`Invalid storage module: ${module}`);
+  // The extension comes from the validated MIME type (see storage/index.js).
+  const ext = /^\.[a-z0-9]{1,8}$/.test(extension) ? extension : "";
+  const key = `${module}/${randomUUID()}${ext}`;
+  const client = await getClient();
+  const { PutObjectCommand } = await import("@aws-sdk/client-s3");
+  await client.send(new PutObjectCommand({
+    Bucket: env.s3.bucket,
+    Key: key,
+    Body: buffer,
+    ContentType: mimeType || "application/octet-stream",
+    ContentLength: buffer.length,
+    // Stored names are random UUIDs that never change content: cache for a year.
+    CacheControl: "public, max-age=31536000, immutable",
+    // Mirrors the local driver's nosniff serving: anything not an image/video downloads.
+    ...(/^(image|video)\//.test(mimeType || "") ? {} : { ContentDisposition: "attachment" }),
+  }));
+  return {
+    driver: "s3",
+    storageKey: key,
+    publicUrl: publicUrlFor(key),
+    mimeType,
+    sizeBytes: buffer.length,
+  };
+}
+
+export async function remove(storageKey) {
+  // Only ever delete keys this driver could have written.
+  if (!STORAGE_KEY.test(String(storageKey))) {
+    throw Object.assign(new Error("Invalid storage key"), { status: 400 });
+  }
+  const client = await getClient();
+  const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+  // S3 DeleteObject is idempotent: a missing key is not an error.
+  await client.send(new DeleteObjectCommand({ Bucket: env.s3.bucket, Key: storageKey }));
 }

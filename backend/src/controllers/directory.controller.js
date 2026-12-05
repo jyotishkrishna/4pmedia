@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { query, withTransaction } from "../config/db.js";
-import { env } from "../config/env.js";
+import { env, premiumDirectoryFee } from "../config/env.js";
 import * as commercialRepo from "../db/commercial.repo.js";
 import { generateDirectoryReferenceCode } from "../db/content.repo.js";
 import { generateReferenceCode } from "../db/submissions.repo.js";
 import * as storage from "../services/storage/index.js";
 import { notifyStaff, notifySubmitter } from "../services/notifications.service.js";
 import { recordActivity } from "../services/activityLog.service.js";
+import { hasValidImageSignature } from "./commercial.controller.js";
 import {
   directoryEnquirySchema,
   premiumDirectorySchema,
@@ -18,6 +19,22 @@ import {
 const idSchema = z.string().uuid();
 const walletQrPaymentMethodSchema = z.enum(["esewa_wallet", "khalti_wallet"]);
 const supportedImageFields = new Set(["logo", "cover_image", "gallery_images"]);
+const directoryImageMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const walletQrMimeTypes = directoryImageMimeTypes;
+
+// payment_transactions.gateway_reference is UNIQUE: the same wallet transaction
+// ID cannot be claimed for two listings. Report that as a conflict, not a 500.
+function walletReferenceConflict(error) {
+  if (error?.code === "23505" && /gateway_reference/u.test(error.constraint || "")) {
+    return Object.assign(new Error("This wallet payment reference has already been submitted"), { status: 409 });
+  }
+  return error;
+}
+
+/** Server-side premium fee; never taken from the client. */
+function configuredPremiumAmount() {
+  return premiumDirectoryFee();
+}
 
 function validationError(res, parsed, message = "Validation failed") {
   return res.status(400).json({
@@ -34,6 +51,11 @@ function validateUploads(req, res) {
   for (const file of req.files || []) {
     if (!supportedImageFields.has(file.fieldname) && !/^product_image_[0-9]$/u.test(file.fieldname)) {
       res.status(400).json({ error: `Unsupported upload field: ${file.fieldname}` });
+      return null;
+    }
+    // multer only saw the client-declared MIME type; confirm the bytes match.
+    if (!hasValidImageSignature(file, directoryImageMimeTypes)) {
+      res.status(415).json({ error: "Directory images must be JPG, PNG, or WebP" });
       return null;
     }
     const existing = fields.get(file.fieldname) || [];
@@ -89,10 +111,9 @@ async function deleteSavedFiles(files) {
 
 export async function premiumOptions(_req, res, next) {
   try {
-    const configuredAmount = Number(env.premiumDirectoryAmount);
     const qrCodes = await commercialRepo.listPremiumWalletQrCodes();
     res.json({
-      amount: Number.isFinite(configuredAmount) && configuredAmount > 0 ? configuredAmount : null,
+      amount: configuredPremiumAmount() || null,
       currency: "NPR",
       duration_months: env.premiumDirectoryDurationMonths,
       wallet_number: env.premiumDirectoryWalletNumber,
@@ -116,6 +137,10 @@ export async function uploadPremiumWalletQrCode(req, res, next) {
   const paymentMethod = walletQrPaymentMethodSchema.safeParse(req.params.paymentMethod);
   if (!paymentMethod.success) return res.status(404).json({ error: "Unknown wallet payment method" });
   if (!req.file) return res.status(400).json({ error: "Choose a QR image to upload" });
+  // The QR image is served publicly; never store arbitrary (e.g. SVG/HTML) uploads.
+  if (!hasValidImageSignature(req.file, walletQrMimeTypes)) {
+    return res.status(415).json({ error: "Payment QR must be a valid JPG, PNG or WebP image" });
+  }
 
   let savedFile;
   let item;
@@ -187,8 +212,7 @@ export async function submitPremiumListing(req, res, next) {
   if (!fields) return;
   let savedFiles = [];
   let listing;
-  const configuredAmount = Number(env.premiumDirectoryAmount);
-  const amount = Number.isFinite(configuredAmount) && configuredAmount > 0 ? configuredAmount : 0;
+  const amount = configuredPremiumAmount();
   try {
     const uploaded = await saveUploads(req, fields);
     savedFiles = uploaded.saved;
@@ -319,7 +343,7 @@ export async function submitPremiumListing(req, res, next) {
     });
   } catch (error) {
     if (!listing && savedFiles.length) await deleteSavedFiles(savedFiles);
-    next(error);
+    next(walletReferenceConflict(error));
   }
 }
 
@@ -334,8 +358,7 @@ export async function upgradeListingToPremium(req, res, next) {
   const parsed = premiumUpgradeSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed, "Invalid upgrade request");
 
-  const configuredAmount = Number(env.premiumDirectoryAmount);
-  const amount = Number.isFinite(configuredAmount) && configuredAmount > 0 ? configuredAmount : 0;
+  const amount = configuredPremiumAmount();
   try {
     const result = await withTransaction(async (client) => {
       const listingResult = await client.query(
@@ -444,7 +467,7 @@ export async function upgradeListingToPremium(req, res, next) {
         : "Premium upgrade दर्ता भयो। भुक्तानी र विवरण कार्यालयले जाँचेपछि लिस्टिङ Premium हुनेछ।",
     });
   } catch (error) {
-    next(error);
+    next(walletReferenceConflict(error));
   }
 }
 
@@ -455,15 +478,16 @@ export async function createEnquiry(req, res, next) {
   if (!parsed.success) return validationError(res, parsed, "Invalid enquiry");
 
   try {
-    const listingName = await query("SELECT business_name FROM directory_listings WHERE id = $1", [id.data]);
+    let businessName = "";
     const result = await withTransaction(async (client) => {
       const listing = await client.query(
-        `SELECT id FROM directory_listings
+        `SELECT id, business_name FROM directory_listings
          WHERE id = $1 AND status = 'published'
          FOR UPDATE`,
         [id.data],
       );
       if (!listing.rows[0]) return null;
+      businessName = listing.rows[0].business_name || "";
       const referenceCode = generateReferenceCode("business_enquiry");
       const enquiry = await client.query(
         `INSERT INTO directory_enquiries (listing_id, name, email, phone, message, consent, reference_code)
@@ -478,7 +502,6 @@ export async function createEnquiry(req, res, next) {
       return enquiry.rows[0];
     });
     if (!result) return res.status(404).json({ error: "Directory listing not found" });
-    const businessName = listingName.rows[0]?.business_name || "";
     await notifyStaff({
       type: "business_enquiry",
       title: `नयाँ व्यवसाय सोधपुछ: ${businessName}`,

@@ -28,7 +28,8 @@ async function releaseAbandonedBookings(client, placement) {
   );
 }
 
-async function assertNoOverlap(client, placement, startDate, endDate, excludedId = null) {
+/** True when an exclusive placement already has a live booking overlapping these dates. */
+export async function hasOverlappingBooking(client, placement, startDate, endDate, excludedId = null) {
   const overlap = await client.query(
     `SELECT id FROM ad_campaigns
      WHERE ad_space = $1
@@ -40,7 +41,11 @@ async function assertNoOverlap(client, placement, startDate, endDate, excludedId
      LIMIT 1`,
     [placement, startDate, endDate, excludedId],
   );
-  if (overlap.rows[0]) {
+  return Boolean(overlap.rows[0]);
+}
+
+export async function assertNoOverlap(client, placement, startDate, endDate, excludedId = null) {
+  if (await hasOverlappingBooking(client, placement, startDate, endDate, excludedId)) {
     throw Object.assign(new Error("The selected placement is already booked for part of these dates"), { status: 409 });
   }
 }
@@ -109,12 +114,7 @@ export async function createCampaign(data) {
 }
 
 export async function listAdvertiserCampaigns(userId) {
-  await query(
-    `UPDATE ad_campaigns SET status = 'expired'
-     WHERE advertiser_user_id = $1 AND status IN ('pending', 'active')
-       AND end_date < CURRENT_DATE`,
-    [userId],
-  );
+  // Expiry is applied by adCampaigns.service (every 30s), not on each read.
   const { rows } = await query(
     `SELECT campaigns.*, payments.status AS payment_status,
             spaces.label AS placement_label, spaces.daily_price
@@ -221,6 +221,13 @@ export async function getOwnedPayment(campaignId, userId) {
       );
       return retry.rows[0];
     }
+    if (payment.status === "pending" && campaign.status === "inactive") {
+      // The booking was released as abandoned; re-check the slot before
+      // letting the advertiser pay for it again.
+      await lockPlacement(client, campaign.ad_space);
+      await assertNoOverlap(client, campaign.ad_space, campaign.start_date, campaign.end_date, campaign.id);
+      await client.query("UPDATE ad_campaigns SET status = 'pending' WHERE id = $1", [campaign.id]);
+    }
     return payment;
   });
 }
@@ -320,8 +327,7 @@ export async function serveAd(placement, pagePath, device, category, visitorKey 
              AND payment_transactions.status = 'success'
          ))
        ORDER BY impressions ASC, random()
-       LIMIT 1
-       FOR UPDATE`,
+       LIMIT 1`,
       [placement, device || null, category || null],
     );
     const ad = result.rows[0];
@@ -337,7 +343,7 @@ export async function serveAd(placement, pagePath, device, category, visitorKey 
   });
 }
 
-export async function recordClick(id, pagePath) {
+export async function recordClick(id, pagePath, visitorKey = null) {
   return withTransaction(async (client) => {
     const result = await client.query(
       `SELECT id, ad_space, sponsored_url FROM ad_campaigns
@@ -349,15 +355,27 @@ export async function recordClick(id, pagePath) {
            SELECT 1 FROM payment_transactions
            WHERE payment_transactions.id = ad_campaigns.payment_id
              AND payment_transactions.status = 'success'
-         ))
-       FOR UPDATE`,
+         ))`,
       [id],
     );
     const ad = result.rows[0];
     if (!ad) return null;
+    // Count a browser's repeated clicks on the same campaign once per window so
+    // reloads or scripted clicking cannot inflate the advertiser's report.
+    if (visitorKey) {
+      const repeat = await client.query(
+        `SELECT 1 FROM ad_events
+         WHERE campaign_id = $1 AND event_type = 'click' AND visitor_key = $2
+           AND created_at > now() - interval '30 minutes'
+         LIMIT 1`,
+        [ad.id, visitorKey],
+      );
+      if (repeat.rows[0]) return ad.sponsored_url;
+    }
     await client.query(
-      "INSERT INTO ad_events (campaign_id, event_type, placement_key, page_path) VALUES ($1, 'click', $2, $3)",
-      [ad.id, ad.ad_space, pagePath],
+      `INSERT INTO ad_events (campaign_id, event_type, placement_key, page_path, visitor_key)
+       VALUES ($1, 'click', $2, $3, $4)`,
+      [ad.id, ad.ad_space, pagePath, visitorKey],
     );
     await client.query("UPDATE ad_campaigns SET clicks = clicks + 1 WHERE id = $1", [ad.id]);
     return ad.sponsored_url;

@@ -9,8 +9,15 @@ const CONTENT_QUERIES = {
            NULL::text AS experience_level, NULL::numeric AS salary_min,
            NULL::numeric AS salary_max, NULL::boolean AS salary_negotiable,
            FALSE AS is_featured, NULL::jsonb AS profile,
+           COALESCE(NULLIF(ingestion.source_name, ''), articles.source) AS source_name,
            search_text
     FROM articles
+    LEFT JOIN LATERAL (
+      SELECT news_ingestions.source_name FROM news_ingestions
+      WHERE news_ingestions.article_id = articles.id
+      ORDER BY news_ingestions.created_at DESC
+      LIMIT 1
+    ) AS ingestion ON TRUE
     WHERE content_type = 'news' AND status = 'published'
   `,
   business: `
@@ -21,7 +28,7 @@ const CONTENT_QUERIES = {
            published_at, NULL::text AS employment_type,
            NULL::text AS experience_level, NULL::numeric AS salary_min,
            NULL::numeric AS salary_max, NULL::boolean AS salary_negotiable,
-           FALSE AS is_featured, NULL::jsonb AS profile,
+           FALSE AS is_featured, NULL::jsonb AS profile, NULL::text AS source_name,
            search_text
     FROM articles
     WHERE content_type = 'business' AND status = 'published'
@@ -53,7 +60,7 @@ const CONTENT_QUERIES = {
              'products_services', CASE WHEN is_premium_listing AND (premium_expires_at IS NULL OR premium_expires_at > now()) THEN products_services ELSE '[]'::jsonb END,
              'social_links', CASE WHEN is_premium_listing AND (premium_expires_at IS NULL OR premium_expires_at > now()) THEN social_links ELSE '{}'::jsonb END,
              'premium_expires_at', CASE WHEN is_premium_listing AND (premium_expires_at IS NULL OR premium_expires_at > now()) THEN premium_expires_at END
-           ) AS profile,
+           ) AS profile, NULL::text AS source_name,
            search_text
     FROM directory_listings
     WHERE status = 'published'
@@ -65,7 +72,7 @@ const CONTENT_QUERIES = {
            NULL::numeric AS price, NULL::boolean AS price_negotiable,
            published_at, employment_type,
            experience_level, salary_min, salary_max, salary_negotiable,
-           FALSE AS is_featured, NULL::jsonb AS profile,
+           FALSE AS is_featured, NULL::jsonb AS profile, NULL::text AS source_name,
            search_text
     FROM job_posts
     WHERE status = 'published' AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
@@ -78,7 +85,7 @@ const CONTENT_QUERIES = {
            NULL::text AS employment_type, NULL::text AS experience_level,
            NULL::numeric AS salary_min, NULL::numeric AS salary_max,
            NULL::boolean AS salary_negotiable, FALSE AS is_featured,
-           NULL::jsonb AS profile,
+           NULL::jsonb AS profile, NULL::text AS source_name,
            search_text
     FROM marketplace_listings
     WHERE status = 'published' AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
@@ -157,7 +164,8 @@ export function buildSearchQueries(filters) {
   const pageValues = [...values, filters.limit, (filters.page - 1) * filters.limit];
   const results = {
     text: `SELECT id, type, title, description, salary_text, category, location,
-                  organization, image_url, price, price_negotiable, published_at, is_featured, profile
+                  organization, image_url, price, price_negotiable, published_at, is_featured, profile,
+                  source_name
            FROM (${source}) AS searchable ${where}
            ORDER BY is_featured DESC, published_at DESC NULLS LAST, title ASC
            LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,

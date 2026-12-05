@@ -4,6 +4,7 @@ import multer from "multer";
 import { authRequired } from "../middleware/auth.middleware.js";
 import { requireSubmissionPermission } from "../middleware/submissionPermission.middleware.js";
 import * as filesController from "../controllers/files.controller.js";
+import { handleUpload } from "./files.routes.js";
 import * as submissionsController from "../controllers/submissions.controller.js";
 
 const router = Router();
@@ -19,51 +20,35 @@ const allowedCvMimeTypes = new Set([
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]);
-const newsTipUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4 },
-  fileFilter: (_req, file, callback) => {
-    if (allowedTipMimeTypes.has(file.mimetype)) return callback(null, true);
-    callback(Object.assign(new Error("Attachment must be a JPG, PNG, WebP image or PDF"), { status: 415 }));
-  },
-}).single("attachment");
-const serviceEnquiryUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 12 },
-  fileFilter: (_req, file, callback) => {
-    if (allowedTipMimeTypes.has(file.mimetype)) return callback(null, true);
-    callback(Object.assign(new Error("Attachment must be a JPG, PNG, WebP image or PDF"), { status: 415 }));
-  },
-}).single("attachment");
-
-function handleUpload(upload) {
-  return (req, res, next) => {
-    upload(req, res, (error) => {
-      if (!error) return next();
-      if (error.code === "LIMIT_FILE_SIZE") error.status = 413;
-      else if (!error.status) error.status = 400;
-      next(error);
-    });
-  };
+function singleFileUpload({ field, maxBytes, fields, allowed, message }) {
+  return multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxBytes, files: 1, fields },
+    fileFilter: (_req, file, callback) => {
+      if (allowed.has(file.mimetype)) return callback(null, true);
+      callback(Object.assign(new Error(message), { status: 415 }));
+    },
+  }).single(field);
 }
 
-const cvUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10 },
-  fileFilter: (_req, file, callback) => {
-    if (allowedCvMimeTypes.has(file.mimetype)) return callback(null, true);
-    callback(Object.assign(new Error("CV must be a PDF, DOC वा DOCX फाइल"), { status: 415 }));
-  },
-}).single("cv");
+const tipAttachmentMessage = "Attachment must be a JPG, PNG, WebP image or PDF";
+const newsTipUpload = singleFileUpload({
+  field: "attachment", maxBytes: 10 * 1024 * 1024, fields: 4, allowed: allowedTipMimeTypes, message: tipAttachmentMessage,
+});
+const serviceEnquiryUpload = singleFileUpload({
+  field: "attachment", maxBytes: 10 * 1024 * 1024, fields: 12, allowed: allowedTipMimeTypes, message: tipAttachmentMessage,
+});
 
-router.post("/news-tip", publicSubmissionLimiter, (req, res, next) => {
-  newsTipUpload(req, res, (error) => {
-    if (!error) return next();
-    if (error.code === "LIMIT_FILE_SIZE") error.status = 413;
-    else if (!error.status) error.status = 400;
-    next(error);
-  });
-}, submissionsController.createNewsTip);
+
+const cvUpload = singleFileUpload({
+  field: "cv", maxBytes: 5 * 1024 * 1024, fields: 10, allowed: allowedCvMimeTypes, message: "CV must be a PDF, DOC वा DOCX फाइल",
+});
+
+// Double opt-in link from the newsletter confirmation email (always a 302).
+const newsletterConfirmLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
+router.get("/newsletter/confirm", newsletterConfirmLimiter, submissionsController.confirmNewsletter);
+
+router.post("/news-tip", publicSubmissionLimiter, handleUpload(newsTipUpload), submissionsController.createNewsTip);
 router.post(
   "/service-enquiry",
   publicSubmissionLimiter,

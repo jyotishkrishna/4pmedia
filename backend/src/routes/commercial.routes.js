@@ -1,5 +1,6 @@
 import { Router } from "express";
 import multer from "multer";
+import rateLimit from "express-rate-limit";
 import { authRequired } from "../middleware/auth.middleware.js";
 import { requirePermission, requireAnyPermission } from "../middleware/requireRole.middleware.js";
 import * as commercialController from "../controllers/commercial.controller.js";
@@ -28,6 +29,16 @@ function handleBannerUpload(req, res, next) {
 
 router.get("/callback/esewa", commercialController.esewaCallback);
 router.get("/callback/khalti", commercialController.khaltiCallback);
+// Checkout sends gateways back to ${PUBLIC_API_BASE_URL}/payments/callback/…;
+// before these aliases that URL had no route and returning customers got a 404.
+router.get("/payments/callback/esewa", commercialController.esewaCallback);
+router.get("/payments/callback/khalti", commercialController.khaltiCallback);
+
+// Public payment-result lookups (no personal data). Mounted at the API root, so
+// this is /api/v1/payments/status/:ref; /commercial/... is an alias.
+const paymentStatusLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
+router.get("/payments/status/:ref", paymentStatusLimiter, commercialController.paymentStatus);
+router.get("/commercial/payments/status/:ref", paymentStatusLimiter, commercialController.paymentStatus);
 
 router.get("/payments", staff, canViewPayments, commercialController.listPayments);
 router.post("/payments", staff, canManagePayments, commercialController.createPayment);

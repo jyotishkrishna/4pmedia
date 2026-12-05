@@ -9,6 +9,8 @@
       if (field.required && field.type !== "checkbox" && field.type !== "radio"
         && typeof field.value === "string" && field.value.trim() === "") {
         field.setCustomValidity("यो फाँट अनिवार्य छ।");
+      } else if (field.type === "url" && field.value.trim() && !/^https?:\/\//i.test(field.value.trim())) {
+        field.setCustomValidity("http:// वा https:// बाट सुरु हुने URL मात्र मान्य छ।");
       }
       if (field.validity.valid) {
         field.removeAttribute("aria-invalid");
@@ -21,6 +23,14 @@
     if (invalidField) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      // Also announce the error through the form's live status region and link it to the field.
+      const notice = form.querySelector(".notice[id]") || form.parentElement?.querySelector(".notice[id]");
+      if (notice) {
+        const fieldName = invalidField.labels?.[0]?.textContent.replace("*", "").trim();
+        notice.classList.remove("success");
+        notice.textContent = `${fieldName ? `${fieldName}: ` : ""}${invalidField.validationMessage}`;
+        invalidField.setAttribute("aria-describedby", notice.id);
+      }
       invalidField.reportValidity();
       invalidField.focus();
     }
@@ -79,9 +89,19 @@
   const adminApp = document.getElementById("admin-app");
   const loginForm = document.getElementById("login-form");
   const loginMessage = document.getElementById("login-message");
-  const tokenKey = "4p-admin-access-token";
-  let accessToken = sessionStorage.getItem(tokenKey) || "";
+  // The access token lives in memory only. On page load the session is restored from the
+  // httpOnly refresh cookie (POST /auth/refresh), so nothing token-like is kept in Web Storage.
+  let accessToken = "";
   let currentUser = null;
+  // Permission keys from /auth/me. null means the API did not send them: fall back to role checks
+  // and rely on the server's 403s, exactly as before.
+  let currentPermissions = null;
+  try {
+    // Builds before this change kept the token in sessionStorage; drop any leftover copy.
+    sessionStorage.removeItem("4p-admin-access-token");
+  } catch {
+    // Storage can be unavailable (privacy mode); nothing to clean up then.
+  }
   let newsItems = [];
   let jobItems = [];
   let directoryItems = [];
@@ -98,8 +118,6 @@
   let roleItems = [];
   let staffItems = [];
   let accountItems = [];
-  let accountPage = 1;
-  let accountPages = 0;
   let editingNewsId = null;
   let editingRecord = null;
   let editingAdId = null;
@@ -109,6 +127,323 @@
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const escapeText = (value) => String(value ?? "");
+  // Only http(s)/blob URLs from API data may be used as href/src; anything else (javascript:, data:) is dropped.
+  const safeUrl = (value) => {
+    const raw = String(value ?? "").trim();
+    if (!raw) return "";
+    try {
+      const parsed = new URL(raw, window.location.href);
+      return ["http:", "https:", "blob:"].includes(parsed.protocol) ? parsed.href : "";
+    } catch {
+      return "";
+    }
+  };
+  const busyControls = new WeakSet();
+  // Disables a button/select (or a form's submit buttons) while an async action runs to prevent double submits.
+  async function runBusy(control, task) {
+    if (!control) return task();
+    if (busyControls.has(control)) return undefined;
+    busyControls.add(control);
+    const targets = control instanceof HTMLFormElement
+      ? [...control.querySelectorAll('button[type="submit"], button:not([type]), button[data-form-action]')]
+      : [control];
+    const previous = targets.map((target) => target.disabled);
+    targets.forEach((target) => { target.disabled = true; });
+    control.setAttribute("aria-busy", "true");
+    try {
+      return await task();
+    } finally {
+      busyControls.delete(control);
+      control.removeAttribute("aria-busy");
+      targets.forEach((target, index) => { target.disabled = previous[index]; });
+    }
+  }
+  // Lists are paginated, so the summary is the server total; the pager shows which page is on screen.
+  const countLabel = (result, noun) => {
+    const total = Number(result?.pagination?.total ?? result?.items?.length ?? 0);
+    return `${total.toLocaleString()} ${noun}`;
+  };
+  // Text search on these lists is client-side, so it only covers the page that is loaded.
+  const searchScopeNote = " खोज हालको पेजका रेकर्डमा मात्र लागू हुन्छ; अरू पेज पनि हेर्नुहोस्।";
+
+  // ---- Theme: follows prefers-color-scheme until the user picks one with the toggle ----
+  const themeStorageKey = "4p-admin-theme";
+  const darkSchemeQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
+  const storedTheme = () => {
+    try {
+      const value = localStorage.getItem(themeStorageKey);
+      return value === "dark" || value === "light" ? value : null;
+    } catch {
+      return null;
+    }
+  };
+  function applyTheme() {
+    const theme = storedTheme() || (darkSchemeQuery?.matches ? "dark" : "light");
+    document.documentElement.dataset.theme = theme;
+    document.getElementById("theme-toggle")?.setAttribute("aria-pressed", String(theme === "dark"));
+  }
+  applyTheme();
+  darkSchemeQuery?.addEventListener?.("change", applyTheme);
+  document.getElementById("theme-toggle")?.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(themeStorageKey, next);
+    } catch {
+      // Not persisted (storage blocked); the choice still applies to this page.
+    }
+    applyTheme();
+  });
+
+  // ---- Permissions (from /auth/me). Unknown permissions never hide anything: the server still decides. ----
+  const can = (...keys) => !Array.isArray(currentPermissions) || keys.some((key) => currentPermissions.includes(key));
+  const isSuperAdmin = () => Boolean(currentUser?.roles?.includes("super_admin"));
+
+  // ---- Accessible in-page dialog that replaces window.prompt / confirm / alert ----
+  const appDialog = document.getElementById("app-dialog");
+  const appDialogForm = document.getElementById("app-dialog-form");
+  const appDialogTitle = document.getElementById("app-dialog-title");
+  const appDialogMessage = document.getElementById("app-dialog-message");
+  const appDialogField = document.getElementById("app-dialog-field");
+  const appDialogLabel = document.getElementById("app-dialog-label");
+  const appDialogInput = document.getElementById("app-dialog-input");
+  const appDialogToggle = document.getElementById("app-dialog-toggle");
+  const appDialogHint = document.getElementById("app-dialog-hint");
+  const appDialogError = document.getElementById("app-dialog-error");
+  const appDialogConfirm = document.getElementById("app-dialog-confirm");
+  const appDialogCancel = document.getElementById("app-dialog-cancel");
+  let appDialogState = null;
+
+  function setAppDialogPasswordVisible(visible) {
+    appDialogInput.type = visible ? "text" : "password";
+    appDialogToggle.textContent = visible ? "लुकाउनुहोस्" : "देखाउनुहोस्";
+    appDialogToggle.setAttribute("aria-pressed", String(visible));
+  }
+
+  function settleAppDialog(value) {
+    const state = appDialogState;
+    if (!state) return;
+    appDialogState = null;
+    if (appDialog.open) appDialog.close();
+    // Clear typed secrets (temporary passwords) from the DOM as soon as the dialog is done.
+    appDialogInput.value = "";
+    state.resolve(value);
+  }
+
+  /**
+   * Opens the shared dialog. Resolves to true (confirm), the trimmed-or-raw input value (when
+   * `input` is given) or null when cancelled (Cancel button, close button or Escape).
+   * input: { label, value, type: "text"|"password", hint, inputMode, autocomplete, maxLength,
+   *          readOnly, trim, validate(value) => error message or "" }
+   */
+  function askDialog({ title, message = "", confirmLabel = "ठीक छ", cancelLabel = "रद्द गर्नुहोस्", tone = "default", input = null }) {
+    settleAppDialog(null);
+    appDialogTitle.textContent = title;
+    appDialogMessage.textContent = message;
+    appDialogMessage.hidden = !message;
+    appDialogConfirm.textContent = confirmLabel;
+    appDialogConfirm.classList.toggle("danger", tone === "danger");
+    appDialogCancel.hidden = cancelLabel === null;
+    appDialogCancel.textContent = cancelLabel || "";
+    appDialogError.textContent = "";
+    appDialogInput.removeAttribute("aria-invalid");
+    appDialogField.hidden = !input;
+    if (input) {
+      appDialogLabel.textContent = input.label;
+      appDialogInput.value = input.value ?? "";
+      appDialogInput.readOnly = Boolean(input.readOnly);
+      appDialogInput.inputMode = input.inputMode || "text";
+      appDialogInput.autocomplete = input.autocomplete || "off";
+      if (input.maxLength) appDialogInput.maxLength = input.maxLength;
+      else appDialogInput.removeAttribute("maxlength");
+      if (input.minLength) appDialogInput.minLength = input.minLength;
+      else appDialogInput.removeAttribute("minlength");
+      appDialogToggle.hidden = input.type !== "password";
+      setAppDialogPasswordVisible(input.type !== "password");
+      appDialogHint.textContent = input.hint || "";
+      appDialogHint.hidden = !input.hint;
+      const describedBy = ["app-dialog-error", input.hint ? "app-dialog-hint" : ""].filter(Boolean).join(" ");
+      appDialogInput.setAttribute("aria-describedby", describedBy);
+    }
+    appDialog.setAttribute("aria-describedby", message ? "app-dialog-message" : "");
+    return new Promise((resolve) => {
+      appDialogState = { resolve, input };
+      appDialog.showModal();
+      requestAnimationFrame(() => {
+        if (input) {
+          appDialogInput.focus();
+          if (input.readOnly || input.value) appDialogInput.select();
+        } else if (tone === "danger" && !appDialogCancel.hidden) {
+          // Destructive actions start on the safe choice.
+          appDialogCancel.focus();
+        } else {
+          appDialogConfirm.focus();
+        }
+      });
+    });
+  }
+  const confirmAction = async (options) => (await askDialog({ confirmLabel: "पुष्टि गर्नुहोस्", ...options })) === true;
+  const showInfoDialog = (options) => askDialog({ confirmLabel: "बन्द गर्नुहोस्", cancelLabel: null, ...options });
+
+  appDialogForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const state = appDialogState;
+    if (!state) return;
+    if (!state.input || state.input.readOnly) {
+      settleAppDialog(state.input?.readOnly ? appDialogInput.value : true);
+      return;
+    }
+    const raw = appDialogInput.value;
+    const value = state.input.trim === false ? raw : raw.trim();
+    const error = state.input.validate ? state.input.validate(value) : "";
+    if (error) {
+      appDialogError.textContent = error;
+      appDialogInput.setAttribute("aria-invalid", "true");
+      appDialogInput.focus();
+      return;
+    }
+    settleAppDialog(value);
+  });
+  appDialogCancel.addEventListener("click", () => settleAppDialog(null));
+  document.getElementById("app-dialog-close").addEventListener("click", () => settleAppDialog(null));
+  // Escape closes a modal <dialog> natively; treat that (and any other close) as Cancel.
+  // The close event is queued, so ignore one that arrives after the dialog was already reopened.
+  appDialog.addEventListener("close", () => {
+    if (!appDialog.open) settleAppDialog(null);
+  });
+  appDialogToggle.addEventListener("click", () => {
+    setAppDialogPasswordVisible(appDialogInput.type === "password");
+    appDialogInput.focus();
+  });
+  appDialogInput.addEventListener("input", () => {
+    appDialogError.textContent = "";
+    appDialogInput.removeAttribute("aria-invalid");
+  });
+  // Keep Tab / Shift+Tab inside the dialog (browsers otherwise let focus leave to the address bar).
+  appDialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusable = [...appDialog.querySelectorAll("button, input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+      .filter((element) => !element.disabled && !element.hidden && element.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  // ---- Accessible Previous / Next pager for server-paginated lists ----
+  const PAGE_SIZE = 50;
+  const pagers = [];
+  /**
+   * Renders a pager after `after` (normally the list's .table-panel). `load` re-fetches the list;
+   * loaders call pager.apply(params) and pager.update(result.pagination). The pager stays hidden
+   * when the endpoint sends no pagination object or everything fits on one page.
+   */
+  function createPager({ after, label, load, pageSize = PAGE_SIZE }) {
+    const state = { page: 1, pages: 0, total: 0, loading: false };
+    const nav = document.createElement("nav");
+    nav.className = "pager";
+    nav.setAttribute("aria-label", `${label} — पेजहरू`);
+    nav.hidden = true;
+    const prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "button secondary pager-button";
+    prev.innerHTML = `${iconMarkup("chevron-left")}<span>अघिल्लो<span class="visually-hidden"> पेज</span></span>`;
+    const next = document.createElement("button");
+    next.type = "button";
+    next.className = "button secondary pager-button";
+    next.innerHTML = `<span>अर्को<span class="visually-hidden"> पेज</span></span>${iconMarkup("chevron-right")}`;
+    const status = document.createElement("p");
+    status.className = "pager-status";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.setAttribute("aria-atomic", "true");
+    nav.append(prev, status, next);
+    after.after(nav);
+
+    const render = () => {
+      const visible = state.pages > 1 || state.page > 1;
+      nav.hidden = !visible;
+      status.textContent = visible
+        ? `Page ${state.page} of ${Math.max(state.pages, state.page)} · कुल ${state.total.toLocaleString()}`
+        : "";
+      prev.disabled = state.loading || state.page <= 1;
+      next.disabled = state.loading || state.page >= state.pages;
+      if (state.loading) nav.setAttribute("aria-busy", "true");
+      else nav.removeAttribute("aria-busy");
+    };
+    async function go(delta, origin) {
+      const target = state.page + delta;
+      if (state.loading || target < 1 || target > state.pages) return;
+      state.page = target;
+      state.loading = true;
+      render();
+      try {
+        await load();
+      } finally {
+        state.loading = false;
+        render();
+      }
+      // Show the top of the new page, but keep keyboard focus in the pager. If this end of the
+      // list was reached, move focus to the other button instead of leaving it on a disabled one.
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (after.classList.contains("table-panel")) {
+        after.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      } else {
+        after.scrollTop = 0;
+      }
+      const other = origin === prev ? next : prev;
+      const focusTarget = nav.hidden ? after.querySelector(".table-scroll") : (!origin.disabled ? origin : other);
+      focusTarget?.focus({ preventScroll: true });
+    }
+    prev.addEventListener("click", () => go(-1, prev));
+    next.addEventListener("click", () => go(1, next));
+
+    const pager = {
+      get page() { return state.page; },
+      // Filters changed: start again from the first page.
+      reset() { state.page = 1; },
+      apply(params, limit = pageSize) {
+        params.set("page", String(state.page));
+        params.set("limit", String(Math.min(100, limit)));
+        return params;
+      },
+      // Returns true when the requested page no longer exists (e.g. after a delete) and the caller should reload.
+      update(pagination) {
+        const pages = Number(pagination?.pages);
+        if (!pagination || !Number.isFinite(pages)) {
+          state.page = 1;
+          state.pages = 0;
+          state.total = 0;
+          render();
+          return false;
+        }
+        state.pages = Math.max(0, pages);
+        state.total = Number(pagination.total) || 0;
+        if (state.page > 1 && state.page > state.pages) {
+          state.page = Math.max(1, state.pages);
+          render();
+          return true;
+        }
+        render();
+        return false;
+      },
+      clear() {
+        state.page = 1;
+        state.pages = 0;
+        state.total = 0;
+        state.loading = false;
+        render();
+      },
+    };
+    pagers.push(pager);
+    return pager;
+  }
+  const tablePanelOf = (bodySelector) => document.querySelector(bodySelector).closest(".table-panel");
 
   const toastStack = document.createElement("div");
   toastStack.className = "toast-stack";
@@ -140,7 +475,13 @@
     element.classList.toggle("success", success);
     element.classList.remove("is-dismissing");
     if (!message) return;
-    element.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    // Only bring the message into view for the area the user is working in; background loaders
+    // used to make the whole page jump between sections on startup.
+    const scope = element.closest("dialog, form, .dashboard-section");
+    if (scope?.contains(document.activeElement)) {
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      element.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+    }
     if (!success) return;
     const isSummary = /^\s*[\d,]+\s/.test(message) || /लोड भए/.test(message);
     if (isSummary) return;
@@ -156,20 +497,30 @@
   };
   const jsonBody = (response) => parseJsonResponse(response).catch(() => ({}));
 
-  async function refreshAccessToken() {
-    const response = await fetch(`${apiBase}/auth/refresh`, { method: "POST", credentials: "include" });
-    const data = await jsonBody(response);
-    if (!response.ok || !data.accessToken) {
-      accessToken = "";
-      sessionStorage.removeItem(tokenKey);
-      return false;
-    }
-    accessToken = data.accessToken;
-    sessionStorage.setItem(tokenKey, accessToken);
-    return true;
+  // Exchanges the httpOnly refresh cookie (path /api/v1/auth, SameSite=Strict) for a new in-memory
+  // access token. The server rotates the refresh token on every call and rejects a reused one, so
+  // concurrent callers (many requests hitting 401 at once) share a single in-flight refresh.
+  let refreshInFlight = null;
+  function refreshAccessToken() {
+    refreshInFlight ||= (async () => {
+      try {
+        const response = await fetch(`${apiBase}/auth/refresh`, { method: "POST", credentials: "include" });
+        const data = await jsonBody(response);
+        if (!response.ok || !data.accessToken) {
+          accessToken = "";
+          return false;
+        }
+        accessToken = data.accessToken;
+        return true;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+    return refreshInFlight;
   }
 
-  async function apiRequest(path, options = {}, retry = true) {
+  // Sends an authenticated request; on 401 tries one silent refresh, otherwise ends the session.
+  async function authorizedFetch(path, options = {}, retry = true) {
     const headers = new Headers(options.headers || {});
     if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
     if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
@@ -178,63 +529,240 @@
       headers,
       credentials: "include",
     });
-    if (response.status === 401 && retry && await refreshAccessToken()) {
-      return apiRequest(path, options, false);
+    if (response.status === 401 && retry) {
+      if (await refreshAccessToken()) return authorizedFetch(path, options, false);
+      handleSessionExpired();
     }
     if (!response.ok) {
       const data = await jsonBody(response);
-      throw new Error(data.error || `Request failed (${response.status})`);
+      const error = new Error(data.error || `Request failed (${response.status})`);
+      // Callers branch on the status (e.g. 409 "file still in use" offers a forced delete).
+      error.status = response.status;
+      error.data = data;
+      throw error;
     }
+    return response;
+  }
+
+  async function apiRequest(path, options = {}, retry = true) {
+    const response = await authorizedFetch(path, options, retry);
     if (response.status === 204) return null;
     return parseJsonResponse(response);
+  }
+
+  async function downloadFile(path, fallbackName) {
+    const response = await authorizedFetch(path);
+    const disposition = response.headers.get("content-disposition") || "";
+    const matched = disposition.match(/filename="?([^";]+)"?/);
+    const url = URL.createObjectURL(await response.blob());
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = matched ? matched[1] : fallbackName;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // Latest-request-wins loader: aborts the previous in-flight request for the same key.
+  const loaderControllers = new Map();
+  function startLoad(key) {
+    loaderControllers.get(key)?.abort();
+    const controller = new AbortController();
+    loaderControllers.set(key, controller);
+    return controller;
+  }
+  const isAbort = (error) => error?.name === "AbortError";
+
+  function renderEmptyRow(body, message, colSpan) {
+    body.replaceChildren();
+    const row = document.createElement("tr");
+    const cell = addCell(row, message, "empty-cell");
+    cell.colSpan = colSpan;
+    body.append(row);
+  }
+
+  function debounce(fn, wait = 250) {
+    let timer;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), wait);
+    };
+  }
+
+  function clearSession() {
+    accessToken = "";
+    currentUser = null;
+    currentPermissions = null;
+  }
+
+  // Removes every trace of the previous staff session from the DOM and memory.
+  function resetDashboardState() {
+    loaderControllers.forEach((controller) => controller.abort());
+    loaderControllers.clear();
+    settleAppDialog(null);
+    document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+    pagers.forEach((pager) => pager.clear());
+    adminApp.querySelectorAll("tbody").forEach((body) => body.replaceChildren());
+    ["#metric-grid", "#analytics-grid", "#security-settings-grid", "#gateway-settings",
+      "#premium-wallet-qr-settings", "#role-cards", "#invite-role-select"].forEach((selector) => $(selector)?.replaceChildren());
+    document.querySelectorAll("form").forEach((form) => { if (form !== loginForm) form.reset(); });
+    document.querySelectorAll(".notice").forEach((notice) => {
+      if (notice !== loginMessage) notice.textContent = "";
+    });
+    $("#notification-panel").hidden = true;
+    $("#notification-list").replaceChildren();
+    $("#notification-count").hidden = true;
+    $("#user-name").textContent = "Staff";
+    $("#user-role").textContent = "Staff account";
+    $("#superadmin-identity").textContent = "";
+    $("#superadmin-credentials").hidden = true;
+    $("#premium-wallet-qr-panel").hidden = true;
+    newsItems = []; jobItems = []; directoryItems = []; marketplaceItems = [];
+    enquiryItems = []; enquiryAssignees = []; paymentItems = []; subscriptionItems = [];
+    premiumExpiryNotificationItems = []; adItems = []; mediaItems = []; roleItems = [];
+    staffItems = []; accountItems = [];
+    editingNewsId = null; editingRecord = null; editingAdId = null;
+    refundPaymentId = null; renewalSubscriptionId = null; replacingMediaId = null;
+  }
+
+  function endSession(message) {
+    clearSession();
+    resetDashboardState();
+    showLogin(message);
+  }
+
+  function handleSessionExpired() {
+    if (!currentUser) return;
+    endSession("तपाईंको session सकियो। कृपया पुनः लगइन गर्नुहोस्।");
   }
 
   function showLogin(message = "") {
     authScreen.hidden = false;
     adminApp.hidden = true;
     showNotice(loginMessage, message);
+    $("#login-email")?.focus();
   }
 
-  function showAdmin(user) {
+  // /auth/me may answer with the user object itself or with { user, permissions }; permissions may sit
+  // on the user or at the top level. Older APIs send none, which keeps the previous behaviour.
+  function readIdentity(payload) {
+    const user = payload?.user && typeof payload.user === "object" ? payload.user : payload;
+    const permissions = Array.isArray(user?.permissions) ? user.permissions
+      : Array.isArray(payload?.permissions) ? payload.permissions : null;
+    return { user, permissions: permissions ? permissions.map(String) : null };
+  }
+
+  // Which permission keys unlock each section (any one is enough). Mirrors the backend route guards.
+  const sectionAccess = {
+    "news-management": ["news.edit"],
+    "ai-news-desk": ["sources.manage", "news.review", "news.edit"],
+    "users-management": ["users.manage"],
+    "directory-management": ["directory.moderate"],
+    "jobs-management": ["jobs.moderate"],
+    "marketplace-management": ["buysell.moderate"],
+    "enquiries-management": ["jobs.moderate", "buysell.moderate", "research.manage", "leads.manage"],
+    "payments-management": ["payments.view", "payments.manage", "premium.view", "premium.manage"],
+    "advertising-management": ["ads.manage", "ads.view"],
+    "analytics-management": ["analytics.view", "leads.manage"],
+    "media-management": ["media.manage"],
+    "security-management": ["security.manage"],
+  };
+  const sectionAvailable = (sectionId) => !document.getElementById(sectionId)?.hidden;
+  const setHidden = (selector, hidden) => {
+    const element = typeof selector === "string" ? $(selector) : selector;
+    if (element) element.hidden = hidden;
+  };
+
+  // Hides sections and controls the signed-in user cannot use. This is a convenience only;
+  // every endpoint still enforces its own permission on the server.
+  function applyPermissions() {
+    Object.entries(sectionAccess).forEach(([sectionId, keys]) => {
+      const allowed = can(...keys);
+      setHidden(`#${sectionId}`, !allowed);
+      document.querySelectorAll(`.side-link[href="#${sectionId}"]`).forEach((link) => { link.hidden = !allowed; });
+    });
+    // AI News Desk: sources need sources.manage; drafts need news.edit or sources.manage.
+    const manageSources = can("sources.manage");
+    const editDrafts = can("news.edit", "sources.manage");
+    setHidden("#ai-collect-now", !manageSources);
+    setHidden("#new-news-source", !manageSources);
+    setHidden("#ai-sources-block", !manageSources);
+    setHidden("#new-ai-draft", !editDrafts);
+    ["#ai-ingest-save", "#ai-ingest-reanalyze", "#ai-ingest-reject"].forEach((selector) => setHidden(selector, !editDrafts));
+    setHidden(aiIngestForm.querySelector('button[type="submit"]'), !editDrafts);
+    setHidden("#ai-ingest-approve", !can("news.review"));
+    // Roles & Permissions: the "Your account" password panel is for everyone; the rest needs users.manage.
+    setHidden("#superadmin-credentials", false);
+    setHidden("#roles-admin-tools", !can("users.manage"));
+    // Payments & Premium.
+    setHidden("#payments-block", !can("payments.view"));
+    setHidden("#new-payment-button", !can("payments.manage"));
+    setHidden("#premium-block", !can("premium.view"));
+    setHidden("#new-subscription-button", !can("premium.manage"));
+    setHidden("#premium-wallet-qr-panel", !isSuperAdmin());
+    // Advertising: ads.view is read-only.
+    setHidden("#new-ad-button", !can("ads.manage"));
+    // Analytics summary needs analytics.view; visitor profiles need leads.manage.
+    const viewAnalytics = can("analytics.view");
+    setHidden("#analytics-summary-block", !viewAnalytics);
+    setHidden("#analytics-days", !viewAnalytics);
+    setHidden("#download-report", !viewAnalytics);
+    setHidden("#visitor-profiles-block", !can("leads.manage"));
+    // Enquiry types follow the submission permissions.
+    $("#enquiry-type-filter").querySelectorAll("option[value]").forEach((option) => {
+      if (!option.value) return;
+      option.hidden = !enquiryTypeAllowed(option.value);
+      option.disabled = option.hidden;
+    });
+  }
+
+  function showAdmin(user, permissions = null) {
     currentUser = user;
+    currentPermissions = permissions;
     authScreen.hidden = true;
     adminApp.hidden = false;
     $("#user-name").textContent = user.fullName || user.email || "Staff";
     $("#user-role").textContent = (user.roles || []).join(", ") || "Staff account";
-    const credentialsPanel = $("#superadmin-credentials");
-    const isSuperAdmin = (user.roles || []).includes("super_admin");
-    credentialsPanel.hidden = !isSuperAdmin;
-    $("#premium-wallet-qr-panel").hidden = !isSuperAdmin;
+    // /auth/change-password is self-service for every signed-in staff user (it re-checks the current password).
     $("#superadmin-identity").textContent = user.fullName
       ? `${user.fullName}${user.email ? ` · ${user.email}` : ""}`
-      : user.email || "Super Admin account";
+      : user.email || "Staff account";
+    applyPermissions();
   }
 
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     showNotice(loginMessage, "लगइन हुँदैछ…");
     const formData = new FormData(loginForm);
-    try {
-      const session = await apiRequest("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({
-          email: formData.get("email"),
-          password: formData.get("password"),
-        }),
-      }, false);
-      if (session.user?.accountType !== "staff") {
-        throw new Error("Admin dashboard staff account का लागि मात्र उपलब्ध छ।");
+    await runBusy(loginForm, async () => {
+      try {
+        const session = await apiRequest("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: formData.get("email"),
+            password: formData.get("password"),
+          }),
+        }, false);
+        if (session.user?.accountType !== "staff") {
+          // Drop the refresh cookie the server just issued for the non-staff account.
+          await fetch(`${apiBase}/auth/logout`, { method: "POST", credentials: "include" }).catch(() => {});
+          throw new Error("Admin dashboard staff account का लागि मात्र उपलब्ध छ।");
+        }
+        accessToken = session.accessToken;
+        loginForm.reset();
+        showNotice(loginMessage, "");
+        // /auth/me carries the permission list; if it fails, continue with the login payload.
+        const identity = readIdentity(await apiRequest("/auth/me").catch(() => session));
+        showAdmin(identity.user?.id ? identity.user : session.user, identity.permissions);
+        await initializeDashboard();
+      } catch (error) {
+        const offline = error instanceof TypeError;
+        showNotice(loginMessage, offline
+          ? `सर्भरसँग जडान हुन सकेन (${apiBase})। Backend चलिरहेको छ कि जाँच्नुहोस्।`
+          : readableError(error));
       }
-      accessToken = session.accessToken;
-      sessionStorage.setItem(tokenKey, accessToken);
-      showAdmin(session.user);
-      await initializeDashboard();
-    } catch (error) {
-      const offline = error instanceof TypeError;
-      showNotice(loginMessage, offline
-        ? `सर्भरसँग जडान हुन सकेन (${apiBase})। Backend चलिरहेको छ कि जाँच्नुहोस्।`
-        : readableError(error));
-    }
+    });
   });
 
   document.querySelectorAll("[data-password-toggle]").forEach((toggle) => {
@@ -250,55 +778,73 @@
     });
   });
 
+  // Page load: the access token is never stored, so always try the refresh cookie first.
   async function openExistingSession() {
-    if (!accessToken && !await refreshAccessToken()) {
-      showLogin();
-      return;
-    }
+    let identity;
+    loginForm.setAttribute("aria-busy", "true");
     try {
-      const user = await apiRequest("/auth/me");
-      if (user.accountType !== "staff") throw new Error("Staff access required");
-      showAdmin(user);
-      await initializeDashboard();
-    } catch {
-      accessToken = "";
-      sessionStorage.removeItem(tokenKey);
-      showLogin();
+      if (!await refreshAccessToken()) {
+        clearSession();
+        showLogin();
+        return;
+      }
+      identity = readIdentity(await apiRequest("/auth/me", {}, false));
+      if (identity.user?.accountType !== "staff") throw new Error("Staff access required");
+    } catch (error) {
+      clearSession();
+      showLogin(isNetworkError(error) ? networkErrorMessage : "");
+      return;
+    } finally {
+      loginForm.removeAttribute("aria-busy");
     }
+    showAdmin(identity.user, identity.permissions);
+    await initializeDashboard();
   }
 
-  $("#logout-button").addEventListener("click", async () => {
+  $("#logout-button").addEventListener("click", (event) => runBusy(event.currentTarget, async () => {
     try {
-      await apiRequest("/auth/logout", { method: "POST" });
+      await apiRequest("/auth/logout", { method: "POST" }, false);
     } catch (error) {
       console.warn("Server logout could not be completed.", error);
     }
-    accessToken = "";
-    sessionStorage.removeItem(tokenKey);
-    currentUser = null;
-    showLogin("तपाईं logout हुनुभयो।");
-  });
+    endSession("तपाईं logout हुनुभयो।");
+  }));
 
+  // Permission needed for each overview count, so restricted staff skip calls that would only 403.
+  const countPermissions = {
+    "/users": ["users.manage"],
+    "/content/directory": ["directory.moderate"],
+    "/content/jobs": ["jobs.moderate"],
+    "/content/marketplace": ["buysell.moderate"],
+    "/content/news": ["news.edit"],
+    "/ads": ["ads.manage", "ads.view"],
+    "/premium": ["premium.view"],
+    "/payments": ["payments.view"],
+  };
   async function fetchCount(path) {
+    const base = path.split("?")[0];
+    const submissionType = base.startsWith("/submissions/") ? base.slice("/submissions/".length) : "";
+    const required = submissionType ? [enquiryTypePermission[submissionType]] : countPermissions[base];
+    if (required && !can(...required)) throw new Error("Permission not granted");
     const response = await apiRequest(path);
     return response.pagination.total;
   }
 
   const metricDefinitions = [
-    { id: "users", label: "Total Accounts", icon: "♙", path: "/users?limit=1", note: "Users, businesses and admins" },
-    { id: "businesses", label: "Businesses", icon: "⌂", path: "/content/directory?limit=1", note: "Business directory listings" },
-    { id: "jobs", label: "Jobs / Vacancies", icon: "▰", path: "/content/jobs?limit=1", note: "Vacancy records" },
-    { id: "applications", label: "Job Applications", icon: "▣", path: "/submissions/job_application?limit=1", note: "CV सहित रोजगारी आवेदन" },
-    { id: "listings", label: "Buy & Sell Listings", icon: "⇄", path: "/content/marketplace?limit=1", note: "Marketplace listings" },
-    { id: "requests", label: "Buy Requests / Enquiries", icon: "⌕", path: "/submissions/buy_request?limit=1", note: "किनबेचका किनुको अनुरोध" },
-    { id: "enquiries", label: "Leads & Enquiries", icon: "✉", note: "सबै आवेदन र अनुरोध" },
-    { id: "news", label: "Content", icon: "▤", path: "/content/news?limit=1", note: "News articles" },
-    { id: "ads", label: "Advertisements", icon: "▧", note: "Ad campaigns" },
-    { id: "premium", label: "Premium Listings", icon: "★", note: "Premium subscriptions" },
-    { id: "payments", label: "Payments", icon: "₨", note: "Payment transactions" },
-    { id: "pending", label: "Pending Approvals", icon: "◷", pending: true, note: "तपाईंको अनुमति भएका modules" },
-    { id: "reports", label: "Reports / Complaints", icon: "⚑", note: "Reports module उपलब्ध छैन।" },
-    { id: "traffic", label: "Website Visitors", icon: "⌁", note: "Last 30 days" },
+    { id: "users", label: "Total Accounts", icon: "users", path: "/users?limit=1", note: "Users, businesses and admins" },
+    { id: "businesses", label: "Businesses", icon: "building", path: "/content/directory?limit=1", note: "Business directory listings" },
+    { id: "jobs", label: "Jobs / Vacancies", icon: "briefcase", path: "/content/jobs?limit=1", note: "Vacancy records" },
+    { id: "applications", label: "Job Applications", icon: "mail", path: "/submissions/job_application?limit=1", note: "CV सहित रोजगारी आवेदन" },
+    { id: "listings", label: "Buy & Sell Listings", icon: "exchange", path: "/content/marketplace?limit=1", note: "Marketplace listings" },
+    { id: "requests", label: "Buy Requests / Enquiries", icon: "message", path: "/submissions/buy_request?limit=1", note: "किनबेचका किनुको अनुरोध" },
+    { id: "enquiries", label: "Leads & Enquiries", icon: "mail", note: "सबै आवेदन र अनुरोध" },
+    { id: "news", label: "Content", icon: "newspaper", path: "/content/news?limit=1", note: "News articles" },
+    { id: "ads", label: "Advertisements", icon: "megaphone", note: "Ad campaigns" },
+    { id: "premium", label: "Premium Listings", icon: "star", note: "Premium subscriptions" },
+    { id: "payments", label: "Payments", icon: "card", note: "Payment transactions" },
+    { id: "pending", label: "Pending Approvals", icon: "clock", pending: true, note: "तपाईंको अनुमति भएका modules" },
+    { id: "reports", label: "Reports / Complaints", icon: "flag", note: "Reports module उपलब्ध छैन।" },
+    { id: "traffic", label: "Website Visitors", icon: "chart", note: "Last 30 days" },
   ];
 
   const metricTargets = {
@@ -324,7 +870,8 @@
       const card = document.createElement("article");
       const value = values[metric.id];
       card.className = `metric-card${metric.id === "pending" ? " pending" : ""}${value === undefined ? " unavailable" : ""}`;
-      const target = metricTargets[metric.id];
+      // Don't link to a section the user cannot open.
+      const target = metricTargets[metric.id] && !$(metricTargets[metric.id])?.hidden ? metricTargets[metric.id] : "";
       const wrapper = target ? document.createElement("a") : document.createElement("div");
       if (target) wrapper.href = target;
       const top = document.createElement("div");
@@ -335,14 +882,15 @@
       const icon = document.createElement("span");
       icon.className = "metric-icon";
       icon.setAttribute("aria-hidden", "true");
-      icon.textContent = metric.icon;
+      icon.innerHTML = iconMarkup(metric.icon);
       top.append(label, icon);
       const number = document.createElement("strong");
       number.className = "metric-value";
       number.textContent = value === undefined ? "—" : value.toLocaleString();
+      if (value === undefined) number.setAttribute("aria-label", "उपलब्ध छैन");
       const note = document.createElement("small");
       note.className = "metric-note";
-      note.textContent = value === undefined ? metric.note : metric.note;
+      note.textContent = metric.note;
       wrapper.append(top, number, note);
       card.append(wrapper);
       grid.append(card);
@@ -362,29 +910,6 @@
       ["premium", "/premium?limit=1"],
       ["payments", "/payments?limit=1"],
     ];
-    const requests = await Promise.allSettled(countPaths.map(([, path]) => fetchCount(path)));
-    requests.forEach((result, index) => {
-      if (result.status === "fulfilled") values[countPaths[index][0]] = result.value;
-    });
-    const enquiryCounts = await Promise.allSettled([
-      fetchCount("/submissions/contact?limit=1"),
-      fetchCount("/submissions/research?limit=1"),
-      fetchCount("/submissions/business_enquiry?limit=1"),
-      fetchCount("/submissions/job_application?limit=1"),
-      fetchCount("/submissions/buy_request?limit=1"),
-    ]);
-    const visibleEnquiryCounts = enquiryCounts.filter((result) => result.status === "fulfilled");
-    if (visibleEnquiryCounts.length) {
-      values.enquiries = visibleEnquiryCounts.reduce((sum, result) => sum + result.value, 0);
-    }
-    if (enquiryCounts[3].status === "fulfilled") values.applications = enquiryCounts[3].value;
-    if (enquiryCounts[4].status === "fulfilled") values.requests = enquiryCounts[4].value;
-    const analyticsCount = await Promise.allSettled([
-      apiRequest("/analytics/summary?days=30"),
-    ]);
-    if (analyticsCount[0].status === "fulfilled") {
-      values.traffic = Number(analyticsCount[0].value.metrics.visitors);
-    }
     const pendingPaths = [
       "/content/directory?status=pending&limit=1",
       "/content/jobs?status=pending&limit=1",
@@ -392,7 +917,31 @@
       "/content/news?status=pending&limit=1",
       "/ads?status=pending&limit=1",
     ];
-    const pendingResults = await Promise.allSettled(pendingPaths.map(fetchCount));
+    // All count groups are independent, so fetch them in parallel.
+    const [requests, enquiryCounts, analyticsCount, pendingResults] = await Promise.all([
+      Promise.allSettled(countPaths.map(([, path]) => fetchCount(path))),
+      Promise.allSettled([
+        fetchCount("/submissions/contact?limit=1"),
+        fetchCount("/submissions/research?limit=1"),
+        fetchCount("/submissions/business_enquiry?limit=1"),
+        fetchCount("/submissions/job_application?limit=1"),
+        fetchCount("/submissions/buy_request?limit=1"),
+      ]),
+      Promise.allSettled([can("analytics.view") ? apiRequest("/analytics/summary?days=30") : Promise.reject(new Error("Permission not granted"))]),
+      Promise.allSettled(pendingPaths.map(fetchCount)),
+    ]);
+    requests.forEach((result, index) => {
+      if (result.status === "fulfilled") values[countPaths[index][0]] = result.value;
+    });
+    const visibleEnquiryCounts = enquiryCounts.filter((result) => result.status === "fulfilled");
+    if (visibleEnquiryCounts.length) {
+      values.enquiries = visibleEnquiryCounts.reduce((sum, result) => sum + result.value, 0);
+    }
+    if (enquiryCounts[3].status === "fulfilled") values.applications = enquiryCounts[3].value;
+    if (enquiryCounts[4].status === "fulfilled") values.requests = enquiryCounts[4].value;
+    if (analyticsCount[0].status === "fulfilled") {
+      values.traffic = Number(analyticsCount[0].value.metrics.visitors);
+    }
     pendingResults.forEach((result) => {
       if (result.status === "fulfilled") accessiblePendingCounts.push(result.value);
     });
@@ -451,20 +1000,48 @@
     if (value < 1024 ** 3) return `${(value / 1024 ** 2).toFixed(1)} MB`;
     return `${(value / 1024 ** 3).toFixed(2)} GB`;
   };
-  const formatDate = (value) => value ? new Date(value).toLocaleDateString() : "—";
+  const pad2 = (number) => String(number).padStart(2, "0");
+  const isDateOnly = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value));
+  // Date-only strings ("2026-01-15") are calendar dates, not UTC instants: parse them as local midnight.
+  const toDate = (value) => {
+    if (!value) return null;
+    const date = value instanceof Date ? value : new Date(isDateOnly(value) ? `${value}T00:00:00` : value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+  const formatDate = (value) => toDate(value)?.toLocaleDateString() || "—";
+  const formatDateTime = (value) => toDate(value)?.toLocaleString() || "—";
+  // Value for <input type="date"> in the viewer's local calendar.
+  const toDateInputValue = (value) => {
+    if (isDateOnly(value)) return String(value);
+    const date = toDate(value);
+    return date ? `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}` : "";
+  };
+  const toDateTimeInputValue = (value) => {
+    const date = toDate(value);
+    return date ? `${toDateInputValue(date)}T${pad2(date.getHours())}:${pad2(date.getMinutes())}` : "";
+  };
   const getFormValue = (form, name) => String(new FormData(form).get(name) || "").trim();
 
+  const paymentsPager = createPager({
+    after: tablePanelOf("#payments-table-body"),
+    label: "Payment records",
+    load: () => loadPayments(),
+  });
   async function loadPayments() {
+    if (!can("payments.view")) return;
     showNotice($("#payments-message"), "Payment records लोड हुँदैछ…");
-    const params = new URLSearchParams({ limit: "100" });
+    const params = paymentsPager.apply(new URLSearchParams());
     if ($("#payment-status-filter").value) params.set("status", $("#payment-status-filter").value);
     if ($("#payment-type-filter").value) params.set("transaction_type", $("#payment-type-filter").value);
+    const { signal } = startLoad("payments");
     try {
-      const result = await apiRequest(`/payments?${params}`);
+      const result = await apiRequest(`/payments?${params}`, { signal });
+      if (paymentsPager.update(result.pagination)) return loadPayments();
       paymentItems = result.items;
       renderPayments();
-      showNotice($("#payments-message"), `${result.pagination.total} transaction records`, true);
+      showNotice($("#payments-message"), countLabel(result, "transaction records"), true);
     } catch (error) {
+      if (isAbort(error)) return;
       paymentItems = [];
       renderPayments();
       showNotice($("#payments-message"), `Payment records लोड भएन: ${readableError(error)}`);
@@ -511,10 +1088,7 @@
     const body = $("#payments-table-body");
     body.replaceChildren();
     if (!paymentItems.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, "Payment records भेटिएन।", "empty-cell");
-      cell.colSpan = 7;
-      body.append(row);
+      renderEmptyRow(body, "Payment records भेटिएन।", 7);
       return;
     }
     paymentItems.forEach((payment) => {
@@ -550,16 +1124,18 @@
       actions.className = "row-actions";
       const receiptButton = actionButton("Receipt", "print-receipt", payment.id);
       actions.append(receiptButton);
-      if (payment.status === "pending" && ["esewa", "khalti"].includes(payment.gateway)) {
+      const manage = can("payments.manage");
+      if (manage && payment.status === "pending" && ["esewa", "khalti"].includes(payment.gateway)) {
         actions.append(actionButton("Checkout", "start-checkout", payment.id));
       }
-      if (payment.status === "success" && payment.transaction_type !== "refund") {
+      if (manage && payment.status === "success" && payment.transaction_type !== "refund") {
         actions.append(actionButton("Refund", "record-refund", payment.id, "delete"));
       }
-      if (payment.status === "pending" || payment.status === "failed") {
+      if (manage && (payment.status === "pending" || payment.status === "failed")) {
         const statusSelect = document.createElement("select");
         statusSelect.className = "status-select";
         statusSelect.dataset.paymentId = payment.id;
+        statusSelect.setAttribute("aria-label", `${payment.payment_ref} payment status`);
         ["pending", "success", "failed"].forEach((status) => {
           const option = document.createElement("option");
           option.value = status;
@@ -575,10 +1151,12 @@
   }
 
   async function loadGatewaySettings() {
+    if (!can("payments.view")) return;
     const container = $("#gateway-settings");
-    container.replaceChildren();
     try {
       const result = await apiRequest("/gateways");
+      // Clear only after the response arrives so overlapping refreshes cannot render duplicate cards.
+      container.replaceChildren();
       result.items.forEach((setting) => {
         const card = document.createElement("form");
         card.className = "gateway-card";
@@ -590,6 +1168,7 @@
         state.textContent = setting.is_enabled && setting.configured ? "Enabled" : setting.configured ? "Ready to enable" : "Credentials missing";
         const environment = document.createElement("select");
         environment.name = "environment";
+        environment.setAttribute("aria-label", `${setting.provider} environment`);
         ["test", "live"].forEach((name) => {
           const option = document.createElement("option");
           option.value = name;
@@ -610,23 +1189,38 @@
         save.type = "submit";
         save.textContent = "Save";
         card.append(heading, state, environment, enabled, save);
+        // Gateway changes need payments.manage; viewers see the settings read-only.
+        if (!can("payments.manage")) {
+          environment.disabled = true;
+          checkbox.disabled = true;
+          save.hidden = true;
+        }
         card.addEventListener("submit", async (event) => {
           event.preventDefault();
-          showNotice($("#payments-message"), `${setting.provider} settings सेभ हुँदैछ…`);
-          try {
-            await apiRequest(`/gateways/${setting.provider}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                environment: environment.value,
-                public_key: setting.public_key || null,
-                is_enabled: checkbox.checked,
-              }),
-            });
-            await loadGatewaySettings();
-            showNotice($("#payments-message"), `${setting.provider} settings सेभ भयो।`, true);
-          } catch (error) {
-            showNotice($("#payments-message"), readableError(error));
-          }
+          if (environment.value === "live" && checkbox.checked && setting.environment !== "live"
+            && !await confirmAction({
+              title: "LIVE payment mode",
+              message: `${setting.provider} लाई LIVE mode मा enable गर्ने? वास्तविक भुक्तानी लिइनेछ।`,
+              confirmLabel: "LIVE enable गर्नुहोस्",
+              tone: "danger",
+            })) return;
+          return runBusy(card, async () => {
+            showNotice($("#payments-message"), `${setting.provider} settings सेभ हुँदैछ…`);
+            try {
+              await apiRequest(`/gateways/${encodeURIComponent(setting.provider)}`, {
+                method: "PUT",
+                body: JSON.stringify({
+                  environment: environment.value,
+                  public_key: setting.public_key || null,
+                  is_enabled: checkbox.checked,
+                }),
+              });
+              await loadGatewaySettings();
+              showNotice($("#payments-message"), `${setting.provider} settings सेभ भयो।`, true);
+            } catch (error) {
+              showNotice($("#payments-message"), readableError(error));
+            }
+          });
         });
         container.append(card);
       });
@@ -643,14 +1237,14 @@
   async function loadPremiumWalletQrSettings() {
     const panel = $("#premium-wallet-qr-panel");
     const container = $("#premium-wallet-qr-settings");
-    if (!currentUser?.roles?.includes("super_admin")) {
+    if (!isSuperAdmin()) {
       panel.hidden = true;
       return;
     }
     panel.hidden = false;
-    container.replaceChildren();
     try {
       const result = await apiRequest("/directory/premium/payment-qr");
+      container.replaceChildren();
       const qrByMethod = new Map(result.items.map((item) => [item.payment_method, item]));
       premiumWalletQrMethods.forEach((method) => {
         const item = qrByMethod.get(method.key);
@@ -659,10 +1253,10 @@
         const heading = document.createElement("strong");
         heading.textContent = method.label;
         card.append(heading);
-        if (item?.url) {
+        if (safeUrl(item?.url)) {
           const image = document.createElement("img");
           image.className = "premium-wallet-qr-preview";
-          image.src = item.url;
+          image.src = safeUrl(item.url);
           image.alt = `${method.label} QR code`;
           image.loading = "lazy";
           card.append(image);
@@ -692,7 +1286,12 @@
           remove.type = "button";
           remove.textContent = "Remove QR";
           remove.addEventListener("click", async () => {
-            if (!window.confirm(`Remove the ${method.label} QR code?`)) return;
+            if (!await confirmAction({
+              title: "Remove QR code",
+              message: `Remove the ${method.label} QR code? Customers will no longer see it for this wallet.`,
+              confirmLabel: "Remove QR",
+              tone: "danger",
+            })) return;
             remove.disabled = true;
             try {
               await apiRequest(`/directory/premium/payment-qr/${method.key}`, { method: "DELETE" });
@@ -737,15 +1336,22 @@
     }
   }
 
+  const subscriptionsPager = createPager({
+    after: tablePanelOf("#premium-table-body"),
+    label: "Premium subscriptions",
+    load: () => loadSubscriptions(),
+  });
   async function loadSubscriptions() {
+    if (!can("premium.view")) return;
     try {
-      const params = new URLSearchParams({ limit: "100" });
+      const params = subscriptionsPager.apply(new URLSearchParams());
       if ($("#premium-status-filter").value) params.set("status", $("#premium-status-filter").value);
       const [result, notificationResult] = await Promise.allSettled([
         apiRequest(`/premium?${params}`),
         apiRequest("/premium/notifications"),
       ]);
       if (result.status === "rejected") throw result.reason;
+      if (subscriptionsPager.update(result.value.pagination)) return loadSubscriptions();
       subscriptionItems = result.value.items;
       renderSubscriptions();
       if (notificationResult.status === "fulfilled") {
@@ -762,7 +1368,7 @@
       } else {
         premiumExpiryNotificationItems = [];
         renderPremiumExpiryNotifications();
-        showNotice($("#premium-notification-message"), `Expiry notifications लोड भएन: ${notificationResult.reason.message}`);
+        showNotice($("#premium-notification-message"), `Expiry notifications लोड भएन: ${readableError(notificationResult.reason)}`);
       }
     } catch (error) {
       subscriptionItems = [];
@@ -777,10 +1383,7 @@
     const body = $("#premium-notifications-body");
     body.replaceChildren();
     if (!premiumExpiryNotificationItems.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, "Expiry reminder अहिले छैन।", "empty-cell");
-      cell.colSpan = 5;
-      body.append(row);
+      renderEmptyRow(body, "Expiry reminder अहिले छैन।", 5);
       return;
     }
     premiumExpiryNotificationItems.forEach((notification) => {
@@ -813,10 +1416,7 @@
     const body = $("#premium-table-body");
     body.replaceChildren();
     if (!subscriptionItems.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, "Premium subscription भेटिएन।", "empty-cell");
-      cell.colSpan = 6;
-      body.append(row);
+      renderEmptyRow(body, "Premium subscription भेटिएन।", 6);
       return;
     }
     subscriptionItems.forEach((subscription) => {
@@ -828,13 +1428,14 @@
       addCell(row, subscription.auto_renew ? "Yes" : "No");
       const actions = document.createElement("div");
       actions.className = "row-actions";
-      if (subscription.status !== "cancelled") {
+      const managePremium = can("premium.manage");
+      if (managePremium && subscription.status !== "cancelled") {
         actions.append(actionButton("Renew", "renew-subscription", subscription.id));
-        actions.append(actionButton("Payment", "create-subscription-payment", subscription.id));
+        if (can("payments.manage")) actions.append(actionButton("Payment", "create-subscription-payment", subscription.id));
       }
-      if (subscription.status === "pending") actions.append(actionButton("Activate", "activate-subscription", subscription.id));
-      if (subscription.status === "active") actions.append(actionButton("Expire", "expire-subscription", subscription.id));
-      addCell(row, actions);
+      if (managePremium && subscription.status === "pending") actions.append(actionButton("Activate", "activate-subscription", subscription.id));
+      if (managePremium && subscription.status === "active") actions.append(actionButton("Expire", "expire-subscription", subscription.id));
+      addCell(row, actions.childElementCount ? actions : "—");
       body.append(row);
     });
   }
@@ -863,14 +1464,16 @@
       status: "pending",
     };
     showNotice($("#payment-form-message"), "Payment record बनाउँदै…");
-    try {
-      await apiRequest("/payments", { method: "POST", body: JSON.stringify(payload) });
-      $("#payment-dialog").close();
-      await loadPayments();
-      await loadOverview();
-    } catch (error) {
-      showNotice($("#payment-form-message"), readableError(error));
-    }
+    await runBusy(form, async () => {
+      try {
+        await apiRequest("/payments", { method: "POST", body: JSON.stringify(payload) });
+        $("#payment-dialog").close();
+        notify("Payment record बनाइयो।");
+        await Promise.all([loadPayments(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#payment-form-message"), readableError(error));
+      }
+    });
   });
 
   $("#payments-table-body").addEventListener("click", async (event) => {
@@ -896,7 +1499,9 @@
       try {
         const checkout = await apiRequest(`/payments/${payment.id}/checkout`, { method: "POST" });
         if (checkout.provider === "khalti") {
-          window.location.assign(checkout.payment_url);
+          const paymentUrl = safeUrl(checkout.payment_url);
+          if (!paymentUrl) throw new Error("Gateway checkout URL मान्य छैन।");
+          window.location.assign(paymentUrl);
           return;
         }
         const form = document.createElement("form");
@@ -928,56 +1533,78 @@
     }
     const patch = { status: select.value };
     if (select.value === "success" && payment.directory_listing_id) {
-      const rawAmount = window.prompt(
-        "Wallet transaction verify गरेर प्राप्त भएको रकम NPR मा लेख्नुहोस्:",
-        Number(payment.amount) > 0 ? String(payment.amount) : "",
-      );
-      if (rawAmount === null) {
-        await loadPayments();
-        return;
-      }
-      const amount = Number(rawAmount);
-      if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+      // The amount dialog doubles as the confirmation for wallet verification.
+      const trimmedAmount = await askDialog({
+        title: `Payment ${payment.payment_ref} verify`,
+        message: `${payment.customer_name} को wallet transaction verify गरेर status ${statusLabels.success} बनाउनुहोस्।`,
+        confirmLabel: "Verify गरेर Success बनाउनुहोस्",
+        input: {
+          label: "प्राप्त भएको रकम (NPR)",
+          value: Number(payment.amount) > 0 ? String(payment.amount) : "",
+          inputMode: "decimal",
+          hint: "जस्तै 1500 वा 1500.50 — बढीमा २ दशमलव अंक।",
+          // Validate the typed text (not the float) so "0.29" passes and "1.005" or "1e3" don't.
+          validate: (value) => (/^\d+(\.\d{1,2})?$/.test(value) && Number(value) > 0
+            ? ""
+            : "भुक्तानी सफल confirm गर्न सही NPR रकम लेख्नुहोस् (० भन्दा बढी, बढीमा २ दशमलव अंक)।"),
+        },
+      });
+      if (trimmedAmount === null) {
         select.value = payment.status;
-        showNotice($("#payments-message"), "भुक्तानी सफल confirm गर्न सही NPR रकम लेख्नुहोस्।");
         return;
       }
-      patch.amount = amount;
-    }
-    if (!window.confirm(`Payment ${payment.payment_ref} verify गरेर status ${statusLabels[select.value]} बनाउने?`)) {
-      await loadPayments();
+      patch.amount = Number(trimmedAmount);
+    } else if (!await confirmAction({
+      title: "Payment status",
+      message: `Payment ${payment.payment_ref} verify गरेर status ${statusLabels[select.value]} बनाउने?`,
+      confirmLabel: `${statusLabels[select.value]} बनाउनुहोस्`,
+      tone: select.value === "failed" ? "danger" : "default",
+    })) {
+      select.value = payment.status;
       return;
     }
-    try {
-      await apiRequest(`/payments/${payment.id}`, {
-        method: "PATCH",
-        body: JSON.stringify(patch),
-      });
-      await Promise.all([loadPayments(), loadOverview()]);
-    } catch (error) {
-      showNotice($("#payments-message"), readableError(error));
-      await loadPayments();
-    }
+    await runBusy(select, async () => {
+      try {
+        await apiRequest(`/payments/${payment.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        });
+        notify(`Payment ${payment.payment_ref} अद्यावधिक भयो।`);
+        await Promise.all([loadPayments(), loadOverview(), loadDirectoryListings()]);
+      } catch (error) {
+        showNotice($("#payments-message"), readableError(error));
+        await loadPayments();
+      }
+    });
   });
 
   $("#refund-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!refundPaymentId) return;
     const form = event.currentTarget;
-    try {
-      await apiRequest(`/payments/${refundPaymentId}/refunds`, {
-        method: "POST",
-        body: JSON.stringify({
-          amount: Number(getFormValue(form, "amount")),
-          payment_ref: getFormValue(form, "payment_ref") || undefined,
-          notes: getFormValue(form, "notes") || null,
-        }),
-      });
-      $("#refund-dialog").close();
-      await Promise.all([loadPayments(), loadOverview()]);
-    } catch (error) {
-      showNotice($("#refund-form-message"), readableError(error));
-    }
+    if (!await confirmAction({
+      title: "Refund record",
+      message: "यो refund record सेभ गर्ने? यो accounting entry पछि हटाउन सकिँदैन।",
+      confirmLabel: "Refund सेभ गर्नुहोस्",
+      tone: "danger",
+    })) return;
+    await runBusy(form, async () => {
+      try {
+        await apiRequest(`/payments/${refundPaymentId}/refunds`, {
+          method: "POST",
+          body: JSON.stringify({
+            amount: Number(getFormValue(form, "amount")),
+            payment_ref: getFormValue(form, "payment_ref") || undefined,
+            notes: getFormValue(form, "notes") || null,
+          }),
+        });
+        $("#refund-dialog").close();
+        notify("Refund record सेभ भयो।");
+        await Promise.all([loadPayments(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#refund-form-message"), readableError(error));
+      }
+    });
   });
 
   $("#new-subscription-button").addEventListener("click", () => {
@@ -1008,13 +1635,16 @@
       renewal_period: period,
       auto_renew: form.elements.auto_renew.checked,
     };
-    try {
-      await apiRequest("/premium", { method: "POST", body: JSON.stringify(payload) });
-      $("#subscription-dialog").close();
-      await Promise.all([loadSubscriptions(), loadOverview()]);
-    } catch (error) {
-      showNotice($("#subscription-form-message"), readableError(error));
-    }
+    await runBusy(form, async () => {
+      try {
+        await apiRequest("/premium", { method: "POST", body: JSON.stringify(payload) });
+        $("#subscription-dialog").close();
+        notify("Premium subscription सेभ भयो।");
+        await Promise.all([loadSubscriptions(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#subscription-form-message"), readableError(error));
+      }
+    });
   });
   $("#premium-table-body").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
@@ -1048,59 +1678,85 @@
     if (subscription.renewal_period === "monthly") expiry.setMonth(expiry.getMonth() + 1);
     else if (subscription.renewal_period === "quarterly") expiry.setMonth(expiry.getMonth() + 3);
     else if (subscription.renewal_period === "yearly") expiry.setFullYear(expiry.getFullYear() + 1);
+    const existingExpiry = toDate(subscription.expires_at);
+    // Reuse the stored expiry only when it is still in the future; otherwise the API rejects expires_at <= starts_at.
     const patch = button.dataset.action === "activate-subscription"
-      ? { status: "active", starts_at: now.toISOString(), expires_at: subscription.expires_at || expiry.toISOString() }
+      ? { status: "active", starts_at: now.toISOString(), expires_at: existingExpiry && existingExpiry > now ? existingExpiry.toISOString() : expiry.toISOString() }
       : { status: "expired" };
-    try {
-      await apiRequest(`/premium/${subscription.id}`, { method: "PATCH", body: JSON.stringify(patch) });
-      await Promise.all([loadSubscriptions(), loadOverview()]);
-    } catch (error) {
-      showNotice($("#payments-message"), readableError(error));
-    }
+    if (patch.status === "expired" && !await confirmAction({
+      title: "Subscription expire",
+      message: `${subscription.customer_name} को premium subscription expire गर्ने?`,
+      confirmLabel: "Expire गर्नुहोस्",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
+      try {
+        await apiRequest(`/premium/${subscription.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+        notify(patch.status === "active" ? "Subscription सक्रिय गरियो।" : "Subscription expire गरियो।");
+        await Promise.all([loadSubscriptions(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#payments-message"), readableError(error));
+      }
+    });
   });
   $("#renewal-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!renewalSubscriptionId) return;
     const form = event.currentTarget;
-    try {
-      await apiRequest(`/premium/${renewalSubscriptionId}/renewals`, {
-        method: "POST",
-        body: JSON.stringify({
-          amount: Number(getFormValue(form, "amount")),
-          payment_ref: getFormValue(form, "payment_ref") || undefined,
-          gateway: getFormValue(form, "gateway"),
-          invoice_number: getFormValue(form, "invoice_number") || undefined,
-          notes: getFormValue(form, "notes") || null,
-          currency: "NPR",
-        }),
-      });
-      $("#renewal-dialog").close();
-      await Promise.all([loadSubscriptions(), loadPayments(), loadOverview()]);
-    } catch (error) {
-      showNotice($("#renewal-form-message"), readableError(error));
-    }
+    await runBusy(form, async () => {
+      try {
+        await apiRequest(`/premium/${renewalSubscriptionId}/renewals`, {
+          method: "POST",
+          body: JSON.stringify({
+            amount: Number(getFormValue(form, "amount")),
+            payment_ref: getFormValue(form, "payment_ref") || undefined,
+            gateway: getFormValue(form, "gateway"),
+            invoice_number: getFormValue(form, "invoice_number") || undefined,
+            notes: getFormValue(form, "notes") || null,
+            currency: "NPR",
+          }),
+        });
+        $("#renewal-dialog").close();
+        notify("Subscription renew भयो।");
+        await Promise.all([loadSubscriptions(), loadPayments(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#renewal-form-message"), readableError(error));
+      }
+    });
   });
 
   document.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => {
     document.getElementById(button.dataset.closeDialog).close();
   }));
 
-  $("#refresh-payments").addEventListener("click", () => Promise.all([loadPayments(), loadGatewaySettings()]));
-  $("#refresh-premium").addEventListener("click", loadSubscriptions);
-  $("#payment-status-filter").addEventListener("change", loadPayments);
-  $("#payment-type-filter").addEventListener("change", loadPayments);
-  $("#premium-status-filter").addEventListener("change", loadSubscriptions);
+  ["#payment-status-filter", "#payment-type-filter"].forEach((selector) => $(selector).addEventListener("change", () => {
+    paymentsPager.reset();
+    loadPayments();
+  }));
+  $("#premium-status-filter").addEventListener("change", () => {
+    subscriptionsPager.reset();
+    loadSubscriptions();
+  });
 
+  const adsPager = createPager({
+    after: tablePanelOf("#ads-table-body"),
+    label: "Ad campaigns",
+    load: () => loadAds(),
+  });
   async function loadAds() {
+    if (!can("ads.manage", "ads.view")) return;
     showNotice($("#ads-message"), "Ad campaigns लोड हुँदैछ…");
-    const params = new URLSearchParams({ limit: "100" });
+    const params = adsPager.apply(new URLSearchParams());
     if ($("#ads-status-filter").value) params.set("status", $("#ads-status-filter").value);
+    const { signal } = startLoad("ads");
     try {
-      const result = await apiRequest(`/ads?${params}`);
+      const result = await apiRequest(`/ads?${params}`, { signal });
+      if (adsPager.update(result.pagination)) return loadAds();
       adItems = result.items;
       renderAds();
-      showNotice($("#ads-message"), `${result.pagination.total} campaigns`, true);
+      showNotice($("#ads-message"), countLabel(result, "campaigns"), true);
     } catch (error) {
+      if (isAbort(error)) return;
       adItems = [];
       renderAds();
       showNotice($("#ads-message"), `Campaign लोड भएन: ${readableError(error)}`);
@@ -1117,10 +1773,7 @@
       && (!status || ad.status === status));
     body.replaceChildren();
     if (!filtered.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, "Campaign भेटिएन।", "empty-cell");
-      cell.colSpan = 7;
-      body.append(row);
+      renderEmptyRow(body, `Campaign भेटिएन।${search ? searchScopeNote : ""}`, 7);
       return;
     }
     filtered.forEach((ad) => {
@@ -1130,10 +1783,10 @@
       name.className = "article-title";
       name.textContent = ad.title;
       title.append(name);
-      if (ad.banner_url) {
+      if (safeUrl(ad.banner_url)) {
         const banner = document.createElement("img");
         banner.className = "banner-thumb";
-        banner.src = ad.banner_url;
+        banner.src = safeUrl(ad.banner_url);
         banner.alt = "";
         title.append(banner);
       } else {
@@ -1155,16 +1808,18 @@
       if (ad.approval_status) cell.append(makeBadge(ad.approval_status));
       const payment = document.createElement("small");
       payment.className = "article-meta";
-      payment.textContent = `Payment: ${ad.payment_status || "N/A"} · NPR ${Number(ad.quoted_amount || 0).toLocaleString()}`;
+      payment.textContent = `Payment: ${ad.payment_status || "N/A"} · ${formatAmount(ad.quoted_amount)}`;
       cell.append(payment);
       const actions = document.createElement("div");
       actions.className = "row-actions";
-      actions.append(actionButton("Edit", "edit-ad", ad.id));
-      if (ad.status !== "expired" && ad.status !== "rejected") {
-        actions.append(actionButton(ad.status === "active" ? "Pause" : "Approve / Activate", ad.status === "active" ? "deactivate-ad" : "activate-ad", ad.id));
+      if (can("ads.manage")) {
+        actions.append(actionButton("Edit", "edit-ad", ad.id));
+        if (ad.status !== "expired" && ad.status !== "rejected") {
+          actions.append(actionButton(ad.status === "active" ? "Pause" : "Approve / Activate", ad.status === "active" ? "deactivate-ad" : "activate-ad", ad.id));
+        }
+        actions.append(actionButton("Delete", "delete-ad", ad.id, "delete"));
+        cell.append(actions);
       }
-      actions.append(actionButton("Delete", "delete-ad", ad.id, "delete"));
-      cell.append(actions);
       row.append(cell);
       body.append(row);
     });
@@ -1178,13 +1833,15 @@
     if (ad) {
     ["title", "advertiser_name", "advertiser_email", "advertiser_phone", "ad_space", "banner_url", "creative_type", "creative_url", "sponsored_content", "sponsored_url", "cta_label", "category", "approval_status", "start_date", "end_date", "status", "target_device", "impressions", "clicks"]
         .forEach((name) => {
-          if (ad[name] != null) form.elements[name].value = ad[name];
+          if (ad[name] == null) return;
+          // DATE columns arrive as ISO timestamps; <input type="date"> only accepts YYYY-MM-DD.
+          form.elements[name].value = form.elements[name].type === "date" ? toDateInputValue(ad[name]) : ad[name];
         });
     } else {
-      form.elements.start_date.value = new Date().toISOString().slice(0, 10);
+      form.elements.start_date.value = toDateInputValue(new Date());
       const endDate = new Date();
       endDate.setMonth(endDate.getMonth() + 1);
-      form.elements.end_date.value = endDate.toISOString().slice(0, 10);
+      form.elements.end_date.value = toDateInputValue(endDate);
       form.elements.status.value = "inactive";
     }
     showNotice($("#ad-form-message"), "");
@@ -1217,25 +1874,33 @@
       impressions: Number(getFormValue(form, "impressions") || 0),
       clicks: Number(getFormValue(form, "clicks") || 0),
     };
-    showNotice($("#ad-form-message"), "Campaign सेभ हुँदैछ…");
-    try {
-      const endpoint = editingAdId ? `/ads/${editingAdId}` : "/ads";
-      const result = await apiRequest(endpoint, {
-        method: editingAdId ? "PATCH" : "POST",
-        body: JSON.stringify(payload),
-      });
-      const ad = result.item;
-      if (file) {
-        const data = new FormData();
-        data.append("file", file);
-        await apiRequest(`/ads/${ad.id}/banner`, { method: "POST", body: data });
-      }
-      $("#ad-dialog").close();
-      await loadAds();
-      await loadOverview();
-    } catch (error) {
-      showNotice($("#ad-form-message"), readableError(error));
+    if (payload.end_date && payload.start_date && payload.end_date < payload.start_date) {
+      showNotice($("#ad-form-message"), "End date start date भन्दा अघि हुन सक्दैन।");
+      return;
     }
+    showNotice($("#ad-form-message"), "Campaign सेभ हुँदैछ…");
+    await runBusy(form, async () => {
+      try {
+        const endpoint = editingAdId ? `/ads/${editingAdId}` : "/ads";
+        const result = await apiRequest(endpoint, {
+          method: editingAdId ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        });
+        const ad = result.item;
+        // If the banner upload below fails, a retry must update this campaign instead of creating a duplicate.
+        editingAdId = ad.id;
+        if (file) {
+          const data = new FormData();
+          data.append("file", file);
+          await apiRequest(`/ads/${ad.id}/banner`, { method: "POST", body: data });
+        }
+        $("#ad-dialog").close();
+        notify("Campaign सेभ भयो।");
+        await Promise.all([loadAds(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#ad-form-message"), readableError(error));
+      }
+    });
   });
 
   $("#ads-table-body").addEventListener("click", async (event) => {
@@ -1248,26 +1913,41 @@
       return;
     }
     if (button.dataset.action === "delete-ad") {
-      if (!window.confirm(`"${ad.title}" campaign हटाउने?`)) return;
-      try {
-        await apiRequest(`/ads/${ad.id}`, { method: "DELETE" });
-        await loadAds();
-      } catch (error) {
-        showNotice($("#ads-message"), readableError(error));
-      }
+      if (!await confirmAction({
+        title: "Campaign हटाउने",
+        message: `"${ad.title}" campaign हटाउने? यो कार्य फिर्ता गर्न सकिँदैन।`,
+        confirmLabel: "हटाउनुहोस्",
+        tone: "danger",
+      })) return;
+      await runBusy(button, async () => {
+        try {
+          await apiRequest(`/ads/${ad.id}`, { method: "DELETE" });
+          notify("Campaign हटाइयो।");
+          await Promise.all([loadAds(), loadOverview()]);
+        } catch (error) {
+          showNotice($("#ads-message"), readableError(error));
+        }
+      });
       return;
     }
     const nextStatus = button.dataset.action === "activate-ad" ? "active" : "inactive";
-    try {
-      await apiRequest(`/ads/${ad.id}`, { method: "PATCH", body: JSON.stringify({ status: nextStatus }) });
-      await loadAds();
-    } catch (error) {
-      showNotice($("#ads-message"), readableError(error));
-    }
+    // adUpdateSchema rejects status "active" unless sponsored_url is in the same payload.
+    const patch = nextStatus === "active" ? { status: nextStatus, sponsored_url: ad.sponsored_url || null } : { status: nextStatus };
+    await runBusy(button, async () => {
+      try {
+        await apiRequest(`/ads/${ad.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+        notify(nextStatus === "active" ? "Campaign सक्रिय गरियो।" : "Campaign pause गरियो।");
+        await Promise.all([loadAds(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#ads-message"), readableError(error));
+      }
+    });
   });
-  $("#refresh-ads").addEventListener("click", loadAds);
-  $("#ads-search").addEventListener("input", renderAds);
-  $("#ads-status-filter").addEventListener("change", loadAds);
+  $("#ads-search").addEventListener("input", debounce(renderAds, 150));
+  $("#ads-status-filter").addEventListener("change", () => {
+    adsPager.reset();
+    loadAds();
+  });
 
   const adPlacementLabels = {
     top_header_banner: "Top Header Banner",
@@ -1287,7 +1967,9 @@
   };
 
   async function loadAdSpaces() {
+    if (!can("ads.manage", "ads.view")) return;
     const body = $("#ad-spaces-table-body");
+    const manage = can("ads.manage");
     try {
       const result = await apiRequest("/ads/admin/spaces");
       body.replaceChildren();
@@ -1324,16 +2006,18 @@
         activeCell.append(active);
         row.append(activeCell);
         const actionCell = document.createElement("td");
-        actionCell.append(actionButton("Save", "save-ad-space", space.placement_key));
+        if (manage) {
+          actionCell.append(actionButton("Save", "save-ad-space", space.placement_key));
+        } else {
+          // ads.view is read-only.
+          [price, cooldown, active].forEach((input) => { input.disabled = true; });
+          actionCell.textContent = "—";
+        }
         row.append(actionCell);
         body.append(row);
       });
     } catch (error) {
-      body.replaceChildren();
-      const row = document.createElement("tr");
-      const cell = addCell(row, `Placement settings लोड भएन: ${readableError(error)}`, "empty-cell");
-      cell.colSpan = 5;
-      body.append(row);
+      renderEmptyRow(body, `Placement settings लोड भएन: ${readableError(error)}`, 7);
     }
   }
 
@@ -1341,31 +2025,39 @@
     const button = event.target.closest('button[data-action="save-ad-space"]');
     if (!button) return;
     const row = button.closest("tr");
-    try {
-      await apiRequest(`/ads/admin/spaces/${button.dataset.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          daily_price: Number(row.querySelector('input[type="number"]').value),
-          cooldown_hours: Number(row.querySelectorAll('input[type="number"]')[1].value),
-          is_active: row.querySelector('input[type="checkbox"]').checked,
-        }),
-      });
-      showNotice($("#ads-message"), "Placement settings सेभ गरियो।", true);
-    } catch (error) {
-      showNotice($("#ads-message"), `Placement सेभ भएन: ${readableError(error)}`);
-    }
+    const [priceInput, cooldownInput] = row.querySelectorAll('input[type="number"]');
+    if (!priceInput.reportValidity() || !cooldownInput.reportValidity()) return;
+    await runBusy(button, async () => {
+      try {
+        await apiRequest(`/ads/admin/spaces/${encodeURIComponent(button.dataset.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            daily_price: Number(priceInput.value),
+            cooldown_hours: Number(cooldownInput.value),
+            is_active: row.querySelector('input[type="checkbox"]').checked,
+          }),
+        });
+        showNotice($("#ads-message"), "Placement settings सेभ गरियो।", true);
+      } catch (error) {
+        showNotice($("#ads-message"), `Placement सेभ भएन: ${readableError(error)}`);
+      }
+    });
   });
 
+  const advertisersPager = createPager({
+    after: tablePanelOf("#ad-advertisers-table-body"),
+    label: "Advertiser accounts",
+    load: () => loadAdAdvertisers(),
+  });
   async function loadAdAdvertisers() {
+    if (!can("ads.manage", "ads.view")) return;
     const body = $("#ad-advertisers-table-body");
     try {
-      const result = await apiRequest("/ads/admin/advertisers");
+      const result = await apiRequest(`/ads/admin/advertisers?${advertisersPager.apply(new URLSearchParams())}`);
+      if (advertisersPager.update(result.pagination)) return loadAdAdvertisers();
       body.replaceChildren();
       if (!result.items.length) {
-        const row = document.createElement("tr");
-        const cell = addCell(row, "Advertiser account भेटिएन।", "empty-cell");
-        cell.colSpan = 5;
-        body.append(row);
+        renderEmptyRow(body, "Advertiser account भेटिएन।", 5);
         return;
       }
       result.items.forEach((advertiser) => {
@@ -1375,107 +2067,113 @@
         addCell(row, advertiser.campaign_count);
         addCell(row, makeBadge(advertiser.is_active ? "active" : "inactive"));
         const actions = document.createElement("td");
-        actions.append(actionButton(advertiser.is_active ? "Deactivate" : "Activate", "toggle-advertiser", advertiser.id));
+        if (can("ads.manage")) {
+          const toggle = actionButton(advertiser.is_active ? "Deactivate" : "Activate", "toggle-advertiser", advertiser.id);
+          toggle.dataset.active = advertiser.is_active ? "true" : "false";
+          toggle.dataset.name = advertiser.full_name || "";
+          actions.append(toggle);
+        } else {
+          actions.textContent = "—";
+        }
         row.append(actions);
         body.append(row);
       });
     } catch (error) {
-      body.replaceChildren();
-      const row = document.createElement("tr");
-      const cell = addCell(row, `Advertiser accounts लोड भएन: ${readableError(error)}`, "empty-cell");
-      cell.colSpan = 5;
-      body.append(row);
+      renderEmptyRow(body, `Advertiser accounts लोड भएन: ${readableError(error)}`, 5);
     }
   }
 
   $("#ad-advertisers-table-body").addEventListener("click", async (event) => {
     const button = event.target.closest('button[data-action="toggle-advertiser"]');
     if (!button) return;
-    const row = button.closest("tr");
-    const disabling = button.textContent === "Deactivate";
-    if (disabling && !window.confirm("यो advertiser account deactivate गर्ने?")) return;
-    try {
-      await apiRequest(`/ads/admin/advertisers/${button.dataset.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ is_active: !disabling }),
-      });
-      await loadAdAdvertisers();
-      showNotice($("#ads-message"), "Advertiser account स्थिति अद्यावधिक गरियो।", true);
-    } catch (error) {
-      showNotice($("#ads-message"), `Advertiser account अपडेट भएन: ${readableError(error)}`);
-    }
+    const disabling = button.dataset.active === "true";
+    if (disabling && !await confirmAction({
+      title: "Advertiser deactivate",
+      message: `${button.dataset.name || "यो advertiser"} account deactivate गर्ने?`,
+      confirmLabel: "Deactivate",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
+      try {
+        await apiRequest(`/ads/admin/advertisers/${button.dataset.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_active: !disabling }),
+        });
+        await loadAdAdvertisers();
+        showNotice($("#ads-message"), "Advertiser account स्थिति अद्यावधिक गरियो।", true);
+      } catch (error) {
+        showNotice($("#ads-message"), `Advertiser account अपडेट भएन: ${readableError(error)}`);
+      }
+    });
   });
 
-  $("#ads-report-download").addEventListener("click", async (event) => {
+  $("#ads-report-download").addEventListener("click", (event) => {
     event.preventDefault();
+    return runBusy(event.currentTarget, () => downloadAdsReport());
+  });
+  async function downloadAdsReport() {
     try {
-      const response = await fetch(`${apiBase}/ads/report.csv`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        credentials: "include",
-      });
-      if (!response.ok) {
-        const error = await jsonBody(response);
-        throw new Error(error.error || `Request failed (${response.status})`);
-      }
-      const url = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = "4p-advertising-report.csv";
-      anchor.click();
-      URL.revokeObjectURL(url);
+      await downloadFile("/ads/report.csv", "4p-advertising-report.csv");
     } catch (error) {
       showNotice($("#ads-message"), `Campaign report डाउनलोड भएन: ${readableError(error)}`);
     }
-  });
+  }
+
+  function buildMetricCard(label, valueText, icon = "") {
+    const card = document.createElement("article");
+    card.className = "metric-card";
+    const top = document.createElement("div");
+    top.className = "metric-top";
+    const metricLabel = document.createElement("span");
+    metricLabel.className = "metric-label";
+    metricLabel.textContent = label;
+    top.append(metricLabel);
+    if (icon) {
+      const metricIcon = document.createElement("span");
+      metricIcon.className = "metric-icon";
+      metricIcon.setAttribute("aria-hidden", "true");
+      metricIcon.innerHTML = iconMarkup(icon);
+      top.append(metricIcon);
+    }
+    const value = document.createElement("strong");
+    value.className = "metric-value";
+    value.textContent = valueText;
+    card.append(top, value);
+    return card;
+  }
 
   async function loadAnalytics() {
+    if (!can("analytics.view")) return;
     const days = $("#analytics-days").value;
     showNotice($("#analytics-message"), "Analytics report लोड हुँदैछ…");
+    const { signal } = startLoad("analytics");
     try {
-      const result = await apiRequest(`/analytics/summary?days=${encodeURIComponent(days)}`);
+      const result = await apiRequest(`/analytics/summary?days=${encodeURIComponent(days)}`, { signal });
       const metricLabels = [
-        ["visitors", "Visitors", "♙"],
-        ["page_views", "Page views", "▤"],
-        ["clicks", "Clicks", "↗"],
-        ["scroll_50s", "50% scrolls", "⇩"],
-        ["news_clicks", "News clicks", "▣"],
-        ["business_profile_views", "Business profile views", "⌂"],
-        ["job_application_clicks", "Job application clicks", "▰"],
-        ["buysell_enquiries", "Buy & Sell enquiries", "⇄"],
-        ["call_clicks", "Call clicks", "☎"],
-        ["whatsapp_clicks", "WhatsApp clicks", "◉"],
-        ["website_clicks", "Website clicks", "↗"],
-        ["ad_impressions", "Ad impressions", "▧"],
-        ["ad_clicks", "Ad clicks", "⌖"],
-        ["premium_conversions", "Premium conversions", "★"],
+        ["visitors", "Visitors", "users"],
+        ["page_views", "Page views", "eye"],
+        ["clicks", "Clicks", "pointer"],
+        ["scroll_50s", "50% scrolls", "arrow-down"],
+        ["news_clicks", "News clicks", "newspaper"],
+        ["business_profile_views", "Business profile views", "building"],
+        ["job_application_clicks", "Job application clicks", "briefcase"],
+        ["buysell_enquiries", "Buy & Sell enquiries", "exchange"],
+        ["call_clicks", "Call clicks", "phone"],
+        ["whatsapp_clicks", "WhatsApp clicks", "message"],
+        ["website_clicks", "Website clicks", "globe"],
+        ["ad_impressions", "Ad impressions", "megaphone"],
+        ["ad_clicks", "Ad clicks", "target"],
+        ["premium_conversions", "Premium conversions", "star"],
       ];
       const grid = $("#analytics-grid");
       grid.replaceChildren();
       metricLabels.forEach(([key, label, icon]) => {
-        const card = document.createElement("article");
-        card.className = "metric-card";
-        const top = document.createElement("div");
-        top.className = "metric-top";
-        const metricLabel = document.createElement("span");
-        metricLabel.className = "metric-label";
-        metricLabel.textContent = label;
-        const metricIcon = document.createElement("span");
-        metricIcon.className = "metric-icon";
-        metricIcon.textContent = icon;
-        top.append(metricLabel, metricIcon);
-        const value = document.createElement("strong");
-        value.className = "metric-value";
-        value.textContent = Number(result.metrics[key] || 0).toLocaleString();
-        card.append(top, value);
-        grid.append(card);
+        grid.append(buildMetricCard(label, Number(result.metrics[key] || 0).toLocaleString(), icon));
       });
       const topNewsBody = $("#top-news-table");
       topNewsBody.replaceChildren();
-      if (!result.top_news.length) {
-        const row = document.createElement("tr");
-        const cell = addCell(row, "यो अवधिमा news clicks छैन।", "empty-cell");
-        cell.colSpan = 2;
-        topNewsBody.append(row);
+      if (!result.top_news?.length) {
+        renderEmptyRow(topNewsBody, "यो अवधिमा news clicks छैन।", 2);
       } else {
         result.top_news.forEach((news) => {
           const row = document.createElement("tr");
@@ -1486,81 +2184,87 @@
       }
       showNotice($("#analytics-message"), `${days} दिनको first-party aggregate report`, true);
     } catch (error) {
+      if (isAbort(error)) return;
       showNotice($("#analytics-message"), `Analytics load भएन: ${readableError(error)}`);
       $("#analytics-grid").replaceChildren();
+      renderEmptyRow($("#top-news-table"), "Report उपलब्ध छैन।", 2);
     }
   }
 
+  const visitorProfilesPager = createPager({
+    after: tablePanelOf("#visitor-profiles-table"),
+    label: "Visitor profiles",
+    load: () => loadVisitorProfiles(),
+  });
   async function loadVisitorProfiles() {
+    if (!can("leads.manage")) return;
     const message = $("#visitor-profiles-message");
     const body = $("#visitor-profiles-table");
     try {
-      const result = await apiRequest("/analytics/profiles");
+      const result = await apiRequest(`/analytics/profiles?${visitorProfilesPager.apply(new URLSearchParams())}`);
+      if (visitorProfilesPager.update(result.pagination)) return loadVisitorProfiles();
       body.replaceChildren();
       if (!result.items.length) {
-        const row = document.createElement("tr");
-        const cell = addCell(row, "Visitor profiles छैनन्।", "empty-cell");
-        cell.colSpan = 8;
-        body.append(row);
+        renderEmptyRow(body, "Visitor profiles छैनन्।", 8);
       } else {
         result.items.forEach((profile) => {
           const row = document.createElement("tr");
-          addCell(row, profile.name);
-          addCell(row, `${profile.email} / ${profile.phone}`);
-          addCell(row, profile.interest);
+          addCell(row, profile.name || "—");
+          addCell(row, [profile.email, profile.phone].filter(Boolean).join(" / ") || "—");
+          addCell(row, profile.interest || "—");
           addCell(row, profile.behavior_tracking_consent ? "सहमत" : "असहमत");
           addCell(row, Number(profile.page_views).toLocaleString());
           addCell(row, Number(profile.clicks).toLocaleString());
           addCell(row, Number(profile.scroll_50s).toLocaleString());
-          addCell(row, profile.last_activity_at ? new Date(profile.last_activity_at).toLocaleString() : "—");
+          addCell(row, formatDateTime(profile.last_activity_at));
+          // Rows were previously built but never attached, so the table always looked empty.
+          body.append(row);
         });
       }
-      showNotice(message, `${result.items.length} visitor profile देखाइयो।`, true);
+      showNotice(message, `${countLabel(result, "visitor profile")} भेटिए।`, true);
     } catch (error) {
-      body.replaceChildren();
+      renderEmptyRow(body, "Visitor profiles उपलब्ध छैनन्।", 8);
       showNotice(message, `Visitor profiles लोड भएन: ${readableError(error)}`);
     }
   }
 
   $("#analytics-days").addEventListener("change", loadAnalytics);
-  $("#download-report").addEventListener("click", async (event) => {
+  $("#download-report").addEventListener("click", (event) => {
     event.preventDefault();
-    try {
-      const response = await fetch(`${apiBase}/analytics/reports.csv?days=${encodeURIComponent($("#analytics-days").value)}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        credentials: "include",
-      });
-      if (!response.ok) {
-        const error = await jsonBody(response);
-        throw new Error(error.error || `Request failed (${response.status})`);
+    const days = $("#analytics-days").value;
+    return runBusy(event.currentTarget, async () => {
+      try {
+        await downloadFile(`/analytics/reports.csv?days=${encodeURIComponent(days)}`, `4p-analytics-${days}-days.csv`);
+      } catch (error) {
+        showNotice($("#analytics-message"), `CSV report डाउनलोड भएन: ${readableError(error)}`);
       }
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `4p-analytics-${$("#analytics-days").value}-days.csv`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      showNotice($("#analytics-message"), `CSV report डाउनलोड भएन: ${readableError(error)}`);
-    }
+    });
   });
 
+  const mediaPager = createPager({
+    after: tablePanelOf("#media-table-body"),
+    label: "Media files",
+    load: () => loadMedia(),
+  });
   async function loadMedia() {
-    const params = new URLSearchParams({ limit: "100" });
+    if (!can("media.manage")) return;
+    const params = mediaPager.apply(new URLSearchParams());
     const search = $("#media-search").value.trim();
     const module = $("#media-module-filter").value;
     if (search) params.set("query", search);
     if (module) params.set("module", module);
     showNotice($("#media-message"), "Media files खोज्दैछ…");
+    const { signal } = startLoad("media");
     try {
-      const result = await apiRequest(`/media?${params}`);
+      const result = await apiRequest(`/media?${params}`, { signal });
+      if (mediaPager.update(result.pagination)) return loadMedia();
       mediaItems = result.items;
       $("#storage-file-count").textContent = Number(result.storage.file_count).toLocaleString();
       $("#storage-used").textContent = formatBytes(result.storage.bytes_used);
       renderMedia();
-      showNotice($("#media-message"), `${result.pagination.total} files`, true);
+      showNotice($("#media-message"), countLabel(result, "files"), true);
     } catch (error) {
+      if (isAbort(error)) return;
       mediaItems = [];
       renderMedia();
       showNotice($("#media-message"), `Media files लोड भएन: ${readableError(error)}`);
@@ -1571,10 +2275,7 @@
     const body = $("#media-table-body");
     body.replaceChildren();
     if (!mediaItems.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, "Media files भेटिएन।", "empty-cell");
-      cell.colSpan = 7;
-      body.append(row);
+      renderEmptyRow(body, "Media files भेटिएन।", 5);
       return;
     }
     mediaItems.forEach((file) => {
@@ -1584,13 +2285,13 @@
       const name = document.createElement("strong");
       name.className = "article-title";
       name.textContent = fileName;
-      if (file.public_url) {
+      if (safeUrl(file.public_url)) {
         const link = document.createElement("a");
         link.className = "article-meta file-link";
-        link.href = file.public_url;
+        link.href = safeUrl(file.public_url);
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.textContent = "Preview file ↗";
+        link.innerHTML = `Preview file ${iconMarkup("external")}<span class="visually-hidden"> (नयाँ ट्याबमा खुल्छ)</span>`;
         fileLabel.append(name, link);
       } else {
         fileLabel.append(name);
@@ -1614,13 +2315,20 @@
     if (!file) return;
     const data = new FormData();
     data.append("file", file);
-    showNotice($("#media-message"), "File upload हुँदैछ…");
-    try {
-      await apiRequest("/media", { method: "POST", body: data });
-      await loadMedia();
-    } catch (error) {
-      showNotice($("#media-message"), readableError(error));
+    if (file.size > 25 * 1024 * 1024) {
+      showNotice($("#media-message"), "File २५ MB भन्दा सानो हुनुपर्छ।");
+      return;
     }
+    showNotice($("#media-message"), "File upload हुँदैछ…");
+    await runBusy(event.target, async () => {
+      try {
+        await apiRequest("/media", { method: "POST", body: data });
+        notify("File upload भयो।");
+        await loadMedia();
+      } catch (error) {
+        showNotice($("#media-message"), readableError(error));
+      }
+    });
   });
   $("#media-table-body").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
@@ -1635,38 +2343,79 @@
       $("#media-replace-dialog").showModal();
       return;
     }
-    if (!window.confirm(`${file.storage_key.split(/[\\/]/).pop()} फाइल स्थायी रूपमा delete गर्ने?`)) return;
-    try {
-      await apiRequest(`/media/${file.id}`, { method: "DELETE" });
-      await loadMedia();
-    } catch (error) {
-      showNotice($("#media-message"), readableError(error));
-    }
+    const fileName = file.storage_key.split(/[\\/]/).pop();
+    if (!await confirmAction({
+      title: "File delete",
+      message: `${fileName} फाइल स्थायी रूपमा delete गर्ने?`,
+      confirmLabel: "Delete",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
+      try {
+        await apiRequest(`/media/${file.id}`, { method: "DELETE" });
+        notify("File delete भयो।");
+        await loadMedia();
+      } catch (error) {
+        if (error?.status !== 409) {
+          showNotice($("#media-message"), readableError(error));
+          return;
+        }
+        // 409: the file is still referenced somewhere. Explain where and allow an explicit forced delete.
+        const references = (Array.isArray(error.data?.references) ? error.data.references : [])
+          .slice(0, 5)
+          .map((reference) => (typeof reference === "string" ? reference
+            : [reference?.label || reference?.title || reference?.type || reference?.table, reference?.id && `#${String(reference.id).slice(0, 8)}`]
+              .filter(Boolean).join(" ")))
+          .filter(Boolean);
+        const force = await confirmAction({
+          title: "File अझै प्रयोगमा छ",
+          message: `${readableError(error, "यो file अझै कतै प्रयोग भइरहेको छ।")}${references.length && !String(error.message).includes(references[0]) ? ` (${references.join(", ")})` : ""} Delete गरेमा ती ठाउँमा यो file देखिने छैन। ${fileName} अझै delete गर्ने?`,
+          confirmLabel: "Delete anyway",
+          tone: "danger",
+        });
+        if (!force) {
+          showNotice($("#media-message"), `${fileName}: delete रद्द गरियो।`);
+          return;
+        }
+        try {
+          await apiRequest(`/media/${file.id}?force=true`, { method: "DELETE" });
+          notify("File delete भयो।");
+          await loadMedia();
+        } catch (forceError) {
+          showNotice($("#media-message"), readableError(forceError));
+        }
+      }
+    });
   });
   $("#media-replace-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!replacingMediaId) return;
-    const file = event.currentTarget.elements.file.files[0];
+    const form = event.currentTarget;
+    const file = form.elements.file.files[0];
     if (!file) return;
     const data = new FormData();
     data.append("file", file);
-    try {
-      await apiRequest(`/media/${replacingMediaId}`, { method: "PUT", body: data });
-      $("#media-replace-dialog").close();
-      await loadMedia();
-    } catch (error) {
-      showNotice($("#media-replace-message"), readableError(error));
-    }
+    await runBusy(form, async () => {
+      try {
+        await apiRequest(`/media/${replacingMediaId}`, { method: "PUT", body: data });
+        $("#media-replace-dialog").close();
+        notify("File replace भयो।");
+        await loadMedia();
+      } catch (error) {
+        showNotice($("#media-replace-message"), readableError(error));
+      }
+    });
   });
-  $("#refresh-media").addEventListener("click", loadMedia);
-  let mediaSearchTimer;
-  $("#media-search").addEventListener("input", () => {
-    clearTimeout(mediaSearchTimer);
-    mediaSearchTimer = setTimeout(loadMedia, 250);
-  });
-  $("#media-module-filter").addEventListener("change", loadMedia);
+  const reloadMediaFromFirstPage = () => {
+    mediaPager.reset();
+    loadMedia();
+  };
+  $("#media-search").addEventListener("input", debounce(reloadMediaFromFirstPage, 250));
+  $("#media-module-filter").addEventListener("change", reloadMediaFromFirstPage);
 
   async function loadStaffRoles() {
+    // Only the "Your account" panel is shown without users.manage; nothing to load for it.
+    if (!can("users.manage")) return;
     showNotice($("#roles-message"), "Roles र staff पहुँच लोड हुँदैछ…");
     try {
       const [rolesResponse, staffResponse] = await Promise.all([
@@ -1711,10 +2460,7 @@
     const body = $("#staff-table-body");
     body.replaceChildren();
     if (!staffItems.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, roleItems.length ? "Staff account छैन।" : "Staff roles load गर्न users.manage permission चाहिन्छ।", "empty-cell");
-      cell.colSpan = 3;
-      body.append(row);
+      renderEmptyRow(body, roleItems.length ? "Staff account छैन।" : "Staff roles load गर्न users.manage permission चाहिन्छ।", 3);
       return;
     }
     staffItems.forEach((staff) => {
@@ -1729,15 +2475,24 @@
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "remove-role";
-        remove.textContent = "×";
+        remove.innerHTML = iconMarkup("x");
         remove.setAttribute("aria-label", `${roleKey} हटाउनुहोस्`);
         remove.addEventListener("click", async () => {
-          try {
-            await apiRequest(`/users/${staff.id}/roles/${encodeURIComponent(roleKey)}`, { method: "DELETE" });
-            await loadStaffRoles();
-          } catch (error) {
-            showNotice($("#roles-message"), readableError(error));
-          }
+          if (!await confirmAction({
+            title: "Role हटाउने",
+            message: `${staff.full_name} बाट "${role?.label || roleKey}" role हटाउने?`,
+            confirmLabel: "Role हटाउनुहोस्",
+            tone: "danger",
+          })) return;
+          await runBusy(remove, async () => {
+            try {
+              await apiRequest(`/users/${staff.id}/roles/${encodeURIComponent(roleKey)}`, { method: "DELETE" });
+              notify("Role हटाइयो।");
+              await loadStaffRoles();
+            } catch (error) {
+              showNotice($("#roles-message"), readableError(error));
+            }
+          });
         });
         tag.append(remove);
         rolesCell.append(tag, document.createTextNode(" "));
@@ -1746,6 +2501,7 @@
       const assignCell = document.createElement("td");
       const select = document.createElement("select");
       select.className = "staff-role-select";
+      select.setAttribute("aria-label", `${staff.full_name} लाई role`);
       roleItems.forEach((role) => {
         const option = document.createElement("option");
         option.value = role.key;
@@ -1757,15 +2513,24 @@
       assign.className = "row-action";
       assign.textContent = "Assign";
       assign.addEventListener("click", async () => {
-        try {
-          await apiRequest(`/users/${staff.id}/roles`, {
-            method: "POST",
-            body: JSON.stringify({ roleKey: select.value }),
-          });
-          await loadStaffRoles();
-        } catch (error) {
-          showNotice($("#roles-message"), readableError(error));
-        }
+        if (select.value === "super_admin" && !await confirmAction({
+          title: "Super Admin access",
+          message: `${staff.full_name} लाई Super Admin access दिने? यसले सबै अनुमति दिन्छ।`,
+          confirmLabel: "Super Admin दिनुहोस्",
+          tone: "danger",
+        })) return;
+        await runBusy(assign, async () => {
+          try {
+            await apiRequest(`/users/${staff.id}/roles`, {
+              method: "POST",
+              body: JSON.stringify({ roleKey: select.value }),
+            });
+            notify("Role assign गरियो।");
+            await loadStaffRoles();
+          } catch (error) {
+            showNotice($("#roles-message"), readableError(error));
+          }
+        });
       });
       assignCell.append(select, assign);
       row.append(assignCell);
@@ -1782,14 +2547,16 @@
       temporaryPassword: getFormValue(form, "temporaryPassword"),
       roleKey: getFormValue(form, "roleKey"),
     };
-    try {
-      await apiRequest("/users/invite-staff", { method: "POST", body: JSON.stringify(data) });
-      form.reset();
-      await loadStaffRoles();
-      showNotice($("#roles-message"), "Staff account आमन्त्रण गरियो।", true);
-    } catch (error) {
-      showNotice($("#roles-message"), readableError(error));
-    }
+    await runBusy(form, async () => {
+      try {
+        await apiRequest("/users/invite-staff", { method: "POST", body: JSON.stringify(data) });
+        form.reset();
+        await loadStaffRoles();
+        showNotice($("#roles-message"), "Staff account आमन्त्रण गरियो।", true);
+      } catch (error) {
+        showNotice($("#roles-message"), readableError(error));
+      }
+    });
   });
   $("#superadmin-password-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1803,21 +2570,18 @@
       form.elements.confirmNewPassword.focus();
       return;
     }
-    try {
-      await apiRequest("/auth/change-password", {
-        method: "PATCH",
-        body: JSON.stringify({ currentPassword, newPassword, confirmNewPassword }),
-      });
-      form.reset();
-      accessToken = "";
-      sessionStorage.removeItem(tokenKey);
-      currentUser = null;
-      showLogin("Password changed. All sessions were signed out. Please log in with your new password.");
-    } catch (error) {
-      showNotice($("#superadmin-password-message"), readableError(error));
-    }
+    await runBusy(form, async () => {
+      try {
+        await apiRequest("/auth/change-password", {
+          method: "PATCH",
+          body: JSON.stringify({ currentPassword, newPassword, confirmNewPassword }),
+        });
+        endSession("Password changed. All sessions were signed out. Please log in with your new password.");
+      } catch (error) {
+        showNotice($("#superadmin-password-message"), readableError(error));
+      }
+    });
   });
-  $("#refresh-roles").addEventListener("click", loadStaffRoles);
 
   let securitySessions = [];
   let securityBackups = [];
@@ -1843,22 +2607,12 @@
       const grid = $("#security-settings-grid");
       grid.replaceChildren();
       metrics.forEach(([label, value]) => {
-        const card = document.createElement("article");
-        card.className = "metric-card";
-        const top = document.createElement("div");
-        top.className = "metric-top";
-        const lbl = document.createElement("span");
-        lbl.className = "metric-label";
-        lbl.textContent = label;
-        const val = document.createElement("strong");
-        val.className = "metric-value";
-        val.textContent = typeof value === "number" ? value.toLocaleString() : String(value ?? "—");
-        top.append(lbl);
-        card.append(top, val);
-        grid.append(card);
+        grid.append(buildMetricCard(label, typeof value === "number" ? value.toLocaleString() : String(value ?? "—")));
       });
     } catch (error) {
+      $("#security-settings-grid").replaceChildren();
       showNotice($("#security-message"), `Security settings लोड भएन: ${readableError(error)}`);
+      return false;
     }
   }
 
@@ -1869,10 +2623,7 @@
       securitySessions = result.items || [];
       body.replaceChildren();
       if (!securitySessions.length) {
-        const row = document.createElement("tr");
-        const cell = addCell(row, "Active sessions छैनन्।", "empty-cell");
-        cell.colSpan = 6;
-        body.append(row);
+        renderEmptyRow(body, "Active sessions छैनन्।", 6);
         return;
       }
       securitySessions.forEach((session) => {
@@ -1880,8 +2631,8 @@
         addCell(row, `${session.full_name || ""}${session.email ? ` · ${session.email}` : ""}`);
         addCell(row, session.ip_address || "—");
         addCell(row, (session.user_agent || "—").slice(0, 60));
-        addCell(row, formatDate(session.created_at));
-        addCell(row, formatDate(session.expires_at));
+        addCell(row, formatDateTime(session.created_at));
+        addCell(row, formatDateTime(session.expires_at));
         const actions = document.createElement("td");
         const btn = actionButton("Revoke", "revoke-session", session.id, "delete");
         actions.append(btn);
@@ -1889,40 +2640,48 @@
         body.append(row);
       });
     } catch (error) {
-      body.replaceChildren();
-      const row = document.createElement("tr");
-      const cell = addCell(row, `Sessions लोड भएन: ${readableError(error)}`, "empty-cell");
-      cell.colSpan = 6;
-      body.append(row);
+      renderEmptyRow(body, `Sessions लोड भएन: ${readableError(error)}`, 6);
+      return false;
     }
   }
 
   $("#sessions-table-body").addEventListener("click", async (event) => {
     const button = event.target.closest('button[data-action="revoke-session"]');
     if (!button) return;
-    if (!window.confirm("यो session revoke गर्ने?")) return;
-    try {
-      await apiRequest("/security/sessions/revoke", { method: "POST", body: JSON.stringify({ sessionId: button.dataset.id }) });
-      await loadSecuritySessions();
-      showNotice($("#security-message"), "Session revoked।", true);
-    } catch (error) {
-      showNotice($("#security-message"), `Session revoke भएन: ${readableError(error)}`);
-    }
+    if (!await confirmAction({
+      title: "Session revoke",
+      message: "यो session revoke गर्ने? त्यो प्रयोगकर्तालाई पुनः लगइन गर्नुपर्नेछ।",
+      confirmLabel: "Revoke",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
+      try {
+        await apiRequest("/security/sessions/revoke", { method: "POST", body: JSON.stringify({ sessionId: button.dataset.id }) });
+        await loadSecuritySessions();
+        showNotice($("#security-message"), "Session revoked।", true);
+      } catch (error) {
+        showNotice($("#security-message"), `Session revoke भएन: ${readableError(error)}`);
+      }
+    });
   });
 
+  const loginHistoryPager = createPager({
+    after: tablePanelOf("#login-history-table-body"),
+    label: "Login history",
+    load: () => loadLoginHistory(),
+  });
   async function loadLoginHistory() {
     const status = $("#login-status-filter").value;
     const body = $("#login-history-table-body");
-    const params = new URLSearchParams({ limit: "50" });
+    const params = loginHistoryPager.apply(new URLSearchParams());
     if (status) params.set("status", status);
+    const { signal } = startLoad("login-history");
     try {
-      const result = await apiRequest(`/security/login-history?${params}`);
+      const result = await apiRequest(`/security/login-history?${params}`, { signal });
+      if (loginHistoryPager.update(result.pagination)) return loadLoginHistory();
       body.replaceChildren();
       if (!result.items.length) {
-        const row = document.createElement("tr");
-        const cell = addCell(row, "Login history छैन।", "empty-cell");
-        cell.colSpan = 6;
-        body.append(row);
+        renderEmptyRow(body, "Login history छैन।", 6);
         return;
       }
       result.items.forEach((entry) => {
@@ -1934,29 +2693,33 @@
         addCell(row, entry.failure_reason || "—");
         addCell(row, entry.ip_address || "—");
         addCell(row, (entry.user_agent || "—").slice(0, 50));
-        addCell(row, formatDate(entry.created_at));
+        addCell(row, formatDateTime(entry.created_at));
         body.append(row);
       });
     } catch (error) {
-      body.replaceChildren();
-      const row = document.createElement("tr");
-      const cell = addCell(row, `Login history लोड भएन: ${readableError(error)}`, "empty-cell");
-      cell.colSpan = 6;
-      body.append(row);
+      if (isAbort(error)) return;
+      renderEmptyRow(body, `Login history लोड भएन: ${readableError(error)}`, 6);
+      return false;
     }
   }
-  $("#login-status-filter").addEventListener("change", loadLoginHistory);
+  $("#login-status-filter").addEventListener("change", () => {
+    loginHistoryPager.reset();
+    loadLoginHistory();
+  });
 
+  const activityPager = createPager({
+    after: tablePanelOf("#activity-table-body"),
+    label: "Admin activity log",
+    load: () => loadActivityLog(),
+  });
   async function loadActivityLog() {
     const body = $("#activity-table-body");
     try {
-      const result = await apiRequest("/security/activity?limit=50");
+      const result = await apiRequest(`/security/activity?${activityPager.apply(new URLSearchParams())}`);
+      if (activityPager.update(result.pagination)) return loadActivityLog();
       body.replaceChildren();
       if (!result.items.length) {
-        const row = document.createElement("tr");
-        const cell = addCell(row, "Activity log खाली छ।", "empty-cell");
-        cell.colSpan = 6;
-        body.append(row);
+        renderEmptyRow(body, "Activity log खाली छ।", 6);
         return;
       }
       result.items.forEach((entry) => {
@@ -1966,15 +2729,12 @@
         addCell(row, entry.entity_type ? `${entry.entity_type}${entry.entity_id ? ` (${String(entry.entity_id).slice(0, 8)}…)` : ""}` : "—");
         addCell(row, entry.summary || "—");
         addCell(row, entry.ip_address || "—");
-        addCell(row, formatDate(entry.created_at));
+        addCell(row, formatDateTime(entry.created_at));
         body.append(row);
       });
     } catch (error) {
-      body.replaceChildren();
-      const row = document.createElement("tr");
-      const cell = addCell(row, `Activity log लोड भएन: ${readableError(error)}`, "empty-cell");
-      cell.colSpan = 6;
-      body.append(row);
+      renderEmptyRow(body, `Activity log लोड भएन: ${readableError(error)}`, 6);
+      return false;
     }
   }
 
@@ -1985,106 +2745,125 @@
       securityBackups = result.items || [];
       body.replaceChildren();
       if (!securityBackups.length) {
-        const row = document.createElement("tr");
-        const cell = addCell(row, "Backup छैन। नयाँ backup बनाउन 'Create backup' थिच्नुहोस्।", "empty-cell");
-        cell.colSpan = 4;
-        body.append(row);
+        renderEmptyRow(body, "Backup छैन। नयाँ backup बनाउन 'Create backup' थिच्नुहोस्।", 4);
         return;
       }
       securityBackups.forEach((backup) => {
         const row = document.createElement("tr");
         addCell(row, backup.file);
         addCell(row, formatBytes(backup.sizeBytes));
-        addCell(row, formatDate(backup.createdAt));
+        addCell(row, formatDateTime(backup.createdAt));
         const actions = document.createElement("div");
         actions.className = "row-actions";
-        const download = document.createElement("button");
-        download.className = "button secondary";
-        download.type = "button";
-        download.dataset.action = "download-backup";
-        download.dataset.id = backup.file;
-        download.textContent = "Download";
-        const restore = actionButton("Restore", "restore-backup", backup.file, "delete");
+        const download = actionButton("Download", "download-backup", backup.file);
         const del = actionButton("Delete", "delete-backup", backup.file, "delete");
-        actions.append(download, restore, del);
+        actions.append(download);
+        // Restore is Super Admin only on the server; don't offer it to other roles.
+        if (isSuperAdmin()) {
+          actions.append(actionButton("Restore", "restore-backup", backup.file, "delete"));
+        }
+        actions.append(del);
         addCell(row, actions);
         body.append(row);
       });
     } catch (error) {
-      body.replaceChildren();
-      const row = document.createElement("tr");
-      const cell = addCell(row, `Backups लोड भएन: ${readableError(error)}`, "empty-cell");
-      cell.colSpan = 4;
-      body.append(row);
+      renderEmptyRow(body, `Backups लोड भएन: ${readableError(error)}`, 4);
+      return false;
     }
   }
 
-  $("#create-backup").addEventListener("click", async (event) => {
+  $("#create-backup").addEventListener("click", (event) => {
     event.preventDefault();
-    showNotice($("#security-message"), "Backup बनाइँदैछ…");
-    try {
-      const result = await apiRequest("/security/backups", { method: "POST", body: JSON.stringify({}) });
-      await loadBackups();
-      showNotice($("#security-message"), `Backup सेभ भयो: ${result.item.file}`, true);
-    } catch (error) {
-      showNotice($("#security-message"), `Backup बन्न भएन: ${readableError(error)}`);
-    }
+    return runBusy(event.currentTarget, async () => {
+      showNotice($("#security-message"), "Backup बनाइँदैछ…");
+      try {
+        const result = await apiRequest("/security/backups", { method: "POST", body: JSON.stringify({}) });
+        await loadBackups();
+        showNotice($("#security-message"), `Backup सेभ भयो: ${result.item.file}`, true);
+      } catch (error) {
+        showNotice($("#security-message"), `Backup बन्न भएन: ${readableError(error)}`);
+      }
+    });
   });
 
   $("#backups-table-body").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
+    const file = button.dataset.id;
     if (button.dataset.action === "download-backup") {
-      try {
-        const headers = new Headers();
-        if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-        const response = await fetch(`${apiBase}/security/backups/${encodeURIComponent(button.dataset.id)}`, { headers });
-        if (!response.ok) throw new Error(`Download failed (${response.status})`);
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = button.dataset.id;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-      } catch (error) {
-        showNotice($("#security-message"), `Download भएन: ${readableError(error)}`);
-      }
+      await runBusy(button, async () => {
+        try {
+          await downloadFile(`/security/backups/${encodeURIComponent(file)}`, file);
+        } catch (error) {
+          showNotice($("#security-message"), `Download भएन: ${readableError(error)}`);
+        }
+      });
     } else if (button.dataset.action === "restore-backup") {
-      if (!window.confirm(`"${button.dataset.id}" बाट database restore गर्ने? वर्तमान data मेटिनेछ।`)) return;
-      showNotice($("#security-message"), "Restore गरिँदैछ…");
-      try {
-        await apiRequest("/security/backups/restore", { method: "POST", body: JSON.stringify({ file: button.dataset.id }) });
-        showNotice($("#security-message"), "Database restore भयो।", true);
-      } catch (error) {
-        showNotice($("#security-message"), `Restore भएन: ${readableError(error)}`);
+      // Typed confirmation: restore overwrites the entire live database.
+      const typed = await askDialog({
+        title: "Database restore",
+        message: `"${file}" बाट database restore गर्ने? वर्तमान data मेटिनेछ र फिर्ता गर्न सकिँदैन।`,
+        confirmLabel: "Restore गर्नुहोस्",
+        tone: "danger",
+        input: {
+          label: "पुष्टि गर्न backup file को नाम टाइप गर्नुहोस्",
+          hint: file,
+          autocomplete: "off",
+          validate: (value) => (value === file ? "" : "File को नाम ठ्याक्कै मिलेन।"),
+        },
+      });
+      if (typed !== file) {
+        showNotice($("#security-message"), "Restore रद्द गरियो।");
+        return;
       }
+      await runBusy(button, async () => {
+        showNotice($("#security-message"), "Restore गरिँदैछ…");
+        try {
+          await apiRequest("/security/backups/restore", { method: "POST", body: JSON.stringify({ file }) });
+          showNotice($("#security-message"), "Database restore भयो।", true);
+          // Every module's data may have changed.
+          await initializeDashboard();
+        } catch (error) {
+          showNotice($("#security-message"), /super admin|forbidden|permission/i.test(String(error?.message))
+            ? "Restore भएन: Database restore Super Admin ले मात्र गर्न सक्छ।"
+            : `Restore भएन: ${readableError(error)}`);
+        }
+      });
     } else if (button.dataset.action === "delete-backup") {
-      if (!window.confirm(`"${button.dataset.id}" मेटाउने?`)) return;
-      try {
-        await apiRequest(`/security/backups/${encodeURIComponent(button.dataset.id)}`, { method: "DELETE" });
-        await loadBackups();
-        showNotice($("#security-message"), "Backup मेटियो।", true);
-      } catch (error) {
-        showNotice($("#security-message"), `Backup मेट्न भएन: ${readableError(error)}`);
-      }
+      if (!await confirmAction({
+        title: "Backup मेटाउने",
+        message: `"${file}" मेटाउने? यो कार्य फिर्ता गर्न सकिँदैन।`,
+        confirmLabel: "मेटाउनुहोस्",
+        tone: "danger",
+      })) return;
+      await runBusy(button, async () => {
+        try {
+          await apiRequest(`/security/backups/${encodeURIComponent(file)}`, { method: "DELETE" });
+          await loadBackups();
+          showNotice($("#security-message"), "Backup मेटियो।", true);
+        } catch (error) {
+          showNotice($("#security-message"), `Backup मेट्न भएन: ${readableError(error)}`);
+        }
+      });
     }
   });
 
   async function loadActivitySecurity() {
+    if (!can("security.manage")) return;
     showNotice($("#security-message"), "Activity & security लोड हुँदैछ…");
-    await Promise.all([
+    const results = await Promise.all([
       loadSecurityOverview(),
       loadSecuritySessions(),
       loadLoginHistory(),
       loadActivityLog(),
       loadBackups(),
     ]);
-    showNotice($("#security-message"), "Activity & security ताजा छ।", true);
+    if (results.includes(false)) {
+      showNotice($("#security-message"), "केही security data लोड भएन (अनुमति वा सर्भर त्रुटि)। तलका तालिका हेर्नुहोस्।");
+    } else {
+      showNotice($("#security-message"), "Activity & security ताजा छ।", true);
+    }
   }
-  $("#refresh-security").addEventListener("click", loadActivitySecurity);
 
   const accountCategoryLabels = {
     public: "User",
@@ -2094,24 +2873,30 @@
     staff: "Admin",
   };
 
+  const accountsPager = createPager({
+    after: tablePanelOf("#users-table-body"),
+    label: "Accounts",
+    load: () => loadAccounts(),
+  });
   async function loadAccounts() {
-    const params = new URLSearchParams({
+    if (!can("users.manage")) return;
+    const params = accountsPager.apply(new URLSearchParams({
       category: $("#users-category-filter").value,
       status: $("#users-status-filter").value,
       search: $("#users-search").value.trim(),
-      page: String(accountPage),
-      limit: "50",
-    });
+    }));
     showNotice($("#users-message"), "Accounts लोड हुँदैछन्…");
+    const { signal } = startLoad("accounts");
     try {
-      const response = await apiRequest(`/users?${params}`);
+      const response = await apiRequest(`/users?${params}`, { signal });
+      // A mutation can empty the last page; step back instead of showing an empty page.
+      if (accountsPager.update(response.pagination)) return loadAccounts();
       accountItems = response.items;
-      accountPages = response.pagination.pages;
       renderAccounts();
-      showNotice($("#users-message"), `${response.pagination.total} account भेटिए।`, true);
+      showNotice($("#users-message"), `${countLabel(response, "account")} भेटिए।`, true);
     } catch (error) {
+      if (isAbort(error)) return;
       accountItems = [];
-      accountPages = 0;
       renderAccounts();
       showNotice($("#users-message"), `Account management उपलब्ध भएन: ${readableError(error)}`);
     }
@@ -2121,10 +2906,7 @@
     const body = $("#users-table-body");
     body.replaceChildren();
     if (!accountItems.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, "यो filter मा account भेटिएन।", "empty-cell");
-      cell.colSpan = 5;
-      body.append(row);
+      renderEmptyRow(body, "यो filter मा account भेटिएन।", 5);
     }
 
     accountItems.forEach((account) => {
@@ -2151,17 +2933,18 @@
         saveType.type = "button";
         saveType.className = "row-action";
         saveType.textContent = "सेभ";
-        saveType.addEventListener("click", async () => {
+        saveType.addEventListener("click", () => runBusy(saveType, async () => {
           try {
             await apiRequest(`/users/${account.id}/business-type`, {
               method: "PATCH",
               body: JSON.stringify({ businessType: select.value }),
             });
+            notify("Account प्रकार सेभ भयो।");
             await loadAccounts();
           } catch (error) {
             showNotice($("#users-message"), readableError(error));
           }
-        });
+        }));
         typeCell.append(select, saveType);
       } else {
         typeCell.textContent = accountCategoryLabels[account.account_type] || account.account_type;
@@ -2175,7 +2958,7 @@
       statusCell.append(statusBadge);
       row.append(statusCell);
 
-      addCell(row, account.created_at ? new Date(account.created_at).toLocaleDateString() : "—");
+      addCell(row, formatDate(account.created_at));
 
       const actionsCell = document.createElement("td");
       const actions = document.createElement("div");
@@ -2185,27 +2968,39 @@
       resetPassword.className = "row-action";
       resetPassword.textContent = "Password reset";
       resetPassword.addEventListener("click", async () => {
-        const temporaryPassword = window.prompt("नयाँ अस्थायी password (कम्तीमा १२ अक्षर):");
+        const temporaryPassword = await askDialog({
+          title: "Password reset",
+          message: `${account.full_name} का लागि नयाँ अस्थायी password राख्नुहोस्। Reset पछि यो account का सबै session बन्द हुन्छन्।`,
+          confirmLabel: "Password reset गर्नुहोस्",
+          input: {
+            label: "नयाँ अस्थायी password",
+            type: "password",
+            autocomplete: "new-password",
+            // Matches the backend validator: 12+ characters and at most 72 UTF-8 bytes (bcrypt limit).
+            minLength: 12,
+            hint: "कम्तीमा १२ अक्षर; बढीमा ७२ bytes।",
+            trim: false,
+            validate: (value) => (value.length >= 12 && new TextEncoder().encode(value).length <= 72
+              ? ""
+              : "Password कम्तीमा १२ अक्षर र ७२ bytes भन्दा कम हुनुपर्छ।"),
+          },
+        });
         if (temporaryPassword === null) return;
-        if (temporaryPassword.length < 12 || temporaryPassword.length > 72) {
-          showNotice($("#users-message"), "Password १२ देखि ७२ अक्षरसम्म हुनुपर्छ।");
-          return;
-        }
-        try {
-          await apiRequest(`/users/${account.id}/password`, {
-            method: "PATCH",
-            body: JSON.stringify({ temporaryPassword }),
-          });
-          if (account.id === currentUser?.id) {
-            accessToken = "";
-            sessionStorage.removeItem(tokenKey);
-            showLogin("Password reset भयो। नयाँ password प्रयोग गरेर फेरि लगइन गर्नुहोस्।");
-            return;
+        await runBusy(resetPassword, async () => {
+          try {
+            await apiRequest(`/users/${account.id}/password`, {
+              method: "PATCH",
+              body: JSON.stringify({ temporaryPassword }),
+            });
+            if (account.id === currentUser?.id) {
+              endSession("Password reset भयो। नयाँ password प्रयोग गरेर फेरि लगइन गर्नुहोस्।");
+              return;
+            }
+            showNotice($("#users-message"), "Password reset भयो र सबै session बन्द गरिए।", true);
+          } catch (error) {
+            showNotice($("#users-message"), readableError(error));
           }
-          showNotice($("#users-message"), "Password reset भयो र सबै session बन्द गरिए।", true);
-        } catch (error) {
-          showNotice($("#users-message"), readableError(error));
-        }
+        });
       });
 
       const toggleStatus = document.createElement("button");
@@ -2214,59 +3009,49 @@
       toggleStatus.textContent = account.is_active ? "Block / Deactivate" : "Activate";
       toggleStatus.addEventListener("click", async () => {
         const nextStatus = !account.is_active;
+        const isSelf = account.id === currentUser?.id;
         const confirmation = nextStatus
           ? `के ${account.full_name} को account सक्रिय गर्ने?`
-          : `के ${account.full_name} को account block/deactivate गर्ने? यसले सबै login session बन्द गर्छ।`;
-        if (!window.confirm(confirmation)) return;
-        try {
-          await apiRequest(`/users/${account.id}/status`, {
-            method: "PATCH",
-            body: JSON.stringify({ isActive: nextStatus }),
-          });
-          await loadAccounts();
-        } catch (error) {
-          showNotice($("#users-message"), readableError(error));
-        }
+          : `के ${account.full_name} को account block/deactivate गर्ने? यसले सबै login session बन्द गर्छ।${isSelf ? " यो तपाईंकै account हो — तपाईं तुरुन्त logout हुनुहुनेछ।" : ""}`;
+        if (!await confirmAction({
+          title: nextStatus ? "Account सक्रिय गर्ने" : "Account block / deactivate",
+          message: confirmation,
+          confirmLabel: nextStatus ? "Activate" : "Block / Deactivate",
+          tone: nextStatus ? "default" : "danger",
+        })) return;
+        await runBusy(toggleStatus, async () => {
+          try {
+            await apiRequest(`/users/${account.id}/status`, {
+              method: "PATCH",
+              body: JSON.stringify({ isActive: nextStatus }),
+            });
+            if (isSelf && !nextStatus) {
+              endSession("तपाईंको account deactivate गरियो।");
+              return;
+            }
+            notify(nextStatus ? "Account सक्रिय गरियो।" : "Account block गरियो।");
+            await loadAccounts();
+          } catch (error) {
+            showNotice($("#users-message"), readableError(error));
+          }
+        });
       });
       actions.append(resetPassword, toggleStatus);
       actionsCell.append(actions);
       row.append(actionsCell);
       body.append(row);
     });
-
-    $("#users-pagination-label").textContent = accountPages
-      ? `Page ${accountPage} / ${accountPages}`
-      : "कुनै account छैन";
-    $("#users-page-prev").disabled = accountPage <= 1;
-    $("#users-page-next").disabled = accountPage >= accountPages;
   }
 
-  let accountSearchTimer;
-  $("#users-search").addEventListener("input", () => {
-    clearTimeout(accountSearchTimer);
-    accountSearchTimer = setTimeout(() => {
-      accountPage = 1;
-      loadAccounts();
-    }, 250);
-  });
+  $("#users-search").addEventListener("input", debounce(() => {
+    accountsPager.reset();
+    loadAccounts();
+  }, 250));
   ["users-category-filter", "users-status-filter"].forEach((id) => {
     $(`#${id}`).addEventListener("change", () => {
-      accountPage = 1;
+      accountsPager.reset();
       loadAccounts();
     });
-  });
-  $("#refresh-users").addEventListener("click", loadAccounts);
-  $("#users-page-prev").addEventListener("click", () => {
-    if (accountPage > 1) {
-      accountPage -= 1;
-      loadAccounts();
-    }
-  });
-  $("#users-page-next").addEventListener("click", () => {
-    if (accountPage < accountPages) {
-      accountPage += 1;
-      loadAccounts();
-    }
   });
 
   function addCell(row, value, className = "") {
@@ -2298,12 +3083,10 @@
     });
     body.replaceChildren();
     if (!filtered.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, newsItems.length ? "फिल्टरसँग मिल्ने समाचार भेटिएन।" : "समाचार भेटिएन।", "empty-cell");
-      cell.colSpan = 6;
-      body.append(row);
+      renderEmptyRow(body, newsItems.length ? `फिल्टरसँग मिल्ने समाचार भेटिएन।${search ? searchScopeNote : ""}` : "समाचार भेटिएन।", 6);
       return;
     }
+    const canPublish = can("news.publish");
     filtered.forEach((item) => {
       const row = document.createElement("tr");
       const title = document.createElement("strong");
@@ -2326,25 +3109,39 @@
         tags.append(pill);
       });
       addCell(row, tags);
-      addCell(row, item.updated_at ? new Date(item.updated_at).toLocaleDateString() : "—");
+      addCell(row, formatDate(item.updated_at));
       const actions = document.createElement("div");
       actions.className = "row-actions";
       actions.append(actionButton("Edit", "edit-news", item.id), actionButton("Delete", "delete-news", item.id, "delete"));
-      if (item.status !== "published") actions.append(actionButton("Publish", "publish-news", item.id));
-      else actions.append(actionButton("Unpublish", "unpublish-news", item.id));
+      // Publishing / unpublishing needs news.publish on the server.
+      if (canPublish) {
+        if (item.status !== "published") actions.append(actionButton("Publish", "publish-news", item.id));
+        else actions.append(actionButton("Unpublish", "unpublish-news", item.id));
+      }
       addCell(row, actions);
       body.append(row);
     });
   }
 
+  const newsPager = createPager({
+    after: tablePanelOf("#news-table-body"),
+    label: "समाचार",
+    load: () => loadNews(),
+  });
   async function loadNews() {
+    if (!can("news.edit")) return;
     showNotice($("#news-message"), "समाचार लोड हुँदैछ…");
+    const params = newsPager.apply(new URLSearchParams());
+    if ($("#news-status-filter").value) params.set("status", $("#news-status-filter").value);
+    const { signal } = startLoad("news");
     try {
-      const result = await apiRequest("/content/news?limit=100");
+      const result = await apiRequest(`/content/news?${params}`, { signal });
+      if (newsPager.update(result.pagination)) return loadNews();
       newsItems = result.items;
       renderNewsTable();
-      showNotice($("#news-message"), `${result.pagination.total} समाचार`, true);
+      showNotice($("#news-message"), countLabel(result, "समाचार"), true);
     } catch (error) {
+      if (isAbort(error)) return;
       newsItems = [];
       renderNewsTable();
       showNotice($("#news-message"), `समाचार लोड भएन: ${readableError(error)}`);
@@ -2364,9 +3161,10 @@
       newsImagePreviewObjectUrl = null;
     }
     newsImagePreviewImage.removeAttribute("src");
-    newsImagePreview.hidden = !url;
-    if (!url) return;
-    newsImagePreviewImage.src = url;
+    const previewUrl = safeUrl(url);
+    newsImagePreview.hidden = !previewUrl;
+    if (!previewUrl) return;
+    newsImagePreviewImage.src = previewUrl;
     if (isObjectUrl) newsImagePreviewObjectUrl = url;
   }
   newsDialog.addEventListener("close", () => showNewsImagePreview(""));
@@ -2405,11 +3203,17 @@
     newsForm.elements.is_featured.checked = Boolean(item?.is_featured);
     newsForm.elements.is_breaking.checked = Boolean(item?.is_breaking);
     newsForm.elements.ai_generated.checked = Boolean(item?.ai_generated);
-    if (item?.scheduled_at) {
-      const scheduledDate = new Date(item.scheduled_at);
-      const localScheduledDate = new Date(scheduledDate.getTime() - scheduledDate.getTimezoneOffset() * 60_000);
-      newsForm.elements.scheduled_at.value = localScheduledDate.toISOString().slice(0, 16);
-    }
+    if (item?.scheduled_at) newsForm.elements.scheduled_at.value = toDateTimeInputValue(item.scheduled_at);
+    // Without news.publish / news.review the server rejects a new live status or review verdict;
+    // keep the article's current value selectable so an unchanged save still works.
+    const currentStatus = newsForm.elements.status.value;
+    [...newsForm.elements.status.options].forEach((option) => {
+      option.disabled = !can("news.publish") && !["draft", "pending", currentStatus].includes(option.value);
+    });
+    const currentReview = newsForm.elements.ai_review_status.value;
+    [...newsForm.elements.ai_review_status.options].forEach((option) => {
+      option.disabled = !can("news.review") && !["unreviewed", currentReview].includes(option.value);
+    });
     newsDialog.showModal();
   }
 
@@ -2475,27 +3279,36 @@
       showNotice($("#article-form-message"), "Scheduled status का लागि प्रकाशन समय छान्नुहोस्।");
       return;
     }
-    const saveButton = newsForm.querySelector('button[type="submit"]');
-    saveButton.disabled = true;
-    try {
-      if (imageFile) {
-        showNotice($("#article-form-message"), "तस्बिर अपलोड हुँदैछ…");
-        const uploadForm = new FormData();
-        uploadForm.append("file", imageFile);
-        const uploadedImage = await apiRequest("/files/news", { method: "POST", body: uploadForm });
-        if (!uploadedImage.url) throw new Error("Uploaded image URL was not returned by the server");
-        payload.image_url = uploadedImage.url;
+    // The backend demands news.publish / news.review whenever status / an approved review is in the body,
+    // so leave unchanged values out on edit; otherwise writers without those permissions can never save.
+    const original = editingNewsId ? newsItems.find((news) => news.id === editingNewsId) : null;
+    if (original && payload.status === original.status) delete payload.status;
+    if (original && payload.ai_review_status === (original.ai_review_status || "unreviewed")) delete payload.ai_review_status;
+    await runBusy(newsForm, async () => {
+      try {
+        if (imageFile) {
+          showNotice($("#article-form-message"), "तस्बिर अपलोड हुँदैछ…");
+          const uploadForm = new FormData();
+          uploadForm.append("file", imageFile);
+          const uploadedImage = await apiRequest("/files/news", { method: "POST", body: uploadForm });
+          if (!uploadedImage.url) throw new Error("Uploaded image URL was not returned by the server");
+          payload.image_url = uploadedImage.url;
+          // Keep the uploaded URL so a retry after a failed save does not upload the file again.
+          newsImageFile.value = "";
+          newsImageUrl.value = uploadedImage.url;
+        }
+        showNotice($("#article-form-message"), "सेभ हुँदैछ…");
+        const path = editingNewsId ? `/content/news/${editingNewsId}` : "/content/news";
+        const result = await apiRequest(path, { method: editingNewsId ? "PUT" : "POST", body: JSON.stringify(payload) });
+        // A retry after a partial failure must update the created article, not create a duplicate.
+        if (!editingNewsId && result?.item?.id) editingNewsId = result.item.id;
+        newsDialog.close();
+        notify("समाचार सेभ भयो।");
+        await Promise.all([loadNews(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#article-form-message"), readableError(error));
       }
-      showNotice($("#article-form-message"), "सेभ हुँदैछ…");
-      const path = editingNewsId ? `/content/news/${editingNewsId}` : "/content/news";
-      await apiRequest(path, { method: editingNewsId ? "PUT" : "POST", body: JSON.stringify(payload) });
-      newsDialog.close();
-      await Promise.all([loadNews(), loadOverview()]);
-    } catch (error) {
-      showNotice($("#article-form-message"), readableError(error));
-    } finally {
-      saveButton.disabled = false;
-    }
+    });
   });
 
   $("#news-table-body").addEventListener("click", async (event) => {
@@ -2508,27 +3321,46 @@
       return;
     }
     if (button.dataset.action === "delete-news") {
-      if (!window.confirm(`"${item.title}" हटाउने? यो कार्य फिर्ता गर्न सकिँदैन।`)) return;
+      if (!await confirmAction({
+        title: "समाचार हटाउने",
+        message: `"${item.title}" हटाउने? यो कार्य फिर्ता गर्न सकिँदैन।`,
+        confirmLabel: "हटाउनुहोस्",
+        tone: "danger",
+      })) return;
+      await runBusy(button, async () => {
+        try {
+          await apiRequest(`/content/news/${item.id}`, { method: "DELETE" });
+          notify("समाचार हटाइयो।");
+          await Promise.all([loadNews(), loadOverview()]);
+        } catch (error) {
+          showNotice($("#news-message"), readableError(error));
+        }
+      });
+      return;
+    }
+    const status = button.dataset.action === "publish-news" ? "published" : "draft";
+    if (status === "draft" && !await confirmAction({
+      title: "Unpublish",
+      message: `"${item.title}" लाई website बाट हटाएर draft बनाउने?`,
+      confirmLabel: "Unpublish गर्नुहोस्",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
       try {
-        await apiRequest(`/content/news/${item.id}`, { method: "DELETE" });
+        await apiRequest(`/content/news/${item.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+        notify(status === "published" ? "समाचार प्रकाशित भयो।" : "समाचार unpublish भयो।");
         await Promise.all([loadNews(), loadOverview()]);
       } catch (error) {
         showNotice($("#news-message"), readableError(error));
       }
-      return;
-    }
-    const status = button.dataset.action === "publish-news" ? "published" : "draft";
-    try {
-      await apiRequest(`/content/news/${item.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
-      await Promise.all([loadNews(), loadOverview()]);
-    } catch (error) {
-      showNotice($("#news-message"), readableError(error));
-    }
+    });
   });
-  $("#news-search").addEventListener("input", renderNewsTable);
-  $("#news-status-filter").addEventListener("change", renderNewsTable);
-  $("#refresh-news").addEventListener("click", loadNews);
-  $("#refresh-overview").addEventListener("click", loadOverview);
+  $("#news-search").addEventListener("input", debounce(renderNewsTable, 150));
+  // Status is filtered on the server so it covers every page, not just the loaded one.
+  $("#news-status-filter").addEventListener("change", () => {
+    newsPager.reset();
+    loadNews();
+  });
 
   const recordDialog = $("#record-dialog");
   const recordForm = $("#record-form");
@@ -2564,7 +3396,7 @@
     recordFields.replaceChildren();
     recordFieldDefinitions[module].forEach(([name, label, type, required, options]) => {
       const wrapper = document.createElement("label");
-      wrapper.textContent = label;
+      wrapper.textContent = required ? `${label} *` : label;
       let input;
       if (type === "textarea") {
         input = document.createElement("textarea");
@@ -2580,10 +3412,16 @@
       } else {
         input = document.createElement("input");
         input.type = type;
+        if (type === "number") {
+          input.min = "0";
+          input.step = "0.01";
+        }
       }
       input.name = name;
       if (required) input.required = true;
       if (type === "checkbox") input.checked = Boolean(item[name]);
+      // closes_at may arrive as an ISO timestamp; <input type="date"> needs YYYY-MM-DD or it silently blanks.
+      else if (type === "date") input.value = toDateInputValue(item[name]);
       else if (item[name] != null) input.value = item[name];
       wrapper.append(input);
       recordFields.append(wrapper);
@@ -2608,21 +3446,29 @@
     const payload = {};
     fields.forEach(([name, , type]) => {
       const input = recordForm.elements[name];
+      const value = type === "checkbox" ? "" : input.value.trim();
       if (type === "checkbox") payload[name] = input.checked;
-      else payload[name] = input.value.trim() || null;
-      if (type === "number" && input.value) payload[name] = Number(input.value);
+      // description/requirements are non-nullable strings in the content validator: send "" not null.
+      else if (type === "textarea") payload[name] = value;
+      // A null price is coerced to 0 by the backend, so omit a blank number instead of zeroing it.
+      else if (type === "number") { if (value) payload[name] = Number(value); }
+      else payload[name] = value || null;
     });
+    const { module, id } = editingRecord;
     showNotice($("#record-form-message"), "सेभ हुँदैछ…");
-    try {
-      await apiRequest(`/content/${editingRecord.module}/${editingRecord.id}`, {
-        method: "PUT",
-        body: JSON.stringify(payload),
-      });
-      recordDialog.close();
-      await loadContentModule(editingRecord.module);
-    } catch (error) {
-      showNotice($("#record-form-message"), readableError(error));
-    }
+    await runBusy(recordForm, async () => {
+      try {
+        await apiRequest(`/content/${module}/${id}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        recordDialog.close();
+        notify("रेकर्ड सेभ भयो।");
+        await Promise.all([loadContentModule(module), loadOverview()]);
+      } catch (error) {
+        showNotice($("#record-form-message"), readableError(error));
+      }
+    });
   });
 
   function renderManagedContent(module) {
@@ -2640,10 +3486,7 @@
     });
     body.replaceChildren();
     if (!filtered.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, rows.length ? "खोज/फिल्टरसँग मिल्ने रेकर्ड छैन।" : "रेकर्ड भेटिएन।", "empty-cell");
-      cell.colSpan = module === "jobs" ? 5 : 6;
-      body.append(row);
+      renderEmptyRow(body, rows.length ? `खोज/फिल्टरसँग मिल्ने रेकर्ड छैन।${search ? searchScopeNote : ""}` : "रेकर्ड भेटिएन।", module === "jobs" ? 5 : 6);
       return;
     }
     filtered.forEach((item) => {
@@ -2656,7 +3499,7 @@
       if (item.is_featured) {
         const tag = document.createElement("small");
         tag.className = "article-meta";
-        tag.textContent = "★ Featured";
+        tag.innerHTML = `${iconMarkup("star")} Featured`;
         title.append(tag);
       }
       addCell(row, title);
@@ -2691,16 +3534,29 @@
     });
   }
 
+  const contentModulePermission = { jobs: "jobs.moderate", marketplace: "buysell.moderate" };
+  const contentPagers = {
+    jobs: createPager({ after: tablePanelOf("#jobs-table-body"), label: "Vacancies", load: () => loadContentModule("jobs") }),
+    marketplace: createPager({ after: tablePanelOf("#marketplace-table-body"), label: "Buy & Sell listings", load: () => loadContentModule("marketplace") }),
+  };
   async function loadContentModule(module) {
+    if (!can(contentModulePermission[module])) return;
     const message = $(`#${module === "jobs" ? "jobs" : "marketplace"}-message`);
     showNotice(message, "रेकर्ड लोड हुँदैछ…");
+    const pager = contentPagers[module];
+    const params = pager.apply(new URLSearchParams());
+    const status = $(`#${module}-status-filter`).value;
+    if (status) params.set("status", status);
+    const { signal } = startLoad(`content-${module}`);
     try {
-      const result = await apiRequest(`/content/${module}?limit=100`);
+      const result = await apiRequest(`/content/${module}?${params}`, { signal });
+      if (pager.update(result.pagination)) return loadContentModule(module);
       if (module === "jobs") jobItems = result.items;
       else marketplaceItems = result.items;
       renderManagedContent(module);
-      showNotice(message, `${result.pagination.total} रेकर्ड`, true);
+      showNotice(message, countLabel(result, "रेकर्ड"), true);
     } catch (error) {
+      if (isAbort(error)) return;
       if (module === "jobs") jobItems = [];
       else marketplaceItems = [];
       renderManagedContent(module);
@@ -2719,10 +3575,7 @@
     });
     body.replaceChildren();
     if (!filtered.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, directoryItems.length ? "खोज/फिल्टरसँग मिल्ने listing भेटिएन।" : "Business listing उपलब्ध छैन।", "empty-cell");
-      cell.colSpan = 7;
-      body.append(row);
+      renderEmptyRow(body, directoryItems.length ? `खोज/फिल्टरसँग मिल्ने listing भेटिएन।${search ? searchScopeNote : ""}` : "Business listing उपलब्ध छैन।", 7);
       return;
     }
     filtered.forEach((item) => {
@@ -2760,11 +3613,11 @@
         ["भुक्तानी विधि", item.wallet_payment_method],
         ["Wallet transaction ref", item.wallet_payment_reference],
         ["आन्तरिक payment ref", item.payment_ref],
-        ["भुक्तानी रकम", item.payment_amount > 0 ? `NPR ${item.payment_amount}` : "शुल्क तोक्न बाँकी"],
+        ["भुक्तानी रकम", Number(item.payment_amount) > 0 ? formatAmount(item.payment_amount) : "शुल्क तोक्न बाँकी"],
         ["भुक्तानी सन्दर्भ", item.payment_reference],
         ["विशेषता", Array.isArray(item.highlights) ? item.highlights.join(", ") : ""],
         ["काम गर्ने समय", item.working_hours],
-        ["सेवा/उत्पादन", products.map((product) => `${product.name}: ${product.description}${product.price ? ` (${product.price})` : ""}`).join("; ")],
+        ["सेवा/उत्पादन", products.filter(Boolean).map((product) => `${product.name || "—"}${product.description ? `: ${product.description}` : ""}${product.price ? ` (${product.price})` : ""}`).join("; ")],
         ["फोन / इमेल", [item.phone, item.secondary_phone, item.email].filter(Boolean).join(" / ")],
         ["वेबसाइट", item.website],
         ["ठेगाना", item.physical_address || [item.city, item.province].filter(Boolean).join(", ")],
@@ -2777,7 +3630,7 @@
         profileDetails.append(line);
       });
       [item.logo_url, item.cover_image_url, ...(Array.isArray(item.gallery_images) ? item.gallery_images : []),
-        ...products.map((product) => product.image_url)].filter(Boolean).forEach((url) => {
+        ...products.map((product) => product?.image_url)].map(safeUrl).filter(Boolean).forEach((url) => {
         const image = document.createElement("img");
         image.src = url;
         image.alt = `${item.business_name} image`;
@@ -2816,14 +3669,25 @@
     });
   }
 
+  const directoryPager = createPager({
+    after: tablePanelOf("#directory-table-body"),
+    label: "Business listings",
+    load: () => loadDirectoryListings(),
+  });
   async function loadDirectoryListings() {
+    if (!can("directory.moderate")) return;
     showNotice($("#directory-message"), "Business listings लोड हुँदैछन्…");
+    const params = directoryPager.apply(new URLSearchParams());
+    if ($("#directory-status-filter").value) params.set("status", $("#directory-status-filter").value);
+    const { signal } = startLoad("directory");
     try {
-      const result = await apiRequest("/content/directory?limit=100");
+      const result = await apiRequest(`/content/directory?${params}`, { signal });
+      if (directoryPager.update(result.pagination)) return loadDirectoryListings();
       directoryItems = result.items;
       renderDirectoryListings();
-      showNotice($("#directory-message"), `${result.pagination.total} business listing`, true);
+      showNotice($("#directory-message"), countLabel(result, "business listing"), true);
     } catch (error) {
+      if (isAbort(error)) return;
       directoryItems = [];
       renderDirectoryListings();
       showNotice($("#directory-message"), `Business listings लोड भएन: ${readableError(error)}`);
@@ -2836,19 +3700,30 @@
     const item = directoryItems.find((entry) => entry.id === button.dataset.id);
     if (!item) return;
     const status = button.dataset.action === "approve-directory" ? "published" : "rejected";
-    try {
-      await apiRequest(`/content/directory/${item.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
-      await loadDirectoryListings();
-    } catch (error) {
-      showNotice($("#directory-message"), `Listing update भएन: ${readableError(error)}`);
-    }
+    if (status === "rejected" && !await confirmAction({
+      title: "Listing reject",
+      message: `"${item.business_name}" listing reject गर्ने? व्यवसायलाई email सूचना जान सक्छ।`,
+      confirmLabel: "Reject गर्नुहोस्",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
+      try {
+        await apiRequest(`/content/directory/${item.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        });
+        notify(status === "published" ? "Listing प्रकाशित भयो।" : "Listing reject गरियो।");
+        await Promise.all([loadDirectoryListings(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#directory-message"), `Listing update भएन: ${readableError(error)}`);
+      }
+    });
   });
-  $("#refresh-directory").addEventListener("click", loadDirectoryListings);
-  $("#directory-search").addEventListener("input", renderDirectoryListings);
-  $("#directory-status-filter").addEventListener("change", renderDirectoryListings);
+  $("#directory-search").addEventListener("input", debounce(renderDirectoryListings, 150));
+  $("#directory-status-filter").addEventListener("change", () => {
+    directoryPager.reset();
+    loadDirectoryListings();
+  });
 
   async function updateManagedContent(module, id, payload) {
     await apiRequest(`/content/${module}/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
@@ -2870,13 +3745,21 @@
       return;
     }
     if (action === "delete-marketplace") {
-      if (!window.confirm(`"${item.title}" हटाउने? यो कार्य फिर्ता गर्न सकिँदैन।`)) return;
-      try {
-        await apiRequest(`/content/marketplace/${item.id}`, { method: "DELETE" });
-        await Promise.all([loadContentModule("marketplace"), loadOverview()]);
-      } catch (error) {
-        showNotice($("#marketplace-message"), readableError(error));
-      }
+      if (!await confirmAction({
+        title: "Listing हटाउने",
+        message: `"${item.title}" हटाउने? यो कार्य फिर्ता गर्न सकिँदैन।`,
+        confirmLabel: "हटाउनुहोस्",
+        tone: "danger",
+      })) return;
+      await runBusy(button, async () => {
+        try {
+          await apiRequest(`/content/marketplace/${item.id}`, { method: "DELETE" });
+          notify("Listing हटाइयो।");
+          await Promise.all([loadContentModule("marketplace"), loadOverview()]);
+        } catch (error) {
+          showNotice($("#marketplace-message"), readableError(error));
+        }
+      });
       return;
     }
     const status = action.startsWith("approve-") ? "published"
@@ -2884,13 +3767,21 @@
         : action === "close-job" ? "closed"
           : action === "sold-listing" ? "sold"
             : action === "available-listing" ? "published" : null;
-    if (status) {
+    if (!status) return;
+    if ((status === "rejected" || status === "closed") && !await confirmAction({
+      title: status === "rejected" ? "Reject" : "Vacancy बन्द",
+      message: `"${item.title}" ${status === "rejected" ? "reject" : "बन्द"} गर्ने?`,
+      confirmLabel: status === "rejected" ? "Reject गर्नुहोस्" : "बन्द गर्नुहोस्",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
       try {
         await updateManagedContent(module, item.id, { status });
+        notify("स्थिति अद्यावधिक भयो।");
       } catch (error) {
         showNotice($(`#${module}-message`), readableError(error));
       }
-    }
+    });
   });
 
   const enquiryTypes = ["job_application", "buy_request", "business_enquiry", "contact", "research"];
@@ -2922,32 +3813,79 @@
     return parts.filter(Boolean).join(" · ");
   }
 
+  const enquiryTypePermission = {
+    job_application: "jobs.moderate",
+    buy_request: "buysell.moderate",
+    business_enquiry: "leads.manage",
+    contact: "leads.manage",
+    research: "research.manage",
+  };
+  function enquiryTypeAllowed(type) {
+    return can(enquiryTypePermission[type]);
+  }
+  // Page N of the inbox = page N of every selected request type, merged newest first.
+  // The page count is the largest of the per-type counts and the total is their sum.
+  const enquiriesPager = createPager({
+    after: tablePanelOf("#enquiries-table-body"),
+    label: "Leads & Enquiries",
+    load: () => loadEnquiries(),
+  });
+  let enquiriesLoadSequence = 0;
   async function loadEnquiries() {
+    const selectedType = $("#enquiry-type-filter").value;
+    const types = (selectedType ? [selectedType] : enquiryTypes).filter(enquiryTypeAllowed);
+    if (!types.length) return;
     showNotice($("#enquiries-message"), "अनुरोध लोड हुँदैछ…");
+    const status = $("#enquiry-status-filter").value;
+    // Keep each page around 100 rows when several types are merged.
+    const perTypeLimit = types.length > 1 ? Math.max(10, Math.floor(100 / types.length)) : PAGE_SIZE;
+    const requestFor = (type) => {
+      const params = enquiriesPager.apply(new URLSearchParams(), perTypeLimit);
+      // Research requests finish as "completed"; the other types as "resolved".
+      if (status) params.set("status", status === "resolved" && type === "research" ? "completed" : status);
+      return apiRequest(`/submissions/${type}?${params}`);
+    };
+    const sequence = ++enquiriesLoadSequence;
     const results = await Promise.allSettled([
-      ...enquiryTypes.map((type) => apiRequest(`/submissions/${type}?limit=100`)),
-      apiRequest("/submissions/contact/assignees"),
+      ...types.map(requestFor),
+      can("leads.manage") ? apiRequest("/submissions/contact/assignees") : Promise.reject(new Error("leads.manage required")),
     ]);
+    // A newer filter/page request started meanwhile: let it render instead.
+    if (sequence !== enquiriesLoadSequence) return;
     enquiryItems = [];
-    let failedTypes = [];
-    enquiryTypes.forEach((type, index) => {
+    const failedTypes = [];
+    let total = 0;
+    let pages = 0;
+    let paginated = false;
+    types.forEach((type, index) => {
       const result = results[index];
       if (result.status === "fulfilled") {
         enquiryItems.push(...result.value.items.map((item) => ({ ...item, requestType: type })));
+        const pagination = result.value.pagination;
+        if (pagination) {
+          paginated = true;
+          total += Number(pagination.total) || 0;
+          pages = Math.max(pages, Number(pagination.pages) || 0);
+        } else {
+          total += result.value.items.length;
+        }
       } else {
         failedTypes.push(enquiryTypeLabels[type]);
       }
     });
-    const assigneesResult = results[enquiryTypes.length];
+    if (enquiriesPager.update(paginated ? { total, pages } : null)) return loadEnquiries();
+    // Show the newest requests first across all types instead of grouped by type.
+    enquiryItems.sort((a, b) => (toDate(b.created_at)?.getTime() || 0) - (toDate(a.created_at)?.getTime() || 0));
+    const assigneesResult = results[types.length];
     enquiryAssignees = assigneesResult.status === "fulfilled" ? assigneesResult.value.items : [];
     enquiryAssigneesAvailable = assigneesResult.status === "fulfilled";
     renderEnquiries();
-    if (failedTypes.length === enquiryTypes.length) {
-      showNotice($("#enquiries-message"), `अनुरोध लोड भएन: ${results[0].reason?.message || "अनुमति भेटिएन"}`);
+    if (failedTypes.length === types.length) {
+      showNotice($("#enquiries-message"), `अनुरोध लोड भएन: ${readableError(results[0].reason, "अनुमति भेटिएन")}`);
     } else if (failedTypes.length) {
-      showNotice($("#enquiries-message"), `${failedTypes.join(", ")} permission का कारण उपलब्ध भएन। देखिएका ${enquiryItems.length} अनुरोध।`);
+      showNotice($("#enquiries-message"), `${failedTypes.join(", ")} उपलब्ध भएन (अनुमति वा सर्भर त्रुटि)। ${total.toLocaleString()} अनुरोध।`);
     } else {
-      showNotice($("#enquiries-message"), `${enquiryItems.length} अनुरोध`, true);
+      showNotice($("#enquiries-message"), `${total.toLocaleString()} अनुरोध`, true);
     }
   }
 
@@ -2970,10 +3908,7 @@
     });
     body.replaceChildren();
     if (!filtered.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, enquiryItems.length ? "खोज/फिल्टरसँग मिल्ने अनुरोध भेटिएन।" : "अनुरोध उपलब्ध छैन।", "empty-cell");
-      cell.colSpan = 7;
-      body.append(row);
+      renderEmptyRow(body, enquiryItems.length ? `खोज/फिल्टरसँग मिल्ने अनुरोध भेटिएन।${search ? searchScopeNote : ""}` : "अनुरोध उपलब्ध छैन।", 7);
       return;
     }
     filtered.forEach((item) => {
@@ -3009,7 +3944,7 @@
       addCell(row, reference);
       addCell(row, `${item.name || "—"}${item.organization ? ` · ${item.organization}` : ""}${item.company_name && item.requestType === "job_application" ? ` · ${item.company_name}` : ""} · ${item.email || "—"}${item.phone ? ` · ${item.phone}` : ""}`);
       addCell(row, enquiryTypeLabels[item.requestType] || item.requestType);
-      addCell(row, item.created_at ? new Date(item.created_at).toLocaleDateString() : "—");
+      addCell(row, formatDate(item.created_at));
       if (assignableTypes.includes(item.requestType)) {
         const followUp = document.createElement("div");
         followUp.className = "enquiry-follow-up";
@@ -3033,7 +3968,8 @@
         followUpDate.type = "date";
         followUpDate.className = "enquiry-follow-up-date";
         followUpDate.setAttribute("aria-label", "Follow-up मिति");
-        followUpDate.value = item.follow_up_at ? String(item.follow_up_at).slice(0, 10) : "";
+        // slice(0, 10) of a UTC timestamp shifted the date by a day for UTC+ timezones and re-saved it one day earlier.
+        followUpDate.value = toDateInputValue(item.follow_up_at);
         const note = document.createElement("textarea");
         note.className = "enquiry-internal-note";
         note.rows = 2;
@@ -3056,6 +3992,8 @@
       select.className = "status-select";
       select.dataset.type = item.requestType;
       select.dataset.id = item.id;
+      select.dataset.previous = item.status;
+      select.setAttribute("aria-label", `${item.reference_code || enquiryTitle(item)} को स्थिति`);
       const options = item.requestType === "research"
         ? ["pending", "in_progress", "completed", "rejected"]
         : ["pending", "in_progress", "resolved", "rejected"];
@@ -3080,17 +4018,29 @@
   $("#enquiries-table-body").addEventListener("change", async (event) => {
     const select = event.target.closest("select.status-select");
     if (!select) return;
-    try {
-      await apiRequest(`/submissions/${select.dataset.type}/${select.dataset.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: select.value }),
-      });
-      await loadNotifications();
-      await loadEnquiries();
-    } catch (error) {
-      showNotice($("#enquiries-message"), readableError(error));
-      await loadEnquiries();
+    // Status changes email the submitter, so confirm before rejecting.
+    if (select.value === "rejected" && !await confirmAction({
+      title: "अनुरोध reject",
+      message: "यो अनुरोध reject गर्ने? पेश गर्नेलाई email सूचना जान सक्छ।",
+      confirmLabel: "Reject गर्नुहोस्",
+      tone: "danger",
+    })) {
+      select.value = select.dataset.previous || "pending";
+      return;
     }
+    await runBusy(select, async () => {
+      try {
+        await apiRequest(`/submissions/${select.dataset.type}/${select.dataset.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: select.value }),
+        });
+        notify("अनुरोधको स्थिति अद्यावधिक भयो।");
+        await Promise.all([loadNotifications(), loadEnquiries()]);
+      } catch (error) {
+        showNotice($("#enquiries-message"), readableError(error));
+        await loadEnquiries();
+      }
+    });
   });
   $("#enquiries-table-body").addEventListener("click", async (event) => {
     const saveButton = event.target.closest("button[data-save-enquiry-followup]");
@@ -3099,85 +4049,60 @@
     if (saveButton) {
       const row = saveButton.closest("tr");
       const [assignee, followUpDate, note] = row.querySelectorAll(".enquiry-assignee, .enquiry-follow-up-date, .enquiry-internal-note");
-      saveButton.disabled = true;
-      try {
-        await apiRequest(`/submissions/${saveButton.dataset.type}/${saveButton.dataset.saveEnquiryFollowup}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            ...(enquiryAssigneesAvailable ? { assigned_staff_id: assignee.value || null } : {}),
-            follow_up_at: followUpDate.value || null,
-            internal_notes: note.value.trim() || null,
-          }),
-        });
-        await loadNotifications();
-        await loadEnquiries();
-        showNotice($("#enquiries-message"), "Assignment र follow-up विवरण सुरक्षित गरियो।", true);
-      } catch (error) {
-        showNotice($("#enquiries-message"), `Follow-up save भएन: ${readableError(error)}`);
-        saveButton.disabled = false;
-      }
+      await runBusy(saveButton, async () => {
+        try {
+          await apiRequest(`/submissions/${saveButton.dataset.type}/${saveButton.dataset.saveEnquiryFollowup}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              ...(enquiryAssigneesAvailable ? { assigned_staff_id: assignee.value || null } : {}),
+              follow_up_at: followUpDate.value || null,
+              internal_notes: note.value.trim() || null,
+            }),
+          });
+          await Promise.all([loadNotifications(), loadEnquiries()]);
+          showNotice($("#enquiries-message"), "Assignment र follow-up विवरण सुरक्षित गरियो।", true);
+        } catch (error) {
+          showNotice($("#enquiries-message"), `Follow-up save भएन: ${readableError(error)}`);
+        }
+      });
       return;
     }
+    // Both downloads previously stayed disabled after a successful download; runBusy re-enables them.
     if (cvButton) {
-      cvButton.disabled = true;
-      try {
-        const cvPath = `/submissions/job_application/${cvButton.dataset.downloadJobCv}/cv`;
-        const requestCv = () => fetch(`${apiBase}${cvPath}`, {
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-          credentials: "include",
-        });
-        let response = await requestCv();
-        if (response.status === 401 && await refreshAccessToken()) response = await requestCv();
-        if (!response.ok) {
-          const error = await jsonBody(response);
-          throw new Error(error.error || `Request failed (${response.status})`);
+      const id = cvButton.dataset.downloadJobCv;
+      await runBusy(cvButton, async () => {
+        try {
+          await downloadFile(`/submissions/job_application/${id}/cv`, `4p-cv-${id}`);
+        } catch (error) {
+          showNotice($("#enquiries-message"), `CV डाउनलोड भएन: ${readableError(error)}`);
         }
-        const disposition = response.headers.get("content-disposition") || "";
-        const matched = disposition.match(/filename="?([^";]+)"?/);
-        const url = URL.createObjectURL(await response.blob());
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = matched ? matched[1] : `4p-cv-${cvButton.dataset.downloadJobCv}`;
-        anchor.click();
-        URL.revokeObjectURL(url);
-      } catch (error) {
-        showNotice($("#enquiries-message"), `CV डाउनलोड भएन: ${readableError(error)}`);
-        cvButton.disabled = false;
-      }
+      });
       return;
     }
     if (downloadButton) {
-      downloadButton.disabled = true;
-      try {
-        const attachmentPath = `/submissions/contact/${downloadButton.dataset.downloadEnquiryAttachment}/attachment`;
-        const requestAttachment = () => fetch(`${apiBase}${attachmentPath}`, {
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-          credentials: "include",
-        });
-        let response = await requestAttachment();
-        if (response.status === 401 && await refreshAccessToken()) response = await requestAttachment();
-        if (!response.ok) {
-          const error = await jsonBody(response);
-          throw new Error(error.error || `Request failed (${response.status})`);
+      const id = downloadButton.dataset.downloadEnquiryAttachment;
+      await runBusy(downloadButton, async () => {
+        try {
+          await downloadFile(`/submissions/contact/${id}/attachment`, `4p-enquiry-attachment-${id}`);
+        } catch (error) {
+          showNotice($("#enquiries-message"), `Attachment डाउनलोड भएन: ${readableError(error)}`);
         }
-        const url = URL.createObjectURL(await response.blob());
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = `4p-enquiry-attachment-${downloadButton.dataset.downloadEnquiryAttachment}`;
-        anchor.click();
-        URL.revokeObjectURL(url);
-      } catch (error) {
-        showNotice($("#enquiries-message"), `Attachment डाउनलोड भएन: ${readableError(error)}`);
-        downloadButton.disabled = false;
-      }
+      });
     }
   });
 
   let notificationItems = [];
 
+  const notificationsPager = createPager({
+    after: $("#notification-list"),
+    label: "सूचनाहरू",
+    load: () => loadNotifications(),
+    pageSize: 30,
+  });
   async function loadNotifications() {
     try {
-      const data = await apiRequest("/notifications");
+      const data = await apiRequest(`/notifications?${notificationsPager.apply(new URLSearchParams())}`);
+      if (notificationsPager.update(data.pagination)) return loadNotifications();
       notificationItems = data.items || [];
       renderNotifications(data.unread || 0);
     } catch {
@@ -3201,6 +4126,8 @@
     notificationItems.forEach((item) => {
       const entry = document.createElement("li");
       entry.dataset.notificationId = item.id;
+      entry.tabIndex = 0;
+      entry.setAttribute("role", "button");
       if (!item.read_at) entry.classList.add("unread");
       const title = document.createElement("strong");
       title.textContent = item.title || "सूचना";
@@ -3214,7 +4141,7 @@
       meta.className = "notification-meta";
       meta.textContent = [
         item.reference_code,
-        item.created_at ? new Date(item.created_at).toLocaleString() : "",
+        item.created_at ? formatDateTime(item.created_at) : "",
       ].filter(Boolean).join(" · ");
       entry.append(meta);
       list.append(entry);
@@ -3228,9 +4155,8 @@
     if (!panel.hidden) loadNotifications();
   });
 
-  $("#notification-list").addEventListener("click", async (event) => {
-    const entry = event.target.closest("li[data-notification-id]");
-    if (!entry || entry.classList.contains("notification-empty")) return;
+  async function markNotificationRead(entry) {
+    if (!entry || entry.classList.contains("notification-empty") || !entry.classList.contains("unread")) return;
     try {
       await apiRequest("/notifications/read", {
         method: "POST",
@@ -3240,53 +4166,118 @@
       return;
     }
     await loadNotifications();
+  }
+  $("#notification-list").addEventListener("click", (event) => {
+    markNotificationRead(event.target.closest("li[data-notification-id]"));
+  });
+  $("#notification-list").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const entry = event.target.closest("li[data-notification-id]");
+    if (!entry) return;
+    event.preventDefault();
+    markNotificationRead(entry);
   });
 
-  $("#notifications-mark-all").addEventListener("click", async () => {
+  $("#notifications-mark-all").addEventListener("click", (event) => runBusy(event.currentTarget, async () => {
     try {
       await apiRequest("/notifications/read-all", { method: "POST", body: JSON.stringify({}) });
-    } catch {
+    } catch (error) {
+      notify(`सूचना अपडेट भएन: ${readableError(error)}`, "error");
       return;
     }
     await loadNotifications();
-  });
+  }));
 
-  document.addEventListener("click", (event) => {
-    if (event.target.closest(".notification-bell-wrap")) return;
+  function closeNotificationPanel() {
     $("#notification-panel").hidden = true;
     $("#notification-bell").setAttribute("aria-expanded", "false");
+  }
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".notification-bell-wrap")) return;
+    closeNotificationPanel();
   });
 
-  $("#refresh-jobs").addEventListener("click", () => loadContentModule("jobs"));
-  $("#refresh-marketplace").addEventListener("click", () => loadContentModule("marketplace"));
-  $("#refresh-enquiries").addEventListener("click", loadEnquiries);
+  // One place for every section's Refresh button; the button shows a busy state and ignores repeat clicks.
+  [
+    ["#refresh-overview", loadOverview],
+    ["#refresh-news", loadNews],
+    ["#refresh-directory", loadDirectoryListings],
+    ["#refresh-jobs", () => loadContentModule("jobs")],
+    ["#refresh-marketplace", () => loadContentModule("marketplace")],
+    ["#refresh-enquiries", loadEnquiries],
+    ["#refresh-payments", () => Promise.all([loadPayments(), loadGatewaySettings(), loadPremiumWalletQrSettings()])],
+    ["#refresh-premium", loadSubscriptions],
+    ["#refresh-ads", () => Promise.all([loadAds(), loadAdSpaces(), loadAdAdvertisers()])],
+    ["#refresh-media", loadMedia],
+    ["#refresh-users", loadAccounts],
+    ["#refresh-roles", loadStaffRoles],
+    ["#refresh-security", loadActivitySecurity],
+  ].forEach(([selector, loader]) => {
+    $(selector).addEventListener("click", (event) => runBusy(event.currentTarget, loader));
+  });
   ["jobs", "marketplace"].forEach((module) => {
-    $(`#${module}-search`).addEventListener("input", () => renderManagedContent(module));
-    $(`#${module}-status-filter`).addEventListener("change", () => renderManagedContent(module));
+    $(`#${module}-search`).addEventListener("input", debounce(() => renderManagedContent(module), 150));
+    $(`#${module}-status-filter`).addEventListener("change", () => {
+      contentPagers[module].reset();
+      loadContentModule(module);
+    });
   });
-  ["enquiries-search", "enquiry-type-filter", "enquiry-status-filter"].forEach((id) => {
-    const eventName = id.endsWith("search") ? "input" : "change";
-    $(`#${id}`).addEventListener(eventName, renderEnquiries);
+  $("#enquiries-search").addEventListener("input", debounce(renderEnquiries, 150));
+  // Type and status are applied on the server so paging covers every matching request.
+  ["enquiry-type-filter", "enquiry-status-filter"].forEach((id) => {
+    $(`#${id}`).addEventListener("change", () => {
+      enquiriesPager.reset();
+      loadEnquiries();
+    });
   });
 
-  document.querySelectorAll(".side-link[href^='#']").forEach((link) => link.addEventListener("click", () => {
-    document.querySelectorAll(".side-link[href^='#']").forEach((entry) => entry.classList.remove("active"));
-    link.classList.add("active");
-    $("#admin-sidebar").classList.remove("open");
-    $("#admin-menu-toggle").setAttribute("aria-expanded", "false");
+  // Active nav state is exposed to assistive tech with aria-current, not just the .active colour.
+  function setActiveSideLink(href) {
+    document.querySelectorAll(".side-link[href^='#']").forEach((entry) => {
+      const isActive = entry.getAttribute("href") === href;
+      entry.classList.toggle("active", isActive);
+      if (isActive) entry.setAttribute("aria-current", "location");
+      else entry.removeAttribute("aria-current");
+    });
+  }
+  setActiveSideLink("#overview");
+
+  function setSidebarOpen(open, { returnFocus = false } = {}) {
+    $("#admin-sidebar").classList.toggle("open", open);
+    $("#admin-menu-toggle").setAttribute("aria-expanded", String(open));
+    if (open) $("#admin-sidebar .side-link")?.focus();
+    else if (returnFocus) $("#admin-menu-toggle").focus();
+  }
+
+  document.querySelectorAll(".side-nav .side-link[href^='#']").forEach((link) => link.addEventListener("click", () => {
+    setActiveSideLink(link.getAttribute("href"));
+    setSidebarOpen(false);
+    // Move keyboard/screen-reader focus to the chosen section's heading.
+    const heading = document.querySelector(`${link.getAttribute("href")} h2`);
+    if (heading) {
+      heading.tabIndex = -1;
+      requestAnimationFrame(() => heading.focus({ preventScroll: true }));
+    }
   }));
 
   $("#admin-menu-toggle").addEventListener("click", () => {
-    const sidebar = $("#admin-sidebar");
-    const isOpen = sidebar.classList.toggle("open");
-    $("#admin-menu-toggle").setAttribute("aria-expanded", String(isOpen));
+    setSidebarOpen(!$("#admin-sidebar").classList.contains("open"));
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      $("#admin-sidebar").classList.remove("open");
-      $("#admin-menu-toggle").setAttribute("aria-expanded", "false");
+    if (event.key !== "Escape") return;
+    // Open <dialog>s handle Escape natively; this closes the non-modal overlays.
+    if ($("#admin-sidebar").classList.contains("open")) setSidebarOpen(false, { returnFocus: true });
+    if (!$("#notification-panel").hidden) {
+      closeNotificationPanel();
+      $("#notification-bell").focus();
     }
+    document.querySelectorAll(".section-help-panel:not([hidden])").forEach((panel) => {
+      panel.hidden = true;
+      const trigger = panel.parentElement.querySelector(".section-help-trigger");
+      trigger?.setAttribute("aria-expanded", "false");
+      trigger?.focus();
+    });
   });
 
   const sidebarSections = [...document.querySelectorAll(".dashboard-section")];
@@ -3296,13 +4287,62 @@
         .filter((entry) => entry.isIntersecting)
         .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
       if (!visible) return;
-      const activeHref = `#${visible.target.id}`;
-      document.querySelectorAll(".side-link[href^='#']").forEach((link) => {
-        link.classList.toggle("active", link.getAttribute("href") === activeHref);
-      });
+      setActiveSideLink(`#${visible.target.id}`);
     }, { rootMargin: "-20% 0px -65% 0px", threshold: [0.05, 0.25, 0.5] });
     sidebarSections.forEach((section) => sectionObserver.observe(section));
   }
+
+  // ---- Accessibility wiring for static markup ----
+  // Tables: name each scroll container as a keyboard-focusable region and give header cells a scope.
+  document.querySelectorAll(".table-scroll").forEach((scroller, index) => {
+    const table = scroller.querySelector("table");
+    if (!table) return;
+    const section = scroller.closest(".dashboard-section");
+    const panel = scroller.closest(".table-panel");
+    let headingNode = panel?.previousElementSibling;
+    while (headingNode && !headingNode.matches(".subsection-heading, .section-heading")) {
+      headingNode = headingNode.previousElementSibling;
+    }
+    const headingText = (headingNode?.querySelector("h3, h2") || section?.querySelector("h2"))?.textContent.trim();
+    const label = headingText || `Table ${index + 1}`;
+    table.setAttribute("aria-label", label);
+    scroller.setAttribute("role", "region");
+    scroller.setAttribute("aria-label", `${label} (scrollable table)`);
+    scroller.tabIndex = 0;
+    table.querySelectorAll("thead th").forEach((th) => th.setAttribute("scope", "col"));
+  });
+
+  // Dialogs: label by their heading and return focus to the opener when they close
+  // (showModal already traps focus, sets aria-modal semantics and closes on Escape).
+  document.querySelectorAll("dialog").forEach((dialog, index) => {
+    const heading = dialog.querySelector("h2");
+    if (heading) {
+      heading.id ||= `${dialog.id || `dialog-${index}`}-title`;
+      dialog.setAttribute("aria-labelledby", heading.id);
+    }
+    const message = dialog.querySelector(".notice");
+    const form = dialog.querySelector("form");
+    if (message && form) form.setAttribute("aria-describedby", message.id);
+    dialog.addEventListener("close", () => {
+      const opener = dialog._opener;
+      dialog._opener = null;
+      if (opener?.isConnected && !adminApp.hidden) opener.focus();
+    });
+  });
+  // Remember which control opened a modal so focus can go back to it.
+  const nativeShowModal = HTMLDialogElement.prototype.showModal;
+  document.querySelectorAll("dialog").forEach((dialog) => {
+    dialog.showModal = function showModalWithFocusReturn() {
+      if (!this.open) this._opener = document.activeElement;
+      return nativeShowModal.call(this);
+    };
+  });
+
+  // Required fields: expose required state explicitly and mark visually via CSS (.is-required).
+  document.querySelectorAll("label").forEach((label) => {
+    const control = label.control;
+    if (control?.required && !label.textContent.includes("*")) label.classList.add("is-required");
+  });
 
   const sectionHelp = {
     overview: {
@@ -3416,7 +4456,7 @@
     "roles-management": {
       title: "Roles & Permissions",
       purpose: "Assign staff roles and limit access by least privilege.",
-      steps: ["Review existing staff roles.", "Assign only the module permission needed.", "Remove a role immediately after responsibility changes.", "Use the Super Admin Credentials panel to change your own password with your current password and confirm the new one.", "Verify super-admin count stays protected."],
+      steps: ["Review existing staff roles.", "Assign only the module permission needed.", "Remove a role immediately after responsibility changes.", "Use the Credentials & Account Security panel to change your own password with your current password and confirm the new one.", "Verify super-admin count stays protected."],
       statuses: ["Permission present = staff can perform that operation.", "Missing permission = endpoint returns 403."],
       controls: ["Role assignments apply to staff accounts only.", "Existing routes enforce permissions again on the server."],
       caution: "Never grant Super Admin for convenience. Password changes are self-service, require the current password, and revoke all sessions.",
@@ -3440,6 +4480,11 @@
       caution: "No hidden module should be treated as live simply because it appears in the navigation.",
     },
   };
+
+  // Static SVG sprite reference (symbols live in admin.html); `name` is always a literal from this file.
+  function iconMarkup(name) {
+    return `<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+  }
 
   function escapeHelp(value) {
     return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -3469,7 +4514,8 @@
         live.textContent = `${total} enquiry/application record(s) are available to permitted staff.`;
         return;
       }
-      const result = await apiRequest(`${help.live}`);
+      // Only the total is needed: ask for one row instead of a full page.
+      const result = await apiRequest(help.live.includes("?") ? help.live : `${help.live}?limit=1`);
       const total = result.pagination?.total ?? result.items?.length;
       live.textContent = total === undefined
         ? "This module is available and ready."
@@ -3491,15 +4537,17 @@
     trigger.type = "button";
     trigger.className = "section-help-trigger";
     trigger.setAttribute("aria-expanded", "false");
-    trigger.innerHTML = '<span aria-hidden="true">?</span><span>How to Use</span>';
+    trigger.setAttribute("aria-controls", `${sectionId}-help`);
+    trigger.innerHTML = `<span class="section-help-icon">${iconMarkup("help")}</span><span>How to Use</span>`;
 
     const panel = document.createElement("aside");
     panel.className = "section-help-panel";
+    panel.id = `${sectionId}-help`;
     panel.hidden = true;
     panel.innerHTML = `
       <div class="section-help-head">
         <div><span>Section Guide</span><h3>${escapeHelp(help.title)}</h3></div>
-        <button type="button" class="section-help-close" aria-label="Close guide">×</button>
+        <button type="button" class="section-help-close" aria-label="Close guide">${iconMarkup("x")}</button>
       </div>
       <p class="section-help-purpose">${escapeHelp(help.purpose)}</p>
       <div class="section-help-block">
@@ -3516,7 +4564,7 @@
       </div>
       <div class="section-help-caution"><strong>Important:</strong> ${escapeHelp(help.caution)}</div>
       <div class="section-help-live"><span>Live status</span><strong data-section-live>Checking…</strong></div>
-      <button type="button" class="section-help-refresh button secondary">↻ Refresh Guide Status</button>
+      <button type="button" class="section-help-refresh button secondary">${iconMarkup("refresh")} Refresh Guide Status</button>
     `;
     wrapper.append(trigger, panel);
     heading.append(wrapper);
@@ -3560,8 +4608,6 @@
   const aiIngestForm = $("#ai-ingest-form");
   let aiSources = [];
   let aiIngestions = [];
-  let aiIngestionPage = 1;
-  let aiIngestionPages = 0;
   let editingSourceId = null;
   let reviewingIngestId = null;
 
@@ -3598,10 +4644,7 @@
     const body = $("#ai-sources-table-body");
     body.replaceChildren();
     if (!aiSources.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, "कुनै स्रोत छैन। ＋ स्रोत बाट RSS / API / Webhook थप्नुहोस्।", "empty-cell");
-      cell.colSpan = 6;
-      body.append(row);
+      renderEmptyRow(body, "कुनै स्रोत छैन। ＋ स्रोत बाट RSS / API / Webhook थप्नुहोस्।", 6);
       return;
     }
     aiSources.forEach((source) => {
@@ -3616,7 +4659,7 @@
       addCell(row, box);
       addCell(row, aiSourceTypeLabels[source.source_type] || source.source_type);
       addCell(row, source.category_hint || "—");
-      addCell(row, source.last_fetched_at ? new Date(source.last_fetched_at).toLocaleString() : "कहिल्यै छैन");
+      addCell(row, source.last_fetched_at ? formatDateTime(source.last_fetched_at) : "कहिल्यै छैन");
       const states = document.createElement("div");
       states.className = "editorial-tags";
       const activePill = document.createElement("span");
@@ -3654,9 +4697,16 @@
     });
   }
 
+  const aiSourcesPager = createPager({
+    after: tablePanelOf("#ai-sources-table-body"),
+    label: "समाचार स्रोतहरू",
+    load: () => loadAiSources(),
+  });
   async function loadAiSources() {
+    if (!can("sources.manage")) return;
     try {
-      const result = await apiRequest("/news-pipeline/sources?limit=100");
+      const result = await apiRequest(`/news-pipeline/sources?${aiSourcesPager.apply(new URLSearchParams())}`);
+      if (aiSourcesPager.update(result.pagination)) return loadAiSources();
       aiSources = result.items;
     } catch (error) {
       aiSources = [];
@@ -3669,10 +4719,7 @@
     const body = $("#ai-ingestions-table-body");
     body.replaceChildren();
     if (!aiIngestions.length) {
-      const row = document.createElement("tr");
-      const cell = addCell(row, "यो फिल्टरमा कुनै समाचार भेटिएन।", "empty-cell");
-      cell.colSpan = 6;
-      body.append(row);
+      renderEmptyRow(body, "यो फिल्टरमा कुनै समाचार भेटिएन।", 6);
       return;
     }
     aiIngestions.forEach((item) => {
@@ -3703,38 +4750,46 @@
       addCell(row, cat);
       addCell(row, item.ai_confidence != null ? `${Math.round(Number(item.ai_confidence) * 100)}%` : "—");
       addCell(row, makeBadge(item.status));
-      addCell(row, item.created_at ? new Date(item.created_at).toLocaleString() : "—");
+      addCell(row, formatDateTime(item.created_at));
       const actions = document.createElement("div");
       actions.className = "row-actions";
       if (item.article_id) {
         actions.append(actionButton("Converted", "view-ingest", item.id));
       } else {
         actions.append(actionButton("Review", "review-ingest", item.id));
-        if (item.status !== "rejected") actions.append(actionButton("↻ Analyze", "analyze-ingest", item.id));
-        if (item.status !== "rejected") actions.append(actionButton("Reject", "reject-ingest", item.id, "delete"));
+        // Re-analyze / reject need news.edit or sources.manage.
+        if (item.status !== "rejected" && can("news.edit", "sources.manage")) {
+          actions.append(actionButton("Re-analyze", "analyze-ingest", item.id));
+          actions.append(actionButton("Reject", "reject-ingest", item.id, "delete"));
+        }
       }
       addCell(row, actions);
       body.append(row);
     });
   }
 
+  const aiIngestionsPager = createPager({
+    after: tablePanelOf("#ai-ingestions-table-body"),
+    label: "AI संकलन समीक्षा queue",
+    load: () => loadAiIngestions(),
+    pageSize: 25,
+  });
   async function loadAiIngestions() {
-    const params = new URLSearchParams({ limit: "25", page: String(aiIngestionPage) });
+    if (!can("sources.manage", "news.review", "news.edit")) return;
+    const params = aiIngestionsPager.apply(new URLSearchParams());
     const status = $("#ai-ingest-status-filter").value;
     const search = $("#ai-ingest-search").value.trim();
     if (status) params.set("status", status);
     if (search) params.set("search", search);
+    const { signal } = startLoad("ai-ingestions");
     try {
-      const result = await apiRequest(`/news-pipeline/ingestions?${params.toString()}`);
+      const result = await apiRequest(`/news-pipeline/ingestions?${params.toString()}`, { signal });
+      // After a reject/convert the current page can become empty; step back to the last page that exists.
+      if (aiIngestionsPager.update(result.pagination)) return loadAiIngestions();
       aiIngestions = result.items;
-      aiIngestionPages = result.pagination.pages;
-      $("#ai-ingest-pagination").textContent = result.pagination.total
-        ? `Page ${result.pagination.page} / ${aiIngestionPages} · ${result.pagination.total} items`
-        : "कुनै समाचार छैन";
     } catch (error) {
+      if (isAbort(error)) return;
       aiIngestions = [];
-      aiIngestionPages = 0;
-      $("#ai-ingest-pagination").textContent = "";
       setAiMessage(`AI queue लोड भएन: ${readableError(error)}`);
     }
     renderAiIngestions();
@@ -3757,6 +4812,7 @@
     aiNewsSourceForm.elements.is_active.checked = source ? Boolean(source.is_active) : true;
     aiNewsSourceForm.elements.auto_analyze.checked = source ? Boolean(source.auto_analyze) : true;
     aiNewsSourceForm.elements.auto_publish.checked = Boolean(source?.auto_publish);
+    aiNewsSourceForm.dataset.wasAutoPublish = source?.auto_publish ? "1" : "";
     if (source) {
       aiNewsSourceForm.elements.name.value = source.name || "";
       aiNewsSourceForm.elements.source_type.value = source.source_type || "rss";
@@ -3783,23 +4839,39 @@
       auto_analyze: aiNewsSourceForm.elements.auto_analyze.checked,
       auto_publish: aiNewsSourceForm.elements.auto_publish.checked,
     };
-    showNotice($("#news-source-form-message"), "सेभ हुँदैछ…");
-    try {
-      const path = editingSourceId ? `/news-pipeline/sources/${editingSourceId}` : "/news-pipeline/sources";
-      const result = await apiRequest(path, {
-        method: editingSourceId ? "PATCH" : "POST",
-        body: JSON.stringify(payload),
-      });
-      await Promise.all([loadAiSources(), loadAiStatus()]);
-      if (result.source?.source_type === "webhook" && result.source.webhook_token) {
-        showSourceToken(result.source.webhook_token);
-        showNotice($("#news-source-form-message"), "स्रोत सेभ भयो। Webhook token माथि देखिन्छ।", true);
-      } else {
-        aiNewsSourceDialog.close();
-      }
-    } catch (error) {
-      showNotice($("#news-source-form-message"), readableError(error));
+    if (sourceType !== "webhook" && !payload.url) {
+      showNotice($("#news-source-form-message"), "RSS / API स्रोतका लागि Feed URL आवश्यक छ।");
+      aiNewsSourceForm.elements.url.focus();
+      return;
     }
+    if (payload.auto_publish && !aiNewsSourceForm.dataset.wasAutoPublish && !await confirmAction({
+      title: "स्वतः प्रकाशन",
+      message: "यो स्रोतका समाचार सम्पादकीय समीक्षा बिना स्वतः प्रकाशित हुनेछन्। जारी राख्ने?",
+      confirmLabel: "जारी राख्नुहोस्",
+      tone: "danger",
+    })) return;
+    showNotice($("#news-source-form-message"), "सेभ हुँदैछ…");
+    await runBusy(aiNewsSourceForm, async () => {
+      try {
+        const path = editingSourceId ? `/news-pipeline/sources/${editingSourceId}` : "/news-pipeline/sources";
+        const result = await apiRequest(path, {
+          method: editingSourceId ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        });
+        // A second submit must update the created source, not create another one.
+        if (!editingSourceId && result.source?.id) editingSourceId = result.source.id;
+        await Promise.all([loadAiSources(), loadAiStatus()]);
+        if (result.source?.source_type === "webhook" && result.source.webhook_token) {
+          showSourceToken(result.source.webhook_token);
+          showNotice($("#news-source-form-message"), "स्रोत सेभ भयो। Webhook token माथि देखिन्छ।", true);
+        } else {
+          aiNewsSourceDialog.close();
+          notify("स्रोत सेभ भयो।");
+        }
+      } catch (error) {
+        showNotice($("#news-source-form-message"), readableError(error));
+      }
+    });
   });
 
   $("#ai-sources-table-body").addEventListener("click", async (event) => {
@@ -3807,35 +4879,55 @@
     if (!button) return;
     const source = aiSources.find((entry) => entry.id === button.dataset.id);
     if (!source) return;
-    try {
-      if (button.dataset.action === "edit-source") {
-        openSourceDialog(source);
-        return;
-      }
-      if (button.dataset.action === "delete-source") {
-        if (!window.confirm(`"${source.name}" स्रोत हटाउने?`)) return;
-        await apiRequest(`/news-pipeline/sources/${source.id}`, { method: "DELETE" });
-        await Promise.all([loadAiSources(), loadAiStatus()]);
-        return;
-      }
-      if (button.dataset.action === "token-source") {
-        const result = await apiRequest(`/news-pipeline/sources/${source.id}/token`, { method: "POST", body: JSON.stringify({}) });
-        window.alert(`Webhook endpoint:\n${apiBase}/news-pipeline/webhook/${result.source.webhook_token}`);
-        await loadAiSources();
-        return;
-      }
-      if (button.dataset.action === "collect-source") {
-        setAiMessage(`"${source.name}" बाट संकलन हुँदैछ…`);
-        const result = await apiRequest(`/news-pipeline/sources/${source.id}/collect`, { method: "POST", body: JSON.stringify({}) });
-        setAiMessage(`"${source.name}": ${result.result.created} नयाँ, ${result.result.duplicates} duplicate (${result.result.total} items)।`, true);
-        await Promise.all([loadAiSources(), loadAiIngestions(), loadAiStatus()]);
-      }
-    } catch (error) {
-      setAiMessage(readableError(error));
+    const action = button.dataset.action;
+    if (action === "edit-source") {
+      openSourceDialog(source);
+      return;
     }
+    if (action === "delete-source" && !await confirmAction({
+      title: "स्रोत हटाउने",
+      message: `"${source.name}" स्रोत हटाउने? यो कार्य फिर्ता गर्न सकिँदैन।`,
+      confirmLabel: "हटाउनुहोस्",
+      tone: "danger",
+    })) return;
+    if (action === "token-source" && !await confirmAction({
+      title: "नयाँ webhook token",
+      message: `"${source.name}" को नयाँ webhook token बनाउने? पुरानो endpoint तुरुन्तै काम गर्न छोड्नेछ।`,
+      confirmLabel: "नयाँ token बनाउनुहोस्",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
+      try {
+        if (action === "delete-source") {
+          await apiRequest(`/news-pipeline/sources/${source.id}`, { method: "DELETE" });
+          notify("स्रोत हटाइयो।");
+          await Promise.all([loadAiSources(), loadAiStatus()]);
+        } else if (action === "token-source") {
+          const result = await apiRequest(`/news-pipeline/sources/${source.id}/token`, { method: "POST", body: JSON.stringify({}) });
+          await loadAiSources();
+          await showInfoDialog({
+            title: "नयाँ webhook endpoint",
+            message: `"${source.name}" का लागि यो endpoint प्रयोग गर्नुहोस्। पुरानो endpoint अब काम गर्दैन।`,
+            input: {
+              label: "Webhook endpoint",
+              value: `${apiBase}/news-pipeline/webhook/${result.source.webhook_token}`,
+              readOnly: true,
+              hint: "Copy गर्न field छानेर Ctrl+C (वा ⌘C) थिच्नुहोस्।",
+            },
+          });
+        } else if (action === "collect-source") {
+          setAiMessage(`"${source.name}" बाट संकलन हुँदैछ…`);
+          const result = await apiRequest(`/news-pipeline/sources/${source.id}/collect`, { method: "POST", body: JSON.stringify({}) });
+          setAiMessage(`"${source.name}": ${result.result.created} नयाँ, ${result.result.duplicates} duplicate (${result.result.total} items)।`, true);
+          await Promise.all([loadAiSources(), loadAiIngestions(), loadAiStatus()]);
+        }
+      } catch (error) {
+        setAiMessage(readableError(error));
+      }
+    });
   });
 
-  $("#ai-collect-now").addEventListener("click", async () => {
+  $("#ai-collect-now").addEventListener("click", (event) => runBusy(event.currentTarget, async () => {
     setAiMessage("सबै सक्रिय स्रोतबाट संकलन हुँदैछ…");
     try {
       const result = await apiRequest("/news-pipeline/collect", { method: "POST", body: JSON.stringify({}) });
@@ -3844,7 +4936,7 @@
     } catch (error) {
       setAiMessage(readableError(error));
     }
-  });
+  }));
 
   function readIngestTags() {
     return aiIngestForm.elements.ai_tags.value.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 20);
@@ -3892,80 +4984,91 @@
     if (!button) return;
     const item = aiIngestions.find((entry) => entry.id === button.dataset.id);
     if (!item) return;
-    try {
-      if (button.dataset.action === "review-ingest" || button.dataset.action === "view-ingest") {
-        openIngestDialog(item);
-        return;
-      }
-      if (button.dataset.action === "analyze-ingest") {
-        setAiMessage("पुनः AI analysis हुँदैछ…");
-        await apiRequest(`/news-pipeline/ingestions/${item.id}/analyze`, { method: "POST", body: JSON.stringify({}) });
-        setAiMessage("Analysis पूरा भयो।", true);
-        await Promise.all([loadAiIngestions(), loadAiStatus()]);
-        return;
-      }
-      if (button.dataset.action === "reject-ingest") {
-        if (!window.confirm("यो समाचार reject गर्ने?")) return;
-        await apiRequest(`/news-pipeline/ingestions/${item.id}/reject`, { method: "POST", body: JSON.stringify({}) });
-        await Promise.all([loadAiIngestions(), loadAiStatus()]);
-      }
-    } catch (error) {
-      setAiMessage(readableError(error));
+    const action = button.dataset.action;
+    if (action === "review-ingest" || action === "view-ingest") {
+      openIngestDialog(item);
+      return;
     }
+    if (action === "reject-ingest" && !await confirmAction({
+      title: "समाचार reject",
+      message: `"${item.ai_title || item.original_title || "यो समाचार"}" reject गर्ने?`,
+      confirmLabel: "Reject गर्नुहोस्",
+      tone: "danger",
+    })) return;
+    await runBusy(button, async () => {
+      try {
+        if (action === "analyze-ingest") {
+          setAiMessage("पुनः AI analysis हुँदैछ…");
+          await apiRequest(`/news-pipeline/ingestions/${item.id}/analyze`, { method: "POST", body: JSON.stringify({}) });
+          setAiMessage("Analysis पूरा भयो।", true);
+        } else if (action === "reject-ingest") {
+          await apiRequest(`/news-pipeline/ingestions/${item.id}/reject`, { method: "POST", body: JSON.stringify({}) });
+          notify("समाचार reject गरियो।");
+        }
+        await Promise.all([loadAiIngestions(), loadAiStatus()]);
+      } catch (error) {
+        setAiMessage(readableError(error));
+      }
+    });
   });
 
-  $("#ai-ingest-save").addEventListener("click", async () => {
-    if (!reviewingIngestId) return;
+  // Save / approve / re-analyze / reject / convert share one busy state so the dialog cannot fire two at once.
+  const runIngestAction = (task) => {
+    if (!reviewingIngestId) return undefined;
+    const ingestId = reviewingIngestId;
+    return runBusy(aiIngestForm, async () => {
+      try {
+        await task(ingestId);
+      } catch (error) {
+        showNotice($("#ai-ingest-form-message"), readableError(error));
+      }
+    });
+  };
+  const saveIngestFields = (ingestId) => apiRequest(`/news-pipeline/ingestions/${ingestId}`, {
+    method: "PATCH",
+    body: JSON.stringify(collectIngestFields()),
+  });
+
+  $("#ai-ingest-save").addEventListener("click", () => runIngestAction(async (ingestId) => {
     showNotice($("#ai-ingest-form-message"), "सेभ हुँदैछ…");
-    try {
-      await apiRequest(`/news-pipeline/ingestions/${reviewingIngestId}`, { method: "PATCH", body: JSON.stringify(collectIngestFields()) });
-      showNotice($("#ai-ingest-form-message"), "AI draft सेभ भयो।", true);
-      await Promise.all([loadAiIngestions(), loadAiStatus()]);
-    } catch (error) {
-      showNotice($("#ai-ingest-form-message"), readableError(error));
-    }
-  });
+    await saveIngestFields(ingestId);
+    showNotice($("#ai-ingest-form-message"), "AI draft सेभ भयो।", true);
+    await Promise.all([loadAiIngestions(), loadAiStatus()]);
+  }));
 
-  $("#ai-ingest-approve").addEventListener("click", async () => {
-    if (!reviewingIngestId) return;
+  $("#ai-ingest-approve").addEventListener("click", () => runIngestAction(async (ingestId) => {
     showNotice($("#ai-ingest-form-message"), "स्वीकृति सेभ हुँदैछ…");
-    try {
-      await apiRequest(`/news-pipeline/ingestions/${reviewingIngestId}`, { method: "PATCH", body: JSON.stringify(collectIngestFields()) });
-      await apiRequest(`/news-pipeline/ingestions/${reviewingIngestId}/review`, {
-        method: "POST",
-        body: JSON.stringify({ ai_review_status: "approved", ai_notes: aiIngestForm.elements.ai_notes.value.trim() || null }),
-      });
-      showNotice($("#ai-ingest-form-message"), "समीक्षा स्वीकृत भयो।", true);
-      await Promise.all([loadAiIngestions(), loadAiStatus()]);
-    } catch (error) {
-      showNotice($("#ai-ingest-form-message"), readableError(error));
-    }
-  });
+    await saveIngestFields(ingestId);
+    await apiRequest(`/news-pipeline/ingestions/${ingestId}/review`, {
+      method: "POST",
+      body: JSON.stringify({ ai_review_status: "approved", ai_notes: aiIngestForm.elements.ai_notes.value.trim() || null }),
+    });
+    showNotice($("#ai-ingest-form-message"), "समीक्षा स्वीकृत भयो।", true);
+    await Promise.all([loadAiIngestions(), loadAiStatus()]);
+  }));
 
-  $("#ai-ingest-reanalyze").addEventListener("click", async () => {
-    if (!reviewingIngestId) return;
+  $("#ai-ingest-reanalyze").addEventListener("click", () => runIngestAction(async (ingestId) => {
     showNotice($("#ai-ingest-form-message"), "पुनः analysis हुँदैछ…");
-    try {
-      await apiRequest(`/news-pipeline/ingestions/${reviewingIngestId}`, { method: "PATCH", body: JSON.stringify(collectIngestFields()) });
-      const result = await apiRequest(`/news-pipeline/ingestions/${reviewingIngestId}/analyze`, { method: "POST", body: JSON.stringify({}) });
-      openIngestDialog(result.item);
-      showNotice($("#ai-ingest-form-message"), "नयाँ AI draft तयार भयो।", true);
-      await Promise.all([loadAiIngestions(), loadAiStatus()]);
-    } catch (error) {
-      showNotice($("#ai-ingest-form-message"), readableError(error));
-    }
-  });
+    await saveIngestFields(ingestId);
+    const result = await apiRequest(`/news-pipeline/ingestions/${ingestId}/analyze`, { method: "POST", body: JSON.stringify({}) });
+    openIngestDialog(result.item);
+    showNotice($("#ai-ingest-form-message"), "नयाँ AI draft तयार भयो।", true);
+    await Promise.all([loadAiIngestions(), loadAiStatus()]);
+  }));
 
   $("#ai-ingest-reject").addEventListener("click", async () => {
-    if (!reviewingIngestId) return;
-    if (!window.confirm("यो समाचार reject गर्ने?")) return;
-    try {
-      await apiRequest(`/news-pipeline/ingestions/${reviewingIngestId}/reject`, { method: "POST", body: JSON.stringify({}) });
+    if (!reviewingIngestId || !await confirmAction({
+      title: "समाचार reject",
+      message: "यो समाचार reject गर्ने?",
+      confirmLabel: "Reject गर्नुहोस्",
+      tone: "danger",
+    })) return undefined;
+    return runIngestAction(async (ingestId) => {
+      await apiRequest(`/news-pipeline/ingestions/${ingestId}/reject`, { method: "POST", body: JSON.stringify({}) });
       aiIngestDialog.close();
+      notify("समाचार reject गरियो।");
       await Promise.all([loadAiIngestions(), loadAiStatus()]);
-    } catch (error) {
-      showNotice($("#ai-ingest-form-message"), readableError(error));
-    }
+    });
   });
 
   aiIngestForm.addEventListener("submit", async (event) => {
@@ -3990,15 +5093,18 @@
       is_featured: aiIngestForm.elements.is_featured.checked,
       is_breaking: aiIngestForm.elements.is_breaking.checked,
     };
-    showNotice($("#ai-ingest-form-message"), "Article बनाइँदैछ…");
-    try {
-      await apiRequest(`/news-pipeline/ingestions/${reviewingIngestId}/convert`, { method: "POST", body: JSON.stringify(payload) });
+    if (status === "published" && !await confirmAction({
+      title: "तुरुन्त प्रकाशन",
+      message: "यो AI draft तुरुन्तै website मा प्रकाशित गर्ने?",
+      confirmLabel: "प्रकाशित गर्नुहोस्",
+    })) return;
+    await runIngestAction(async (ingestId) => {
+      showNotice($("#ai-ingest-form-message"), "Article बनाइँदैछ…");
+      await apiRequest(`/news-pipeline/ingestions/${ingestId}/convert`, { method: "POST", body: JSON.stringify(payload) });
       aiIngestDialog.close();
       setAiMessage("AI draft लाई article मा रूपान्तरण गरियो।", true);
       await Promise.all([loadAiIngestions(), loadNews(), loadOverview(), loadAiStatus()]);
-    } catch (error) {
-      showNotice($("#ai-ingest-form-message"), readableError(error));
-    }
+    });
   });
 
   $("#new-ai-draft").addEventListener("click", () => {
@@ -4020,48 +5126,36 @@
       image_url: aiDraftForm.elements.image_url.value.trim() || null,
     };
     showNotice($("#ai-draft-form-message"), "AI analysis हुँदैछ…");
-    try {
-      const result = await apiRequest("/news-pipeline/drafts", { method: "POST", body: JSON.stringify(payload) });
-      aiDraftDialog.close();
-      await Promise.all([loadAiIngestions(), loadAiStatus()]);
-      openIngestDialog(result.item);
-    } catch (error) {
-      showNotice($("#ai-draft-form-message"), readableError(error));
-    }
+    await runBusy(aiDraftForm, async () => {
+      try {
+        const result = await apiRequest("/news-pipeline/drafts", { method: "POST", body: JSON.stringify(payload) });
+        aiDraftDialog.close();
+        openIngestDialog(result.item);
+        await Promise.all([loadAiIngestions(), loadAiStatus()]);
+      } catch (error) {
+        showNotice($("#ai-draft-form-message"), readableError(error));
+      }
+    });
   });
 
-  $("#refresh-ai-sources").addEventListener("click", loadAiSources);
-  $("#refresh-ai-ingestions").addEventListener("click", () => loadAiIngestions());
+  $("#refresh-ai-sources").addEventListener("click", (event) => runBusy(event.currentTarget, loadAiSources));
+  $("#refresh-ai-ingestions").addEventListener("click", (event) => runBusy(event.currentTarget, loadAiIngestions));
   $("#ai-ingest-status-filter").addEventListener("change", () => {
-    aiIngestionPage = 1;
+    aiIngestionsPager.reset();
     loadAiIngestions();
   });
-  let aiIngestSearchTimer;
-  $("#ai-ingest-search").addEventListener("input", () => {
-    clearTimeout(aiIngestSearchTimer);
-    aiIngestSearchTimer = setTimeout(() => {
-      aiIngestionPage = 1;
-      loadAiIngestions();
-    }, 250);
-  });
-  $("#ai-ingest-prev").addEventListener("click", () => {
-    if (aiIngestionPage > 1) {
-      aiIngestionPage -= 1;
-      loadAiIngestions();
-    }
-  });
-  $("#ai-ingest-next").addEventListener("click", () => {
-    if (aiIngestionPage < aiIngestionPages) {
-      aiIngestionPage += 1;
-      loadAiIngestions();
-    }
-  });
+  $("#ai-ingest-search").addEventListener("input", debounce(() => {
+    aiIngestionsPager.reset();
+    loadAiIngestions();
+  }, 250));
 
+  // Each loader returns early when the signed-in user lacks its permission (see applyPermissions),
+  // so restricted staff no longer trigger a burst of 403s on startup.
   async function initializeDashboard() {
     await Promise.all([
       loadOverview(),
       loadNews(),
-      loadAiStatus(),
+      sectionAvailable("ai-news-desk") ? loadAiStatus() : null,
       loadAiSources(),
       loadAiIngestions(),
       loadDirectoryListings(),

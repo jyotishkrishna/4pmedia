@@ -12,10 +12,54 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet" media="print" data-async-font>
   <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="preload" as="style" href="assets/css/admin.css?v=20261024">
-  <link rel="stylesheet" href="assets/css/admin.css?v=20261024">
+  <link rel="preload" as="style" href="assets/css/admin.css?v=20261205">
+  <link rel="stylesheet" href="assets/css/admin.css?v=20261205">
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-newspaper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></symbol>
+    <symbol id="i-building" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></symbol>
+    <symbol id="i-briefcase" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
+    <symbol id="i-exchange" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+    <symbol id="i-megaphone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-pointer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 9 5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="m5.1 8-2.9-.8"/><path d="M14 4.1 12 6"/><path d="m6 12-1.9 2"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+  </svg>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <div id="auth-screen" class="auth-screen">
     <form id="login-form" class="auth-card">
       <a class="brand" href="index.html" aria-label="4P मुख्य पृष्ठ">
@@ -33,43 +77,43 @@
       </div>
       <button class="button primary full-width" type="submit">लगइन गर्नुहोस्</button>
       <p id="login-message" class="notice" role="status" aria-live="polite"></p>
-      <a class="back-link" href="index.html">← सार्वजनिक वेबसाइटमा फर्कनुहोस्</a>
+      <a class="back-link" href="index.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-left"/></svg> सार्वजनिक वेबसाइटमा फर्कनुहोस्</a>
     </form>
   </div>
 
   <div id="admin-app" class="admin-app" hidden>
-    <aside class="sidebar" id="admin-sidebar">
+    <aside class="sidebar" id="admin-sidebar" aria-label="Admin sidebar">
       <a class="sidebar-brand" href="#overview">
         <img src="assets/images/4p-logo.png" alt="4P" width="873" height="286" decoding="async">
         <span>ADMIN<br><small>Media & Research Center</small></span>
       </a>
       <nav class="side-nav" aria-label="Admin navigation">
-        <a class="side-link active" href="#overview"><span aria-hidden="true">▦</span> Dashboard Overview</a>
-        <a class="side-link" href="#news-management"><span aria-hidden="true">▤</span> Content</a>
-        <a class="side-link" href="#ai-news-desk"><span aria-hidden="true">✦</span> AI News Desk</a>
-        <a class="side-link" href="#users-management"><span aria-hidden="true">♙</span> Users & Accounts</a>
-        <a class="side-link" href="#roles-management"><span aria-hidden="true">⚿</span> Roles & Permissions</a>
-        <a class="side-link" href="#directory-management"><span aria-hidden="true">⌂</span> Business Directory</a>
-        <a class="side-link" href="#jobs-management"><span aria-hidden="true">▰</span> Jobs</a>
-        <a class="side-link" href="#marketplace-management"><span aria-hidden="true">⇄</span> Buy & Sell</a>
-        <a class="side-link" href="#enquiries-management"><span aria-hidden="true">✉</span> Leads & Enquiries</a>
-        <a class="side-link" href="#payments-management"><span aria-hidden="true">₨</span> Payments & Premium</a>
-        <a class="side-link" href="#advertising-management"><span aria-hidden="true">▧</span> Advertising</a>
-        <a class="side-link" href="#analytics-management"><span aria-hidden="true">⌁</span> Analytics & Reports</a>
-        <a class="side-link" href="#media-management"><span aria-hidden="true">▣</span> Media Library</a>
-        <a class="side-link" href="#security-management"><span aria-hidden="true">⛨</span> Activity & Security</a>
-        <a class="side-link" href="#future-services"><span aria-hidden="true">◈</span> Future Services</a>
+        <a class="side-link active" href="#overview"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-dashboard"/></svg> Dashboard Overview</a>
+        <a class="side-link" href="#news-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-newspaper"/></svg> Content</a>
+        <a class="side-link" href="#ai-news-desk"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg> AI News Desk</a>
+        <a class="side-link" href="#users-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-users"/></svg> Users & Accounts</a>
+        <a class="side-link" href="#roles-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-key"/></svg> Roles & Permissions</a>
+        <a class="side-link" href="#directory-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-building"/></svg> Business Directory</a>
+        <a class="side-link" href="#jobs-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-briefcase"/></svg> Jobs</a>
+        <a class="side-link" href="#marketplace-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-exchange"/></svg> Buy & Sell</a>
+        <a class="side-link" href="#enquiries-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-mail"/></svg> Leads & Enquiries</a>
+        <a class="side-link" href="#payments-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-card"/></svg> Payments & Premium</a>
+        <a class="side-link" href="#advertising-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-megaphone"/></svg> Advertising</a>
+        <a class="side-link" href="#analytics-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg> Analytics & Reports</a>
+        <a class="side-link" href="#media-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-image"/></svg> Media Library</a>
+        <a class="side-link" href="#security-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-shield"/></svg> Activity & Security</a>
+        <a class="side-link" href="#future-services"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg> Future Services</a>
       </nav>
       <div class="sidebar-bottom">
-        <a class="side-link" href="index.html"><span aria-hidden="true">↗</span> वेबसाइट हेर्नुहोस्</a>
-        <button id="logout-button" class="side-link logout-button" type="button"><span aria-hidden="true">⇥</span> लगआउट</button>
+        <a class="side-link" href="index.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-external"/></svg> वेबसाइट हेर्नुहोस्</a>
+        <button id="logout-button" class="side-link logout-button" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-logout"/></svg> लगआउट</button>
       </div>
     </aside>
 
     <div class="main-area">
-      <header class="top-header">
+      <header class="top-header" aria-label="Dashboard header">
         <button id="admin-menu-toggle" class="admin-menu-toggle" type="button" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded="false">
-          <span aria-hidden="true">☰</span>
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg>
           <span>Menu</span>
         </button>
         <div>
@@ -77,9 +121,14 @@
           <h1>4P Dashboard</h1>
         </div>
         <div class="header-actions">
+          <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">
+            <svg class="icon theme-icon-moon" aria-hidden="true" focusable="false"><use href="#i-moon"/></svg>
+            <svg class="icon theme-icon-sun" aria-hidden="true" focusable="false"><use href="#i-sun"/></svg>
+            <span class="theme-toggle-label">Dark mode</span>
+          </button>
           <div class="notification-bell-wrap">
             <button id="notification-bell" class="notification-bell" type="button" aria-label="सूचनाहरू" aria-expanded="false" aria-controls="notification-panel">
-              <span aria-hidden="true">🔔</span>
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bell"/></svg>
               <span id="notification-count" class="notification-count" hidden>0</span>
             </button>
             <div id="notification-panel" class="notification-panel" hidden>
@@ -97,7 +146,7 @@
         </div>
       </header>
 
-      <main class="page-content">
+      <main id="main-content" class="page-content" tabindex="-1">
         <section id="overview" class="dashboard-section">
           <div class="section-heading">
             <div>
@@ -105,7 +154,7 @@
               <h2>4P Control Center</h2>
               <p class="muted">Content → Users → Business → Jobs → Buy & Sell → Leads → Payments → Ads → Analytics → Security → Future Services — सबै एउटै ठाउँबाट।</p>
             </div>
-            <button id="refresh-overview" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-overview" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div id="dashboard-message" class="notice" role="status" aria-live="polite"></div>
           <div id="metric-grid" class="metric-grid"></div>
@@ -125,7 +174,7 @@
               <h2>Content</h2>
               <p class="muted">समाचार सिर्जना, समीक्षा, प्रकाशन र SEO metadata व्यवस्थापन गर्नुहोस्।</p>
             </div>
-            <button id="new-article-button" class="button primary" type="button">＋ नयाँ समाचार</button>
+            <button id="new-article-button" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> नयाँ समाचार</button>
           </div>
           <div id="news-message" class="notice" role="status" aria-live="polite"></div>
 
@@ -167,9 +216,9 @@
               <p class="muted">RSS / API / Webhook स्रोतबाट समाचार संकलन, duplicate हटाउने, AI द्वारा नेपालीमा summary / rewrite, category र tags सहित सम्पादकीय समीक्षा queue।</p>
             </div>
             <div class="heading-actions">
-              <button id="ai-collect-now" class="button secondary" type="button">↻ अहिले संकलन</button>
-              <button id="new-news-source" class="button secondary" type="button">＋ स्रोत</button>
-              <button id="new-ai-draft" class="button primary" type="button">＋ AI draft</button>
+              <button id="ai-collect-now" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> अहिले संकलन</button>
+              <button id="new-news-source" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> स्रोत</button>
+              <button id="new-ai-draft" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> AI draft</button>
             </div>
           </div>
           <div id="ai-news-message" class="notice" role="status" aria-live="polite"></div>
@@ -182,9 +231,10 @@
             <p id="ai-engine-status" class="muted">Provider स्थिति लोड हुँदैछ…</p>
           </article>
 
+          <div id="ai-sources-block">
           <div class="subsection-heading">
             <h3>समाचार स्रोतहरू</h3>
-            <button id="refresh-ai-sources" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-ai-sources" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div class="panel table-panel">
             <div class="table-scroll"><table>
@@ -192,10 +242,11 @@
               <tbody id="ai-sources-table-body"><tr><td colspan="6" class="empty-cell">स्रोत लोड हुँदैछ…</td></tr></tbody>
             </table></div>
           </div>
+          </div>
 
           <div class="subsection-heading">
             <h3>AI संकलन समीक्षा queue</h3>
-            <button id="refresh-ai-ingestions" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-ai-ingestions" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div class="panel filters-panel">
             <label class="search-field">
@@ -221,13 +272,6 @@
               <tbody id="ai-ingestions-table-body"><tr><td colspan="6" class="empty-cell">समाचार लोड हुँदैछ…</td></tr></tbody>
             </table></div>
           </div>
-          <div class="account-pagination">
-            <span id="ai-ingest-pagination" class="muted"></span>
-            <div>
-              <button id="ai-ingest-prev" class="button secondary" type="button">← अघिल्लो</button>
-              <button id="ai-ingest-next" class="button secondary" type="button">अर्को →</button>
-            </div>
-          </div>
         </section>
 
         <section id="directory-management" class="dashboard-section news-section">
@@ -237,7 +281,7 @@
               <h2>Business Directory</h2>
               <p class="muted">Premium wallet भुक्तानी verify गरेपछि प्रोफाइल जाँचेर office ले approve/publish गर्छ। निःशुल्क listing review पछि मात्र public हुन्छ।</p>
             </div>
-            <button id="refresh-directory" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-directory" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div id="directory-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -261,7 +305,7 @@
               <h2>Jobs</h2>
               <p class="muted">Vacancy समीक्षा, प्रकाशन, सम्पादन र बन्द गर्ने काम।</p>
             </div>
-            <button id="refresh-jobs" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-jobs" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div id="jobs-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -291,7 +335,7 @@
               <h2>Buy & Sell</h2>
               <p class="muted">Listings को समीक्षा, सम्पादन, उपलब्धता र हटाउने काम।</p>
             </div>
-            <button id="refresh-marketplace" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-marketplace" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div id="marketplace-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -321,7 +365,7 @@
               <h2>Leads & Enquiries</h2>
               <p class="muted">रोजगारी आवेदन, किनुको अनुरोध, व्यवसाय सोधपुछ, सम्पर्क र अनुसन्धान अनुरोध एउटै ठाउँबाट हेर्नुहोस् — जिम्मेवार staff तोक्नुहोस्, follow-up मिति राख्नुहोस्, CV डाउनलोड गर्नुहोस् र स्थिति अद्यावधिक गर्नुहोस्।</p>
             </div>
-            <button id="refresh-enquiries" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-enquiries" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div id="enquiries-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -345,7 +389,7 @@
           </div>
           <div class="support-grid">
             <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Job applications & Buy requests</h3><p>फिल्टरमा "Job Applications" वा "Buy Requests" छान्नुहोस् — आवेदनसँगै CV डाउनलोड, status र follow-up एउटै टेबलमा।</p></article>
-            <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Notifications</h3><p>नयाँ आवेदन/अनुरोध आउँदा माथि 🔔 bell मा सूचना देखिन्छ। इमेल (SMTP) सक्रिय भए सूचना NOTIFY_EMAIL मा पनि जान्छ।</p></article>
+            <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Notifications</h3><p>नयाँ आवेदन/अनुरोध आउँदा माथि सूचना (bell) बटनमा सूचना देखिन्छ। इमेल (SMTP) सक्रिय भए सूचना NOTIFY_EMAIL मा पनि जान्छ।</p></article>
           </div>
         </section>
 
@@ -357,19 +401,11 @@
               <p class="muted">Payment transactions, invoices, refunds र premium renewals व्यवस्थापन।</p>
             </div>
             <div class="heading-actions">
-              <button id="new-payment-button" class="button primary" type="button">＋ Payment</button>
-              <button id="new-subscription-button" class="button secondary" type="button">＋ Premium</button>
+              <button id="new-payment-button" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Payment</button>
+              <button id="new-subscription-button" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Premium</button>
             </div>
           </div>
           <div id="payments-message" class="notice" role="status" aria-live="polite"></div>
-          <article class="panel gateway-panel">
-            <div class="panel-title">
-              <div><p class="eyebrow">ONLINE COLLECTION</p><h3>Payment gateway settings</h3></div>
-              <span class="pill unavailable">Secret keys server environment मा मात्र</span>
-            </div>
-            <p class="muted">eSewa र Khalti checkout उपलब्ध छन्। Gateway merchant secret सुरक्षित server environment मा configure गरेर मात्रै enable गर्नुहोस्।</p>
-            <div id="gateway-settings" class="gateway-settings"></div>
-          </article>
           <article id="premium-wallet-qr-panel" class="panel premium-wallet-qr-panel" hidden>
             <div class="panel-title">
               <div><p class="eyebrow">SUPER ADMIN ONLY</p><h3>Premium wallet QR codes</h3></div>
@@ -378,7 +414,16 @@
             <div id="premium-wallet-qr-settings" class="premium-wallet-qr-grid"></div>
             <p id="premium-wallet-qr-message" class="notice" role="status" aria-live="polite"></p>
           </article>
-          <div class="subsection-heading"><h3>Payment records</h3><button id="refresh-payments" class="button secondary" type="button">↻ Refresh</button></div>
+          <div id="payments-block">
+          <article class="panel gateway-panel">
+            <div class="panel-title">
+              <div><p class="eyebrow">ONLINE COLLECTION</p><h3>Payment gateway settings</h3></div>
+              <span class="pill unavailable">Secret keys server environment मा मात्र</span>
+            </div>
+            <p class="muted">eSewa र Khalti checkout उपलब्ध छन्। Gateway merchant secret सुरक्षित server environment मा configure गरेर मात्रै enable गर्नुहोस्।</p>
+            <div id="gateway-settings" class="gateway-settings"></div>
+          </article>
+          <div class="subsection-heading"><h3>Payment records</h3><button id="refresh-payments" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
           <div class="panel filters-panel">
             <label class="filter-field">स्थिति
               <select id="payment-status-filter"><option value="">सबै स्थिति</option><option value="pending">Pending</option><option value="success">Success</option><option value="failed">Failed</option><option value="refunded">Refunded</option></select>
@@ -391,7 +436,9 @@
             <thead><tr><th>Reference / Invoice</th><th>Customer</th><th>Purpose</th><th>Amount</th><th>Gateway / Type</th><th>Status</th><th>Action</th></tr></thead>
             <tbody id="payments-table-body"><tr><td colspan="7" class="empty-cell">Payment records लोड हुँदैछ…</td></tr></tbody>
           </table></div></div>
-          <div class="subsection-heading"><h3>Premium activations & renewals</h3><button id="refresh-premium" class="button secondary" type="button">↻ Refresh</button></div>
+          </div>
+          <div id="premium-block">
+          <div class="subsection-heading"><h3>Premium activations & renewals</h3><button id="refresh-premium" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
           <div class="panel filters-panel">
             <label class="filter-field">स्थिति
               <select id="premium-status-filter"><option value="">सबै स्थिति</option><option value="pending">Pending</option><option value="active">Active</option><option value="expired">Expired</option><option value="cancelled">Cancelled</option></select>
@@ -408,6 +455,7 @@
             <tbody id="premium-table-body"><tr><td colspan="6" class="empty-cell">Premium records लोड हुँदैछ…</td></tr></tbody>
           </table></div></div>
           <p class="module-note">Directory premium reminders ३०, ७ र १ दिन अघि पठाइन्छ। अवधि सकिएपछि listing प्रकाशित नै रहन्छ, तर featured rank र premium-only profile सुविधाहरू हटेर Free listing बन्छ। Renewal को payment पुष्टि भएपछि अवधि स्वतः थपिन्छ। Auto-renewal का लागि saved payment authorization नभएकाले charge स्वतः काटिँदैन।</p>
+          </div>
           <p class="module-note">Refund record बनाउँदा accounting entry मात्र सुरक्षित हुन्छ; वास्तविक gateway refund provider को merchant portal बाट गर्नुपर्छ।</p>
         </section>
 
@@ -418,7 +466,7 @@
               <h2>Advertising Management</h2>
               <p class="muted">Ad spaces, banners, sponsored content, scheduling र campaign reporting।</p>
             </div>
-            <div class="heading-actions"><a class="button secondary" href="/api/v1/ads/report.csv" id="ads-report-download">↓ Campaign report CSV</a><button id="new-ad-button" class="button primary" type="button">＋ नयाँ Ad</button></div>
+            <div class="heading-actions"><a class="button secondary" href="/api/v1/ads/report.csv" id="ads-report-download" role="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg> Campaign report CSV</a><button id="new-ad-button" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> नयाँ Ad</button></div>
           </div>
           <div id="ads-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -426,7 +474,7 @@
             <label class="filter-field">स्थिति
               <select id="ads-status-filter"><option value="">सबै स्थिति</option><option value="pending">Pending</option><option value="active">Active</option><option value="inactive">Paused</option><option value="rejected">Rejected</option><option value="expired">Expired</option></select>
             </label>
-            <button id="refresh-ads" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-ads" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div class="panel table-panel"><div class="table-scroll"><table>
             <thead><tr><th>Campaign / Banner</th><th>Advertiser</th><th>Ad space</th><th>Dates</th><th>Device</th><th>Impressions / Clicks</th><th>Status / Actions</th></tr></thead>
@@ -447,9 +495,10 @@
         <section id="analytics-management" class="dashboard-section news-section">
           <div class="section-heading">
             <div><p class="eyebrow">FIRST-PARTY REPORTING</p><h2>Analytics & Reports</h2><p class="muted">Visitors, page views र campaign activity को aggregate summary।</p></div>
-            <div class="heading-actions"><select id="analytics-days" aria-label="Report period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select><a id="download-report" class="button secondary" href="#">↓ Download CSV</a></div>
+            <div class="heading-actions"><select id="analytics-days" aria-label="Report period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select><a id="download-report" class="button secondary" href="#" role="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg> Download CSV</a></div>
           </div>
           <div id="analytics-message" class="notice" role="status" aria-live="polite"></div>
+          <div id="analytics-summary-block">
           <div id="analytics-grid" class="metric-grid"></div>
           <div class="support-grid">
             <article class="panel support-card"><span class="pill available">अब उपलब्ध</span><h3>Job applications & Buy & Sell enquiries</h3><p>आवेदन र किनुको अनुरोधका लागि फारम र reference-based tracking सुरु भइसकेको छ; गणना <strong>Overview</strong> र <strong>Applications & Enquiries</strong> मा देखिन्छ।</p></article>
@@ -457,25 +506,28 @@
           </div>
           <div class="subsection-heading"><h3>News performance</h3></div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>News</th><th>Clicks</th></tr></thead><tbody id="top-news-table"><tr><td colspan="2" class="empty-cell">Report लोड हुँदैछ…</td></tr></tbody></table></div></div>
+          </div>
+          <div id="visitor-profiles-block">
           <div class="subsection-heading"><h3>Visitor profiles</h3><p class="muted">नाम, सम्पर्क र रुचि विवरण हेर्न leads.manage अनुमति चाहिन्छ।</p></div>
           <div id="visitor-profiles-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel table-panel"><div class="table-scroll"><table>
             <thead><tr><th>Name</th><th>Email / Phone</th><th>Interest</th><th>Tracking consent</th><th>Page views</th><th>Clicks</th><th>50% scrolls</th><th>Last activity</th></tr></thead>
             <tbody id="visitor-profiles-table"><tr><td colspan="8" class="empty-cell">Visitor profiles लोड हुँदैछ…</td></tr></tbody>
           </table></div></div>
+          </div>
         </section>
 
         <section id="media-management" class="dashboard-section news-section">
           <div class="section-heading">
             <div><p class="eyebrow">ASSET LIBRARY</p><h2>Media Library</h2><p class="muted">Images, videos, logos र documents खोज्नुहोस्, replace वा delete गर्नुहोस्।</p></div>
-            <label class="button primary upload-button">＋ Upload file<input id="media-upload" type="file" accept="image/*,video/mp4,video/webm,.pdf,.doc,.docx" hidden></label>
+            <label class="button primary upload-button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"/></svg> Upload file<input id="media-upload" class="visually-hidden" type="file" accept="image/*,video/mp4,video/webm,.pdf,.doc,.docx"></label>
           </div>
           <div id="media-message" class="notice" role="status" aria-live="polite"></div>
           <div class="storage-summary panel"><div><strong id="storage-file-count">—</strong><span>Files</span></div><div><strong id="storage-used">—</strong><span>Storage used</span></div><span class="muted">25MB प्रति file अधिकतम · Private submission attachments अलग सुरक्षित छन्</span></div>
           <div class="panel filters-panel">
             <label class="search-field"><span class="visually-hidden">File search</span><input id="media-search" type="search" placeholder="Filename खोज्नुहोस्"></label>
             <label class="filter-field">Folder / Type<select id="media-module-filter"><option value="">सबै media</option><option value="media">Media Library</option><option value="news">News</option><option value="ads">Ads</option><option value="jobs">Jobs</option><option value="directory">Directory</option><option value="buysell">Buy & Sell</option><option value="avatars">Avatars / Logos</option></select></label>
-            <button id="refresh-media" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-media" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>File</th><th>Folder / MIME</th><th>Size</th><th>Added</th><th>Actions</th></tr></thead><tbody id="media-table-body"><tr><td colspan="5" class="empty-cell">Files लोड हुँदैछ…</td></tr></tbody></table></div></div>
         </section>
@@ -487,7 +539,7 @@
               <h2>Users & Accounts</h2>
               <p class="muted">Users, employers, sellers, business owners र admins का account अवस्था र password व्यवस्थापन गर्नुहोस्।</p>
             </div>
-            <button id="refresh-users" class="button secondary" type="button">↻ Refresh</button>
+            <button id="refresh-users" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div id="users-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -521,21 +573,14 @@
               </table>
             </div>
           </div>
-          <div class="account-pagination">
-            <span id="users-pagination-label" class="muted"></span>
-            <div>
-              <button id="users-page-prev" class="button secondary" type="button">← अघिल्लो</button>
-              <button id="users-page-next" class="button secondary" type="button">अर्को →</button>
-            </div>
-          </div>
         </section>
 
         <section id="roles-management" class="dashboard-section news-section">
-          <div class="section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>Admin Roles & Permissions</h2><p class="muted">Staff लाई role assign गरेर त्यही role का अनुमति भएका API मा मात्र access दिनुहोस्।</p></div><button id="refresh-roles" class="button secondary" type="button">↻ Refresh</button></div>
+          <div class="section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>Admin Roles & Permissions</h2><p class="muted">Staff लाई role assign गरेर त्यही role का अनुमति भएका API मा मात्र access दिनुहोस्।</p></div><button id="refresh-roles" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
           <div id="roles-message" class="notice" role="status" aria-live="polite"></div>
           <article id="superadmin-credentials" class="panel credentials-panel" hidden>
             <div class="credentials-heading">
-              <div><p class="eyebrow">SUPER ADMIN ONLY</p><h3>Credentials & Account Security</h3></div>
+              <div><p class="eyebrow">YOUR ACCOUNT</p><h3>Credentials & Account Security</h3></div>
               <span class="pill available">Self-service</span>
             </div>
             <p class="muted">Signed in as <strong id="superadmin-identity"></strong>. Your password is never displayed or retrievable. Changing it signs out all active sessions.</p>
@@ -547,12 +592,13 @@
             </form>
             <p id="superadmin-password-message" class="notice" role="status" aria-live="polite"></p>
           </article>
+          <div id="roles-admin-tools">
           <article class="panel invite-panel">
             <h3>नयाँ staff आमन्त्रण</h3>
             <form id="staff-invite-form" class="invite-form">
               <label>पूरा नाम<input name="fullName" required minlength="2" maxlength="200"></label>
               <label>इमेल<input name="email" type="email" required></label>
-              <label>अस्थायी पासवर्ड<input name="temporaryPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+              <label>अस्थायी पासवर्ड<input name="temporaryPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
               <label>Role<select name="roleKey" id="invite-role-select" required></select></label>
               <button class="button primary" type="submit">Invite staff</button>
             </form>
@@ -561,10 +607,11 @@
           <div id="role-cards" class="role-grid"></div>
           <div class="subsection-heading"><h3>Staff access</h3></div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>Staff member</th><th>Current roles</th><th>Assign a role</th></tr></thead><tbody id="staff-table-body"><tr><td colspan="3" class="empty-cell">Staff लोड हुँदैछ…</td></tr></tbody></table></div></div>
+          </div>
         </section>
 
         <section id="security-management" class="dashboard-section news-section">
-          <div class="section-heading"><div><p class="eyebrow">ACTIVITY & SECURITY</p><h2>Activity & Security</h2><p class="muted">Admin activity log, login history, sessions, backups र security settings।</p></div><button id="refresh-security" class="button secondary" type="button">↻ Refresh</button></div>
+          <div class="section-heading"><div><p class="eyebrow">ACTIVITY & SECURITY</p><h2>Activity & Security</h2><p class="muted">Admin activity log, login history, sessions, backups र security settings।</p></div><button id="refresh-security" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
           <div id="security-message" class="notice" role="status" aria-live="polite"></div>
 
           <div class="subsection-heading"><h3>Security overview</h3></div>
@@ -582,7 +629,7 @@
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>Actor</th><th>Action</th><th>Entity</th><th>Summary</th><th>IP</th><th>Time</th></tr></thead><tbody id="activity-table-body"><tr><td colspan="6" class="empty-cell">Activity log लोड हुँदैछ…</td></tr></tbody></table></div></div>
 
           <div class="subsection-heading"><h3>Backups</h3><p class="muted">Database backup बनाउनुहोस्, डाउनलोड गर्नुहोस् वा restore गर्नुहोस्। pg_dump/psql आवश्यक पर्छ।</p></div>
-          <div class="heading-actions" style="margin-bottom:12px;"><button id="create-backup" class="button primary" type="button">↓ Create backup</button></div>
+          <div class="heading-actions backup-actions"><button id="create-backup" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg> Create backup</button></div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>File</th><th>Size</th><th>Created</th><th>Actions</th></tr></thead><tbody id="backups-table-body"><tr><td colspan="4" class="empty-cell">Backups लोड हुँदैछन्…</td></tr></tbody></table></div></div>
         </section>
 
@@ -608,7 +655,7 @@
     <form id="article-form" method="dialog">
       <div class="dialog-heading">
         <div><p class="eyebrow">EDITORIAL DESK</p><h2 id="article-dialog-title">नयाँ समाचार</h2></div>
-        <button id="close-article-dialog" class="icon-button" type="button" aria-label="बन्द">×</button>
+        <button id="close-article-dialog" class="icon-button" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
       </div>
       <div class="form-grid">
         <label class="span-2">शीर्षक *
@@ -702,7 +749,7 @@
     <form id="news-source-form">
       <div class="dialog-heading">
         <div><p class="eyebrow">NEWS SOURCES</p><h2 id="news-source-dialog-title">नयाँ स्रोत</h2></div>
-        <button class="icon-button" data-close-dialog="news-source-dialog" type="button" aria-label="बन्द">×</button>
+        <button class="icon-button" data-close-dialog="news-source-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
       </div>
       <div class="form-grid">
         <label class="span-2">नाम *<input name="name" required minlength="2" maxlength="200"></label>
@@ -742,7 +789,7 @@
     <form id="ai-draft-form">
       <div class="dialog-heading">
         <div><p class="eyebrow">AI DRAFT</p><h2>सामग्रीबाट AI draft</h2></div>
-        <button class="icon-button" data-close-dialog="ai-draft-dialog" type="button" aria-label="बन्द">×</button>
+        <button class="icon-button" data-close-dialog="ai-draft-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
       </div>
       <div class="form-grid">
         <label>स्रोत नाम<input name="source_name" maxlength="200" placeholder="Manual entry"></label>
@@ -765,7 +812,7 @@
     <form id="ai-ingest-form">
       <div class="dialog-heading">
         <div><p class="eyebrow">AI REVIEW</p><h2 id="ai-ingest-dialog-title">AI draft समीक्षा</h2></div>
-        <button class="icon-button" data-close-dialog="ai-ingest-dialog" type="button" aria-label="बन्द">×</button>
+        <button class="icon-button" data-close-dialog="ai-ingest-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
       </div>
       <p id="ai-ingest-meta" class="muted"></p>
       <div class="form-grid">
@@ -794,10 +841,10 @@
       </div>
       <div class="dialog-actions">
         <p id="ai-ingest-form-message" class="notice" role="status" aria-live="polite"></p>
-        <button id="ai-ingest-reject" class="button secondary" type="button">Reject</button>
-        <button id="ai-ingest-reanalyze" class="button secondary" type="button">↻ पुनः Analysis</button>
-        <button id="ai-ingest-save" class="button secondary" type="button">सेभ</button>
-        <button id="ai-ingest-approve" class="button secondary" type="button">स्वीकृत</button>
+        <button id="ai-ingest-reject" class="button secondary" type="button" data-form-action>Reject</button>
+        <button id="ai-ingest-reanalyze" class="button secondary" type="button" data-form-action><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> पुनः Analysis</button>
+        <button id="ai-ingest-save" class="button secondary" type="button" data-form-action>सेभ</button>
+        <button id="ai-ingest-approve" class="button secondary" type="button" data-form-action>स्वीकृत</button>
         <button class="button primary" type="submit">Article मा Convert</button>
       </div>
     </form>
@@ -807,7 +854,7 @@
     <form id="record-form">
       <div class="dialog-heading">
         <div><p class="eyebrow" id="record-dialog-eyebrow">MANAGEMENT</p><h2 id="record-dialog-title">सम्पादन</h2></div>
-        <button id="close-record-dialog" class="icon-button" type="button" aria-label="बन्द">×</button>
+        <button id="close-record-dialog" class="icon-button" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
       </div>
       <div id="record-form-fields" class="form-grid"></div>
       <div class="dialog-actions">
@@ -819,7 +866,7 @@
   </dialog>
   <dialog id="payment-dialog" class="article-dialog compact-dialog">
     <form id="payment-form">
-      <div class="dialog-heading"><div><p class="eyebrow">BILLING</p><h2>Payment record</h2></div><button class="icon-button" data-close-dialog="payment-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">BILLING</p><h2>Payment record</h2></div><button class="icon-button" data-close-dialog="payment-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
       <div class="form-grid">
         <label>Customer name *<input name="customer_name" required minlength="2" maxlength="200"></label>
         <label>Customer email<input name="customer_email" type="email"></label>
@@ -836,7 +883,7 @@
   </dialog>
   <dialog id="refund-dialog" class="article-dialog compact-dialog">
     <form id="refund-form">
-      <div class="dialog-heading"><div><p class="eyebrow">REFUND RECORD</p><h2>Refund entry</h2></div><button class="icon-button" data-close-dialog="refund-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">REFUND RECORD</p><h2>Refund entry</h2></div><button class="icon-button" data-close-dialog="refund-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
       <p id="refund-payment-summary" class="muted"></p>
       <label>Refund amount (NPR) *<input name="amount" type="number" min="0.01" step="0.01" required></label>
       <label>Refund reference *<input name="payment_ref" required minlength="2" maxlength="100"></label>
@@ -846,7 +893,7 @@
   </dialog>
   <dialog id="subscription-dialog" class="article-dialog compact-dialog">
     <form id="subscription-form">
-      <div class="dialog-heading"><div><p class="eyebrow">PREMIUM MEMBERSHIP</p><h2>Premium activation</h2></div><button class="icon-button" data-close-dialog="subscription-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">PREMIUM MEMBERSHIP</p><h2>Premium activation</h2></div><button class="icon-button" data-close-dialog="subscription-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
       <div class="form-grid">
         <label>Customer type<select name="customer_type"><option value="business">Business</option><option value="employer">Employer</option><option value="listing">Listing</option><option value="other">Other</option></select></label>
         <label>Customer name *<input name="customer_name" required minlength="2" maxlength="200"></label>
@@ -862,7 +909,7 @@
   </dialog>
   <dialog id="renewal-dialog" class="article-dialog compact-dialog">
     <form id="renewal-form">
-      <div class="dialog-heading"><div><p class="eyebrow">PREMIUM RENEWAL</p><h2>Renew subscription</h2></div><button class="icon-button" data-close-dialog="renewal-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">PREMIUM RENEWAL</p><h2>Renew subscription</h2></div><button class="icon-button" data-close-dialog="renewal-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
       <p id="renewal-summary" class="muted"></p>
       <div class="form-grid">
         <label>Amount (NPR) *<input name="amount" type="number" min="0" step="0.01" required></label>
@@ -876,7 +923,7 @@
   </dialog>
   <dialog id="ad-dialog" class="article-dialog">
     <form id="ad-form">
-      <div class="dialog-heading"><div><p class="eyebrow">ADVERTISING DESK</p><h2 id="ad-dialog-title">नयाँ campaign</h2></div><button class="icon-button" data-close-dialog="ad-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">ADVERTISING DESK</p><h2 id="ad-dialog-title">नयाँ campaign</h2></div><button class="icon-button" data-close-dialog="ad-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
       <div class="form-grid">
         <label class="span-2">Campaign title *<input name="title" required minlength="2" maxlength="240"></label>
         <label>Advertiser *<input name="advertiser_name" required minlength="2" maxlength="200"></label>
@@ -904,13 +951,35 @@
   </dialog>
   <dialog id="media-replace-dialog" class="article-dialog compact-dialog">
     <form id="media-replace-form">
-      <div class="dialog-heading"><div><p class="eyebrow">MEDIA LIBRARY</p><h2>Replace file</h2></div><button class="icon-button" data-close-dialog="media-replace-dialog" type="button" aria-label="बन्द">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">MEDIA LIBRARY</p><h2>Replace file</h2></div><button class="icon-button" data-close-dialog="media-replace-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
       <p id="media-replace-name" class="muted"></p>
       <label>नयाँ file<input name="file" type="file" required accept="image/*,video/mp4,video/webm,.pdf,.doc,.docx"></label>
       <div class="dialog-actions"><p id="media-replace-message" class="notice" role="status" aria-live="polite"></p><button class="button secondary" data-close-dialog="media-replace-dialog" type="button">रद्द गर्नुहोस्</button><button class="button primary" type="submit">Replace</button></div>
     </form>
   </dialog>
-  <script defer src="assets/js/config.js?v=20261024"></script>
-  <script defer src="assets/js/admin.js?v=20261024"></script>
+  <dialog id="app-dialog" class="article-dialog compact-dialog app-dialog" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">
+    <form id="app-dialog-form" novalidate>
+      <div class="dialog-heading">
+        <div><h2 id="app-dialog-title">पुष्टि गर्नुहोस्</h2></div>
+        <button id="app-dialog-close" class="icon-button" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
+      </div>
+      <p id="app-dialog-message" class="app-dialog-message"></p>
+      <div id="app-dialog-field" class="app-dialog-field" hidden>
+        <label id="app-dialog-label" for="app-dialog-input">मान</label>
+        <div class="password-field">
+          <input id="app-dialog-input" name="value" type="text">
+          <button id="app-dialog-toggle" class="password-toggle" type="button" aria-controls="app-dialog-input" aria-pressed="false" hidden>देखाउनुहोस्</button>
+        </div>
+        <small id="app-dialog-hint" class="app-dialog-hint" hidden></small>
+      </div>
+      <p id="app-dialog-error" class="notice" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="app-dialog-cancel" class="button secondary" type="button">रद्द गर्नुहोस्</button>
+        <button id="app-dialog-confirm" class="button primary" type="submit">ठीक छ</button>
+      </div>
+    </form>
+  </dialog>
+  <script defer src="assets/js/config.js?v=20261205"></script>
+  <script defer src="assets/js/admin.js?v=20261205"></script>
 </body>
 </html>

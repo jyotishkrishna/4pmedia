@@ -9,7 +9,8 @@ const typePermissions = {
   contact: "leads.manage",
   research: "research.manage",
   status_change: "leads.manage",
-  registration: null,
+  // Registration rows carry the new user's email/phone; limit them to user admins.
+  registration: "users.manage",
   listing: "directory.moderate",
   payment: "payments.view",
   advertising: "ads.manage",

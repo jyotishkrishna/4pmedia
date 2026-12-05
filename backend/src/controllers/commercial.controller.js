@@ -28,9 +28,10 @@ const idSchema = z.string().uuid();
 const providerSchema = z.enum(["esewa", "khalti", "stripe"]);
 const allowedBannerMimeTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
-function hasValidBannerSignature(file) {
-  const buffer = file.buffer;
-  if (!buffer) return false;
+/** Shared by every image upload in the commercial area (ad banners, creatives, wallet QR codes). */
+export function hasValidImageSignature(file, allowedMimeTypes = allowedBannerMimeTypes) {
+  const buffer = file?.buffer;
+  if (!buffer || !allowedMimeTypes.has(file.mimetype)) return false;
   if (file.mimetype === "image/jpeg") return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
   if (file.mimetype === "image/png") return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
   if (file.mimetype === "image/gif") return ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6));
@@ -62,6 +63,11 @@ function parseOrRespond(res, schema, payload) {
     return null;
   }
   return parsed.data;
+}
+
+function hasAtMostTwoDecimals(amount) {
+  // Tolerate binary float noise (e.g. 1.15 * 100 = 114.99999999999999).
+  return Math.abs(Math.round(amount * 100) - amount * 100) < 1e-6;
 }
 
 function paymentRef(prefix = "4P") {
@@ -164,7 +170,7 @@ export async function createPayment(req, res, next) {
     invoice_number: req.body?.invoice_number || `INV-${randomUUID()}`,
   });
   if (!data) return;
-  if (Math.round(data.amount * 100) !== data.amount * 100) {
+  if (!hasAtMostTwoDecimals(data.amount)) {
     return res.status(400).json({ error: "Payment amount supports a maximum of two decimal places" });
   }
   if (data.currency !== "NPR" && ["esewa", "khalti"].includes(data.gateway)) {
@@ -197,6 +203,9 @@ export async function updatePayment(req, res, next) {
   if (!id) return;
   const patch = parseOrRespond(res, paymentUpdateSchema, req.body);
   if (!patch) return;
+  if (patch.amount !== undefined && !hasAtMostTwoDecimals(patch.amount)) {
+    return res.status(400).json({ error: "Payment amount supports a maximum of two decimal places" });
+  }
   try {
     const item = await commercialRepo.updatePayment(id, patch);
     if (!item) return res.status(404).json({ error: "Payment not found" });
@@ -231,6 +240,9 @@ export async function refundPayment(req, res, next) {
     payment_ref: req.body?.payment_ref || paymentRef("REF"),
   });
   if (!data) return;
+  if (!hasAtMostTwoDecimals(data.amount)) {
+    return res.status(400).json({ error: "Refund amount supports a maximum of two decimal places" });
+  }
   try {
     const item = await commercialRepo.createRefund(id, data);
     if (!item) return res.status(404).json({ error: "Payment not found" });
@@ -332,55 +344,115 @@ export async function startCheckout(req, res, next) {
   }
 }
 
-export async function esewaCallback(req, res, next) {
-  const ref = typeof req.query.ref === "string" ? req.query.ref : "";
-  if (req.query.result === "failed") {
-    try {
-      const result = await query(
-        `UPDATE payment_transactions SET status = 'failed'
-         WHERE payment_ref = $1 AND status = 'pending' RETURNING payment_ref`,
-        [ref],
-      );
-      return res.redirect(callbackRedirect(ref, result.rows[0] ? "failed" : "pending"));
-    } catch (error) {
-      return next(error);
-    }
+const PAYMENT_REF_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/;
+
+/** Map a stored payment status to the payment-result page's `state` hint. */
+function stateForStatus(status) {
+  return status === "success" || status === "failed" || status === "refunded" ? status : "pending";
+}
+
+/**
+ * Read eSewa's callback query. Our success/failure URLs already carry
+ * "?ref=…[&result=failed]", and eSewa appends its own "?data=…", which can
+ * end up glued onto the last parameter ("ref=4P-x?data=…"). Split that back
+ * apart so the ref and the signed payload are both recovered.
+ */
+export function parseEsewaCallbackQuery(rawQuery = {}) {
+  const pick = (value) => (typeof value === "string" ? value : Array.isArray(value) ? String(value[0] ?? "") : "");
+  let ref = pick(rawQuery.ref);
+  let result = pick(rawQuery.result);
+  let data = pick(rawQuery.data);
+  const unglue = (value) => {
+    const index = value.indexOf("?");
+    if (index === -1) return value;
+    const tail = new URLSearchParams(value.slice(index + 1));
+    if (!data && tail.get("data")) data = tail.get("data");
+    return value.slice(0, index);
+  };
+  ref = unglue(ref);
+  result = unglue(result);
+  return {
+    ref: PAYMENT_REF_PATTERN.test(ref) ? ref : "",
+    failed: result === "failed",
+    data,
+  };
+}
+
+/** Ask eSewa's status API for the authoritative result; null when the answer does not match the payment. */
+async function checkEsewaStatus(payment, setting) {
+  const statusEndpoint = setting.environment === "live"
+    ? "https://esewa.com.np/api/epay/transaction/status/"
+    : "https://rc.esewa.com.np/api/epay/transaction/status/";
+  const statusUrl = new URL(statusEndpoint);
+  statusUrl.searchParams.set("product_code", env.payments.esewaProductCode);
+  statusUrl.searchParams.set("total_amount", Number(payment.amount).toFixed(2));
+  statusUrl.searchParams.set("transaction_uuid", payment.payment_ref);
+  const verification = await fetch(statusUrl, { signal: AbortSignal.timeout(15_000) });
+  if (!verification.ok) throw Object.assign(new Error("eSewa transaction verification failed"), { status: 502 });
+  const result = await verification.json();
+  if (result.product_code !== env.payments.esewaProductCode
+    || result.transaction_uuid !== payment.payment_ref
+    || Math.abs(Number(result.total_amount) - Number(payment.amount)) > 0.009) {
+    return null;
   }
+  const status = result.status === "COMPLETE" ? "success"
+    : ["NOT_FOUND", "CANCELED"].includes(result.status) ? "failed"
+      : "pending";
+  return { status, result };
+}
+
+/**
+ * eSewa success AND failure callbacks. Neither URL is trusted on its own: the
+ * payment is only settled from eSewa's server-side status API. If that check
+ * cannot be completed the payment is left unchanged. Always redirects to
+ * /payment-result?ref=<payment_ref>&state=<hint>; the page then reads the
+ * authoritative status from GET /payments/status/:ref.
+ */
+export async function esewaCallback(req, res) {
+  const { ref, failed, data: encodedData } = parseEsewaCallbackQuery(req.query);
   try {
-    if (!req.query.data || typeof req.query.data !== "string") {
-      return res.redirect(callbackRedirect(ref, "verification_failed"));
-    }
-    const data = JSON.parse(Buffer.from(req.query.data, "base64").toString("utf8"));
-    if (!esewaSignature(data, env.payments.esewaSecretKey)
-      || data.product_code !== env.payments.esewaProductCode
-      || data.transaction_uuid !== ref) {
-      return res.redirect(callbackRedirect(ref, "verification_failed"));
+    if (!ref) return res.redirect(callbackRedirect("", "verification_failed"));
+    if (!failed) {
+      // The signed success payload must be intact before we even ask eSewa.
+      let data;
+      try {
+        data = JSON.parse(Buffer.from(encodedData, "base64").toString("utf8"));
+      } catch {
+        data = null;
+      }
+      if (!encodedData || !data || typeof data !== "object"
+        || !esewaSignature(data, env.payments.esewaSecretKey)
+        || data.product_code !== env.payments.esewaProductCode
+        || data.transaction_uuid !== ref) {
+        return res.redirect(callbackRedirect(ref, "verification_failed"));
+      }
     }
     const payment = await commercialRepo.findPaymentByGatewayReference(ref);
-    if (!payment) return res.redirect(callbackRedirect(ref, "verification_failed"));
+    if (!payment || payment.gateway !== "esewa" || payment.payment_ref !== ref) {
+      // Already settled (gateway_reference became eSewa's ref_id) or unknown.
+      const existing = await commercialRepo.findPaymentByRef(ref);
+      return res.redirect(callbackRedirect(ref, existing ? stateForStatus(existing.status) : "verification_failed"));
+    }
+    if (payment.status !== "pending") {
+      return res.redirect(callbackRedirect(ref, stateForStatus(payment.status)));
+    }
     const setting = await commercialRepo.getGatewaySetting("esewa");
     if (!setting?.is_enabled || setting.environment !== env.payments.esewaEnvironment) {
-      return res.redirect(callbackRedirect(ref, "verification_failed"));
+      return res.redirect(callbackRedirect(ref, failed ? "pending" : "verification_failed"));
     }
-    const statusEndpoint = setting.environment === "live"
-      ? "https://esewa.com.np/api/epay/transaction/status/"
-      : "https://rc.esewa.com.np/api/epay/transaction/status/";
-    const statusUrl = new URL(statusEndpoint);
-    statusUrl.searchParams.set("product_code", env.payments.esewaProductCode);
-    statusUrl.searchParams.set("total_amount", Number(payment.amount).toFixed(2));
-    statusUrl.searchParams.set("transaction_uuid", ref);
-    const verification = await fetch(statusUrl, { signal: AbortSignal.timeout(15_000) });
-    if (!verification.ok) throw Object.assign(new Error("eSewa transaction verification failed"), { status: 502 });
-    const result = await verification.json();
-    if (result.product_code !== env.payments.esewaProductCode
-      || result.transaction_uuid !== ref
-      || Math.abs(Number(result.total_amount) - Number(payment.amount)) > 0.009) {
-      return res.redirect(callbackRedirect(ref, "verification_failed"));
+    let checked;
+    try {
+      checked = await checkEsewaStatus(payment, setting);
+    } catch (error) {
+      // Could not verify: leave the payment exactly as it is.
+      console.error("[payments] eSewa status check failed.", error);
+      return res.redirect(callbackRedirect(ref, "pending"));
     }
-    const status = result.status === "COMPLETE" ? "success"
-      : ["NOT_FOUND", "CANCELED"].includes(result.status) ? "failed"
-        : "pending";
-    const settled = await commercialRepo.settleGatewayPayment(payment.id, status, result.ref_id, result);
+    if (!checked) return res.redirect(callbackRedirect(ref, "verification_failed"));
+    const { status, result } = checked;
+    const settled = status === "pending"
+      ? payment
+      : await commercialRepo.settleGatewayPayment(payment.id, status, result.ref_id, result);
     if (settled?.status === "success" && status === "success") {
       await notifyStaff({
         type: "payment",
@@ -391,26 +463,38 @@ export async function esewaCallback(req, res, next) {
         referenceCode: settled.invoice_number,
       });
     }
-    res.redirect(callbackRedirect(ref, status));
+    res.redirect(callbackRedirect(ref, stateForStatus(settled?.status || status)));
   } catch (error) {
-    next(error);
+    console.error("[payments] eSewa callback failed.", error);
+    res.redirect(callbackRedirect(ref, "pending"));
   }
 }
 
-export async function khaltiCallback(req, res, next) {
+export async function khaltiCallback(req, res) {
   const pidx = typeof req.query.pidx === "string" ? req.query.pidx : "";
+  const orderId = typeof req.query.purchase_order_id === "string" && PAYMENT_REF_PATTERN.test(req.query.purchase_order_id)
+    ? req.query.purchase_order_id
+    : "";
+  let ref = "";
   try {
-    if (!pidx) return res.redirect(callbackRedirect("", "verification_failed"));
-    const payment = await commercialRepo.findPaymentByGatewayReference(pidx);
-    if (!payment) return res.redirect(callbackRedirect("", "verification_failed"));
+    const payment = pidx ? await commercialRepo.findPaymentByGatewayReference(pidx) : null;
+    if (!payment) {
+      // Unknown pidx (or already re-keyed): fall back to Khalti's echoed order id.
+      const existing = orderId ? await commercialRepo.findPaymentByRef(orderId) : null;
+      return res.redirect(callbackRedirect(existing?.payment_ref || "", existing ? stateForStatus(existing.status) : "verification_failed"));
+    }
+    ref = payment.payment_ref;
+    if (payment.status !== "pending") {
+      return res.redirect(callbackRedirect(ref, stateForStatus(payment.status)));
+    }
     const setting = await commercialRepo.getGatewaySetting("khalti");
     if (!setting?.is_enabled || setting.environment !== env.payments.khaltiEnvironment) {
-      return res.redirect(callbackRedirect(payment.payment_ref, "verification_failed"));
+      return res.redirect(callbackRedirect(ref, "verification_failed"));
     }
     const result = await verifyKhalti(pidx, setting);
     if (result.pidx !== pidx
       || Math.round(Number(result.total_amount)) !== Math.round(Number(payment.amount) * 100)) {
-      return res.redirect(callbackRedirect(payment.payment_ref, "verification_failed"));
+      return res.redirect(callbackRedirect(ref, "verification_failed"));
     }
     const status = result.status === "Completed" ? "success"
       : result.status === "Refunded" ? "refunded"
@@ -427,7 +511,23 @@ export async function khaltiCallback(req, res, next) {
         referenceCode: settled.invoice_number,
       });
     }
-    res.redirect(callbackRedirect(payment.payment_ref, status));
+    res.redirect(callbackRedirect(ref, stateForStatus(settled?.status || status)));
+  } catch (error) {
+    // Verification could not complete; the payment is unchanged.
+    console.error("[payments] Khalti callback failed.", error);
+    res.redirect(callbackRedirect(ref || orderId, "pending"));
+  }
+}
+
+/** GET /payments/status/:ref — public, rate-limited, non-personal payment status. */
+export async function paymentStatus(req, res, next) {
+  const ref = typeof req.params.ref === "string" ? req.params.ref : "";
+  if (!PAYMENT_REF_PATTERN.test(ref)) return res.status(404).json({ error: "Payment not found" });
+  try {
+    const payment = await commercialRepo.findPublicPaymentStatus(ref);
+    if (!payment) return res.status(404).json({ error: "Payment not found" });
+    res.setHeader("Cache-Control", "no-store");
+    res.json(payment);
   } catch (error) {
     next(error);
   }
@@ -638,7 +738,7 @@ export async function deleteAd(req, res, next) {
 
 export function bannerUploadMiddleware(req, res, next) {
   if (!req.file) return res.status(400).json({ error: "Choose a banner image to upload" });
-  if (!allowedBannerMimeTypes.has(req.file.mimetype) || !hasValidBannerSignature(req.file)) {
+  if (!hasValidImageSignature(req.file)) {
     return res.status(415).json({ error: "Banner must be a valid JPG, PNG, WebP or GIF image" });
   }
   if (req.file.size > 5 * 1024 * 1024) {

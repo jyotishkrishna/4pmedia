@@ -8,10 +8,42 @@ import { fileURLToPath } from "node:url";
 import { query } from "../config/db.js";
 import { env } from "../config/env.js";
 import * as activityLog from "../services/activityLog.service.js";
-import { recordActivity } from "../services/activityLog.service.js";
 
-const execFileAsync = promisify(execFile);
-const backupDir = path.resolve(process.cwd(), "storage", "backups");
+const { recordActivity } = activityLog;
+const execFileAsyncRaw = promisify(execFile);
+// execFile errors carry `cmd` (which includes DATABASE_URL and its password);
+// strip it so the error handler never writes credentials to the logs.
+async function execFileAsync(file, args, options) {
+  try {
+    return await execFileAsyncRaw(file, args, options);
+  } catch (error) {
+    if (error?.code === "ENOENT") throw error;
+    const stderr = String(error?.stderr || "").replaceAll(env.databaseUrl, "[DATABASE_URL]").slice(0, 2000);
+    throw new Error(`${file} failed (exit ${error?.code ?? "unknown"}): ${stderr}`.trim());
+  }
+}
+
+/**
+ * Connection target for pg_dump/psql without the password on the command
+ * line (where any local user could read it from the process list). The
+ * password is passed through the child's PGPASSWORD environment variable.
+ */
+function pgConnection(dbUrl) {
+  const childEnv = { ...process.env };
+  try {
+    const url = new URL(dbUrl);
+    if (url.password) {
+      childEnv.PGPASSWORD = decodeURIComponent(url.password);
+      url.password = "";
+    }
+    return { target: url.toString(), env: childEnv };
+  } catch {
+    return { target: dbUrl, env: childEnv };
+  }
+}
+// Resolve from this file, not process.cwd(), so backups always land in
+// backend/storage/backups whichever folder the server was started from.
+const backupDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "storage", "backups");
 
 const listQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
@@ -58,9 +90,10 @@ export async function listLoginHistory(req, res, next) {
 
 export async function listSessions(req, res, next) {
   try {
-    const userId = typeof req.query.userId === "string" && req.query.userId.length > 10
-      ? req.query.userId
-      : null;
+    if (req.query.userId !== undefined && !z.string().uuid().safeParse(req.query.userId).success) {
+      return res.status(400).json({ error: "Invalid user ID" });
+    }
+    const userId = req.query.userId || null;
     const values = [];
     let where = "revoked_at IS NULL AND expires_at > now()";
     if (userId) {
@@ -106,13 +139,23 @@ export async function revokeSession(req, res, next) {
 }
 
 export async function revokeAllSessions(req, res, next) {
-  const userId = typeof req.params.userId === "string" ? req.params.userId : null;
+  const userId = z.string().uuid().safeParse(req.params.userId).success ? req.params.userId : null;
   if (!userId) return res.status(400).json({ error: "Invalid user ID" });
   try {
-    const { rowCount } = await query(
-      "UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+    // Bump token_version too, otherwise the user's already-issued access tokens
+    // stay valid for up to 15 minutes after a "sign out everywhere".
+    const { rows } = await query(
+      `WITH bumped AS (
+         UPDATE users SET token_version = token_version + 1 WHERE id = $1 RETURNING id
+       ), revoked AS (
+         UPDATE sessions SET revoked_at = now()
+         WHERE user_id = $1 AND revoked_at IS NULL
+         RETURNING id
+       )
+       SELECT (SELECT COUNT(*)::int FROM revoked) AS revoked`,
       [userId],
     );
+    const rowCount = rows[0]?.revoked ?? 0;
     await recordActivity(req, {
       action: "session.revoke_all",
       entityType: "user",
@@ -130,14 +173,15 @@ function isSafeBackupName(name) {
 }
 
 export async function createBackup(req, res, next) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const fileName = `4p-backup-${stamp}.sql`;
+  const filePath = path.join(backupDir, fileName);
   try {
     await mkdir(backupDir, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const fileName = `4p-backup-${stamp}.sql`;
-    const filePath = path.join(backupDir, fileName);
     const dbUrl = env.databaseUrl;
     if (!dbUrl) throw Object.assign(new Error("DATABASE_URL is not configured"), { status: 503 });
-    await execFileAsync("pg_dump", ["--no-owner", "--no-privileges", "-f", filePath, dbUrl], { timeout: 120_000 });
+    const pg = pgConnection(dbUrl);
+    await execFileAsync("pg_dump", ["--no-owner", "--no-privileges", "--clean", "--if-exists", "-f", filePath, pg.target], { timeout: 120_000, env: pg.env });
     const info = await stat(filePath);
     await recordActivity(req, {
       action: "backup.create",
@@ -146,6 +190,8 @@ export async function createBackup(req, res, next) {
     });
     res.status(201).json({ item: { file: fileName, sizeBytes: info.size, createdAt: new Date().toISOString() } });
   } catch (error) {
+    // Never leave a truncated dump behind where it would be listed/restorable.
+    await unlink(filePath).catch(() => {});
     if (error.code === "ENOENT") {
       return next(Object.assign(new Error("pg_dump is not installed or not on PATH"), { status: 503 }));
     }
@@ -178,7 +224,14 @@ export async function downloadBackup(req, res, next) {
     res.setHeader("Content-Type", "application/octet-stream");
     res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
     res.setHeader("Content-Length", info.size);
-    createReadStream(path.join(backupDir, name)).pipe(res);
+    res.setHeader("Cache-Control", "no-store");
+    const stream = createReadStream(path.join(backupDir, name));
+    // Without this, a read error after headers are sent is an unhandled 'error' event.
+    stream.on("error", (error) => {
+      if (res.headersSent) res.destroy(error);
+      else next(error);
+    });
+    stream.pipe(res);
   } catch (error) {
     if (error.code === "ENOENT") return res.status(404).json({ error: "Backup file not found" });
     next(error);
@@ -211,10 +264,23 @@ export async function restoreBackup(req, res, next) {
   if (!isSafeBackupName(name)) return res.status(400).json({ error: "Invalid backup file name" });
   try {
     const filePath = path.join(backupDir, name);
-    await stat(filePath);
+    try {
+      await stat(filePath);
+    } catch (error) {
+      // A missing file is a 404, not "psql is not installed".
+      if (error.code === "ENOENT") return res.status(404).json({ error: "Backup file not found" });
+      throw error;
+    }
     const dbUrl = env.databaseUrl;
     if (!dbUrl) throw Object.assign(new Error("DATABASE_URL is not configured"), { status: 503 });
-    await execFileAsync("psql", ["-v", "ON_ERROR_STOP=1", "-f", filePath, dbUrl], { timeout: 300_000 });
+    // --single-transaction: a failing statement rolls the whole restore back
+    // instead of leaving the live database half-restored.
+    const pg = pgConnection(dbUrl);
+    await execFileAsync(
+      "psql",
+      ["-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", filePath, pg.target],
+      { timeout: 300_000, env: pg.env },
+    );
     await recordActivity(req, {
       action: "backup.restore",
       entityType: "backup",
@@ -229,12 +295,21 @@ export async function restoreBackup(req, res, next) {
   }
 }
 
-export async function securitySettings(_req, res, next) {
-  try {
+// app.config.json only changes on deploy; read it once instead of on every request.
+let appConfigCache = null;
+function readAppConfig() {
+  if (!appConfigCache) {
     const __dirname = path.dirname(fileURLToPath(import.meta.url));
-    const appConfig = JSON.parse(
+    appConfigCache = JSON.parse(
       readFileSync(path.join(__dirname, "..", "..", "config", "app.config.json"), "utf-8"),
     );
+  }
+  return appConfigCache;
+}
+
+export async function securitySettings(_req, res, next) {
+  try {
+    const appConfig = readAppConfig();
     const { rows } = await query(
       `SELECT
          (SELECT COUNT(*)::int FROM users WHERE account_type = 'staff' AND is_active) AS active_staff,

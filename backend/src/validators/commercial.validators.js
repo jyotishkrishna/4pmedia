@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { businessToday } from "../config/env.js";
 
 const optionalText = (max) => z.string().trim().max(max).optional().nullable();
 const optionalEmail = z.preprocess(
@@ -7,7 +8,7 @@ const optionalEmail = z.preprocess(
 );
 const optionalUrl = z.preprocess(
   (value) => value === "" ? undefined : value,
-  z.string().trim().url().max(2000).optional().nullable(),
+  z.string().trim().url().max(2000).refine((value) => /^https?:\/\//iu.test(value), { message: "URL must use HTTP or HTTPS" }).optional().nullable(),
 );
 const optionalHttpsUrl = z.preprocess(
   (value) => value === "" ? undefined : value,
@@ -210,7 +211,7 @@ export const advertiserCampaignSchema = z.object({
 }).strict().refine((data) => data.end_date >= data.start_date, {
   message: "end_date must not be earlier than start_date",
   path: ["end_date"],
-}).refine((data) => data.start_date >= new Date().toISOString().slice(0, 10), {
+}).refine((data) => data.start_date >= businessToday(), {
   message: "Campaign start date cannot be in the past",
   path: ["start_date"],
 }).refine((data) => {
