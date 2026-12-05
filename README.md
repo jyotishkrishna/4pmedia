@@ -32,10 +32,11 @@ experience**. Technical details for developers are at the end
 
 | Visitors can… | Where |
 | --- | --- |
-| Read news (with AI-assisted collection from trusted sources); open any story to read it in full, with its source credited | News section |
+| Read news (with AI-assisted collection from trusted sources); open any story to read it in full (source metadata is retained for staff editorial use) | News section |
 | Find businesses, and register their own business (free or premium) | Business Directory |
 | Search and apply for jobs, or post a vacancy | Jobs |
 | Buy and sell items | Buy & Sell (Marketplace) |
+| Explore detailed service offerings and request a proposal | Services menu → choose a service |
 | Request research, send a news tip, ask about a service | Research / Contact / Services |
 | Check the status of something they submitted, using a reference code | Track |
 | Subscribe to the newsletter (they get an email and must click the link to confirm) | Footer |
@@ -178,11 +179,9 @@ and again after an update.
 psql -U postgres -h localhost -f database/setup-local.sql
 ```
 
-Type the `postgres` password from step 1 when asked. This creates a database
-called `4p_media` with a user `admin` / password `admin123`.
-
-> ⚠️ `admin123` is **only for your own computer**. A live server must use a
-> strong password (see [section 7](#7-putting-the-site-online-going-live)).
+Type the `postgres` password from step 1 when asked. The script then securely
+prompts you to set a password for the local `admin` database user. Save that
+password for the `DATABASE_URL` in the next step.
 
 ### Step 5: Create your settings file
 
@@ -194,7 +193,7 @@ notepad .env
 In Notepad, set at least these three lines, then save:
 
 ```text
-DATABASE_URL=postgres://admin:admin123@localhost:5432/4p_media
+DATABASE_URL=postgres://admin:YOUR_LOCAL_DB_PASSWORD@localhost:5432/4p_media
 JWT_ACCESS_SECRET=<paste a random code here>
 JWT_REFRESH_SECRET=<paste a DIFFERENT random code here>
 ```
@@ -254,6 +253,10 @@ All commands are run in PowerShell **inside the `backend` folder**.
 | Apply an update someone sent me | Replace the files, then run `npm ci`, `npm run migrate`, and restart |
 | Add a staff member | Dashboard → **Users & Accounts** |
 | Change my own password | Dashboard → **Your account** (every user, including the Super Admin) |
+| Work call leads | Dashboard → **Call Center** (Super Admin only): add categorized leads to Contact Enquiries, set status/source/owner/follow-up, and log calls |
+| Bulk manage news | Dashboard → **Content** (Super Admin only): select articles on the current page to publish, unpublish or permanently delete |
+| Add a business, vacancy, or Buy & Sell listing manually | Dashboard → **Business Directory**, **Jobs**, or **Buy & Sell** → **Add** (Super Admin only); records default to pending review |
+| Advertise a business | Website → **Advertising**: book online when placement rates and payment are available, or send a quote request to the 4P team |
 | Make a database backup | Dashboard → **Security** → Backups (needs PostgreSQL tools on PATH) |
 | Turn on eSewa / Khalti | Fill in the payment settings in `.env`, restart, then Dashboard → **Payments & Premium** |
 | Add a news source for the AI desk | Dashboard → **AI News Desk** → Sources |
@@ -277,7 +280,7 @@ to GitHub.** It is already excluded from git.
 | --- | --- | --- |
 | `NODE_ENV` | `development` on your computer, `production` on the live server | `development` |
 | `PORT` | The "door number" the website uses (optional) | `4000` |
-| `DATABASE_URL` | Where the database is and how to log in to it | `postgres://admin:admin123@localhost:5432/4p_media` |
+| `DATABASE_URL` | Where the database is and how to log in to it | `postgres://admin:YOUR_LOCAL_DB_PASSWORD@localhost:5432/4p_media` |
 | `JWT_ACCESS_SECRET` | Random secret that keeps logins safe (32+ characters) | *(random code)* |
 | `JWT_REFRESH_SECRET` | A **different** random secret (32+ characters) | *(random code)* |
 | `CORS_ORIGINS` | Live server only: your website address(es), separated by commas | `https://4pmedia.net,https://www.4pmedia.net` |
@@ -381,7 +384,7 @@ analyzer, so you can test it without paying for an AI service.
 
 ### Checklist before launch
 
-- [ ] Use a **strong database password** (not `admin123`).
+- [ ] Use a **unique, strong database password**.
 - [ ] Set `NODE_ENV=production`.
 - [ ] Create **new** random `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`.
 - [ ] Set `FRONTEND_BASE_URL=https://4pmedia.net`,
@@ -562,6 +565,7 @@ content CRUD and user-administration endpoints.
 | `news.edit` / `news.review` / `news.publish` | Edit, review and publish news |
 | `sources.manage` | Manage AI News Desk sources |
 | `leads.manage` | Applications, enquiries, visitor profiles, directory analytics |
+| `call_center.manage` | Super Admin call desk, call history and follow-ups |
 | `users.manage` | Users, invitations and roles |
 | `media.manage` | Media Library |
 | `ads.manage` / `ads.view` | Advertising management / reports |

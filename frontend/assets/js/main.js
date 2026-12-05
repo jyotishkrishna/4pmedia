@@ -31,6 +31,46 @@
     const date = parseApiDate(value);
     return date ? date.toLocaleDateString(locale(), options) : '';
   };
+  const serviceDetailPages = {
+    'service-media': {
+      titleKey: 'serviceMediaName',
+      introKey: 'serviceDetailMediaIntro',
+      deliverableKeys: ['serviceDetailMediaItem1', 'serviceDetailMediaItem2', 'serviceDetailMediaItem3'],
+      fitKey: 'serviceDetailMediaFit',
+      enquiryKey: 'media_content',
+    },
+    'service-research': {
+      titleKey: 'serviceResearchName',
+      introKey: 'serviceDetailResearchIntro',
+      deliverableKeys: ['serviceDetailResearchItem1', 'serviceDetailResearchItem2', 'serviceDetailResearchItem3'],
+      fitKey: 'serviceDetailResearchFit',
+      enquiryKey: 'research',
+    },
+    'service-digital': {
+      titleKey: 'serviceDigitalName',
+      introKey: 'serviceDetailDigitalIntro',
+      deliverableKeys: ['serviceDetailDigitalItem1', 'serviceDetailDigitalItem2', 'serviceDetailDigitalItem3'],
+      fitKey: 'serviceDetailDigitalFit',
+      enquiryKey: '4p_tv',
+    },
+    'service-verify': {
+      titleKey: 'serviceVerifyName',
+      introKey: 'serviceDetailVerifyIntro',
+      deliverableKeys: ['serviceDetailVerifyItem1', 'serviceDetailVerifyItem2', 'serviceDetailVerifyItem3'],
+      fitKey: 'serviceDetailVerifyFit',
+      enquiryKey: 'fact_check',
+    },
+    'service-corporate': {
+      titleKey: 'serviceCorporateName',
+      introKey: 'serviceDetailCorporateIntro',
+      deliverableKeys: ['serviceDetailCorporateItem1', 'serviceDetailCorporateItem2', 'serviceDetailCorporateItem3'],
+      fitKey: 'serviceDetailCorporateFit',
+      enquiryKey: 'brand_solutions',
+    },
+  };
+  const defaultPageTitle = document.title;
+  const pageDescription = document.querySelector('meta[name="description"]');
+  const defaultPageDescription = pageDescription?.content || '';
 
   // Clean section URLs ("/news", "/directory", ...) instead of "/#news" so the
   // address bar never exposes the frontend folder or hash. Deep links work
@@ -73,17 +113,61 @@
       console.warn('Section URL could not be updated.', error);
     }
   };
+  const renderServiceDetail = (id, focus = false) => {
+    const page = serviceDetailPages[id];
+    const view = document.getElementById('service-detail-view');
+    if (!view) return false;
+    if (!page) {
+      document.body.classList.remove('service-detail-mode');
+      view.hidden = true;
+      document.title = defaultPageTitle;
+      if (pageDescription) pageDescription.content = defaultPageDescription;
+      return false;
+    }
+
+    view.hidden = false;
+    document.body.classList.add('service-detail-mode');
+    const title = t(page.titleKey);
+    const heading = document.getElementById('service-detail-title');
+    const intro = document.getElementById('service-detail-intro');
+    const deliverables = document.getElementById('service-detail-deliverables');
+    const fit = document.getElementById('service-detail-fit');
+    const proposal = document.getElementById('service-detail-proposal');
+    const whatsApp = document.getElementById('service-detail-whatsapp');
+    heading.textContent = title;
+    intro.textContent = t(page.introKey);
+    fit.textContent = t(page.fitKey);
+    deliverables.replaceChildren(...page.deliverableKeys.map((key) => {
+      const item = document.createElement('li');
+      item.textContent = t(key);
+      return item;
+    }));
+    proposal.dataset.serviceInquiry = page.enquiryKey;
+    whatsApp.href = `https://wa.me/9779851001890?text=${encodeURIComponent(
+      tf('serviceDetailWhatsappMessage', { service: title }),
+    )}`;
+    document.title = `${title} | 4P Media & Research Center`;
+    if (pageDescription) pageDescription.content = t(page.introKey);
+    if (focus) heading.focus({ preventScroll: true });
+    return true;
+  };
   const navigateToSection = (id, replace = false) => {
     setSectionUrl(id, replace);
+    const showingServiceDetail = renderServiceDetail(id, true);
     // Let the current click (which may close a dropdown) finish first, so its
     // layout change cannot cancel the scroll.
     window.requestAnimationFrame(() => {
       if (id === 'top') window.scrollTo({ top: 0, behavior: smoothScroll() });
+      else if (showingServiceDetail) window.scrollTo({ top: 0, behavior: smoothScroll() });
       else scrollToSection(id);
     });
   };
   const restoreSectionFromUrl = () => {
     const hashTarget = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (renderServiceDetail(hashTarget?.id || sectionFromPath())) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
     if (hashTarget) {
       hashTarget.scrollIntoView({ behavior: 'auto', block: 'start' });
       return;
@@ -99,6 +183,10 @@
     // Opening/closing the news article view is handled by its own listener.
     if (isArticleHistoryEvent()) return;
     const hashTarget = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (renderServiceDetail(hashTarget?.id || sectionFromPath(), true)) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
     if (hashTarget) {
       hashTarget.scrollIntoView({ behavior: 'auto', block: 'start' });
       return;
@@ -115,6 +203,19 @@
     if (!sectionIds.has(id)) return;
     event.preventDefault();
     navigateToSection(id);
+  });
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const proposal = event.target.closest('[data-service-inquiry]');
+    if (!proposal) return;
+    const serviceSelect = document.getElementById('enquiry-service');
+    if (serviceSelect) serviceSelect.value = proposal.dataset.serviceInquiry;
+  });
+  document.addEventListener('fourp:languagechange', () => {
+    if (document.body.classList.contains('service-detail-mode')) {
+      const hashId = window.location.hash.slice(1);
+      renderServiceDetail(serviceDetailPages[hashId] ? hashId : sectionFromPath());
+    }
   });
 
   const closeDropdowns = () => document.querySelectorAll('.nav-item.has-dropdown.open').forEach((item) => {
@@ -183,29 +284,39 @@
 
   // Delegated so plan buttons rendered later (e.g. the featured-directory
   // empty state) work too.
+  const directoryPanels = [
+    document.getElementById('free-listing-form'),
+    document.getElementById('listing-payment'),
+    document.getElementById('listing-upgrade'),
+  ].filter(Boolean);
+  const closeDirectoryPanels = () => directoryPanels.forEach((panel) => { panel.hidden = true; });
+  const openDirectoryPanel = (panel, focusSelector) => {
+    closeDirectoryPanels();
+    panel.hidden = false;
+    panel.scrollIntoView({ behavior: smoothScroll(), block: 'start' });
+    window.requestAnimationFrame(() => panel.querySelector(focusSelector)?.focus({ preventScroll: true }));
+  };
   document.addEventListener('click', (event) => {
     const button = event.target instanceof Element ? event.target.closest('[data-listing-plan]') : null;
     if (!button) return;
     if (button.dataset.listingPlan === 'free') {
       const form = document.getElementById('free-listing-form');
       if (form) {
-        form.hidden = false;
-        form.scrollIntoView({ behavior: smoothScroll(), block: 'start' });
+        openDirectoryPanel(form, 'input[name="business_name"]');
       }
       return;
     }
     const paymentPanel = document.getElementById('listing-payment');
     if (!paymentPanel) return;
     if (button.dataset.listingPlan === 'premium') {
-      paymentPanel.hidden = false;
       const premiumForm = paymentPanel.querySelector('#premium-listing-form');
       if (premiumForm) premiumForm.hidden = false;
       const completion = paymentPanel.querySelector('[data-premium-completion]');
       if (completion) completion.hidden = true;
-      paymentPanel.scrollIntoView({ behavior: smoothScroll(), block: 'nearest' });
+      openDirectoryPanel(paymentPanel, '#premium-listing-form input[name="business_name"]');
       loadPremiumOptions();
     } else {
-      paymentPanel.hidden = true;
+      closeDirectoryPanels();
       const contact = document.getElementById('contact');
       if (contact) contact.scrollIntoView({ behavior: smoothScroll(), block: 'start' });
     }
@@ -224,6 +335,7 @@
     }
     if (validity.typeMismatch && field.type === 'email') return t('fieldInvalidEmail', 'कृपया मान्य इमेल ठेगाना लेख्नुहोस्।');
     if (validity.typeMismatch && field.type === 'url') return t('fieldInvalidUrl', 'कृपया https:// सहित मान्य लिङ्क लेख्नुहोस्।');
+    if (validity.patternMismatch && field.type === 'tel') return t('fieldInvalidPhone', 'कृपया मान्य फोन नम्बर लेख्नुहोस्।');
     if (validity.tooShort) return fill(t('fieldTooShort', 'कम्तीमा {n} अक्षर आवश्यक छ।'), { n: field.minLength });
     if (validity.tooLong) return fill(t('fieldTooLong', 'अधिकतम {n} अक्षर मात्र लेख्नुहोस्।'), { n: field.maxLength });
     if (validity.rangeUnderflow || validity.rangeOverflow || validity.stepMismatch || validity.badInput) {
@@ -616,12 +728,9 @@
   document.querySelectorAll('[data-action="open-premium-upgrade"]').forEach((button) => {
     button.addEventListener('click', () => {
       if (!upgradePanel) return;
-      document.getElementById('listing-payment')?.setAttribute('hidden', '');
-      document.getElementById('free-listing-form')?.setAttribute('hidden', '');
-      upgradePanel.hidden = false;
       if (upgradeCompletion) upgradeCompletion.hidden = true;
       if (upgradeForm) upgradeForm.hidden = false;
-      upgradePanel.scrollIntoView({ behavior: smoothScroll(), block: 'start' });
+      openDirectoryPanel(upgradePanel, 'input[name="listing_reference"]');
       loadPremiumOptions();
     });
   });
@@ -1110,6 +1219,14 @@
     // Let dynamically rendered content (news feed, statuses) re-render.
     document.dispatchEvent(new CustomEvent('fourp:languagechange', { detail: { language: currentLanguage } }));
   };
+  const applyPhoneConstraints = () => {
+    document.querySelectorAll('input[type="tel"]').forEach((input) => {
+      input.pattern = "(?=.{7,30}$)(?=\\+?[0-9()\\s.-]+$)(?=(?:\\D*\\d){7,15}\\D*$)\\+?[0-9()\\s.-]+";
+      input.title = t('phoneFormatHint', 'Use 7 to 15 digits, with an optional +, spaces, parentheses, periods or hyphens.');
+    });
+  };
+  applyPhoneConstraints();
+  document.addEventListener('fourp:languagechange', applyPhoneConstraints);
 
   // Native modal <dialog>: the browser traps focus and closes on Escape; we
   // additionally return focus to whatever opened it.
@@ -1328,7 +1445,9 @@
         body: JSON.stringify(payload),
       });
       const result = await parseJsonResponse(response).catch(() => ({}));
-      if (!response.ok) throw new Error(submissionError(result, response.status));
+      if (!response.ok) {
+        throw new Error(response.status === 404 ? t('msgTrackNotFound') : submissionError(result, response.status));
+      }
       const item = result.item;
       const card = document.createElement('article');
       card.className = 'track-card';
@@ -1543,11 +1662,6 @@
     const meta = document.createElement('p');
     meta.className = 'news-meta';
     const time = createNewsTime(item.published_at, variant === 'lead');
-    if (item.source_name) {
-      addText(meta, 'span', 'news-source', `${t('newsSourceLabel')}: ${item.source_name}`);
-      if (time) addText(meta, 'span', 'news-meta-sep', '·').setAttribute('aria-hidden', 'true');
-      if (!time) body.append(meta);
-    }
     if (time) {
       const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       icon.setAttribute('class', 'icon');
@@ -1746,7 +1860,7 @@
 
   // ---- News article view (deep link: #news/<id>) ----
   // GET /search/news/:id → { item: { id, title, summary, body, category,
-  // image_url, source_name, source_url, published_at } }, 404 once expired.
+  // image_url, published_at } }, 404 once expired.
   // All API text is rendered with textContent, never as HTML.
   const articleDialog = document.getElementById('news-article-dialog');
   const articleTitle = document.getElementById('news-article-title');
@@ -1754,6 +1868,8 @@
   const articleStatus = document.getElementById('news-article-status');
   const articleState = { id: null, item: null, state: 'idle', pushed: false, ignorePop: false, request: null };
   let articleReturnFocus = null;
+  let articlePreviousTitle = null;
+  const articleOpenGraphTitle = document.querySelector('meta[property="og:title"]');
   const articleIdFromHash = () => {
     const match = /^#news\/([^/?#]+)$/.exec(window.location.hash || '');
     if (!match) return null;
@@ -1780,6 +1896,7 @@
     articleContent.replaceChildren();
     if (state === 'loading') {
       articleTitle.textContent = t('newsArticleLoading');
+      document.title = `${articleTitle.textContent} — 4P Media`;
       const skeleton = document.createElement('div');
       skeleton.className = 'news-article-skeleton';
       skeleton.setAttribute('aria-hidden', 'true');
@@ -1791,6 +1908,8 @@
     if (state === 'error' || state === 'gone') {
       const gone = state === 'gone';
       articleTitle.textContent = t(gone ? 'newsArticleGoneTitle' : 'newsArticleErrorTitle');
+      document.title = `${articleTitle.textContent} — 4P Media`;
+      if (articleOpenGraphTitle) articleOpenGraphTitle.content = articleTitle.textContent;
       const block = document.createElement('div');
       block.className = `news-article-message news-article-message--${state}`;
       addText(block, 'p', '', t(gone ? 'newsArticleGoneText' : 'newsArticleErrorText'));
@@ -1821,6 +1940,8 @@
     }
     if (state !== 'ready' || !item) return;
     articleTitle.textContent = item.title || '';
+    document.title = `${articleTitle.textContent} — 4P Media & Research Center`;
+    if (articleOpenGraphTitle) articleOpenGraphTitle.content = articleTitle.textContent;
     const meta = document.createElement('p');
     meta.className = 'news-article-meta';
     addText(meta, 'span', 'news-tag', newsCategoryLabel(item.category));
@@ -1852,26 +1973,6 @@
       body.className = 'news-article-body';
       paragraphs.forEach((paragraph) => addText(body, 'p', '', paragraph));
       articleContent.append(body);
-    }
-    const sourceUrl = safeHttpUrl(item.source_url);
-    let sourceName = String(item.source_name || '').trim();
-    if (!sourceName && sourceUrl) sourceName = new URL(sourceUrl).hostname.replace(/^www\./, '');
-    if (sourceName) {
-      const source = document.createElement('p');
-      source.className = 'news-article-source';
-      source.append(`${t('newsSourceLabel')}: `);
-      if (sourceUrl) {
-        const link = document.createElement('a');
-        link.href = sourceUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer nofollow';
-        link.textContent = sourceName;
-        addText(link, 'span', 'visually-hidden', ` ${t('opensInNewTab')}`);
-        source.append(link);
-      } else {
-        source.append(sourceName);
-      }
-      articleContent.append(source);
     }
     if (articleStatus) articleStatus.textContent = '';
   };
@@ -1925,6 +2026,10 @@
     }
     if (!articleDialog.open) {
       articleReturnFocus = opener;
+      articlePreviousTitle = {
+        title: document.title,
+        openGraphTitle: articleOpenGraphTitle?.content || null,
+      };
       articleDialog.showModal();
     }
     articleDialog.scrollTop = 0;
@@ -1951,6 +2056,13 @@
         }
       }
       articleState.pushed = false;
+      if (articlePreviousTitle) {
+        document.title = articlePreviousTitle.title;
+        if (articleOpenGraphTitle && articlePreviousTitle.openGraphTitle !== null) {
+          articleOpenGraphTitle.content = articlePreviousTitle.openGraphTitle;
+        }
+        articlePreviousTitle = null;
+      }
       const target = articleReturnFocus;
       articleReturnFocus = null;
       if (target instanceof HTMLElement && target.isConnected) {
@@ -2037,9 +2149,6 @@
         .filter(Boolean)
         .join(' · ');
       if (metadata) addText(card, 'p', 'search-result-meta', metadata);
-      if (item.type === 'news' && item.source_name) {
-        addText(card, 'p', 'search-result-meta news-source', `${t('newsSourceLabel')}: ${item.source_name}`);
-      }
       if (item.type === 'directory' && item.profile) {
         const profile = item.profile;
         if (profile.tagline) addText(card, 'p', 'directory-result-tagline', profile.tagline);
@@ -2452,6 +2561,7 @@
     tickerToggle.setAttribute('aria-pressed', String(paused));
     tickerBar?.classList.toggle('is-paused', paused);
     tickerToggle.querySelector('use')?.setAttribute('href', paused ? '#i-play' : '#i-pause');
+    tickerToggle.setAttribute('aria-label', t(paused ? 'tickerResume' : 'tickerPause'));
   });
 
   // Category chips act as a single-choice filter (aria-pressed). A chip with
@@ -2726,6 +2836,7 @@
   const campaignForm = document.getElementById('advertiser-campaign-form');
   const advertiserTokenKey = '4p-advertiser-access-token';
   const placementCatalog = new Map();
+  let availablePaymentGateways = [];
   const campaignStatus = document.getElementById('advertiser-status');
   const campaignList = document.getElementById('advertiser-campaigns');
   let previewObjectUrl = null;
@@ -2811,17 +2922,21 @@
     }
     return placementCatalogRequest;
   };
-  const loadAdvertisingOptions = async (silent = false) => {
+  const loadAdvertisingOptions = async () => {
     if (!campaignForm) return;
-    try {
-      const [placements, gateways] = await Promise.all([
-        loadPlacementCatalog(),
-        fetch(`${advertisingApi}/ads/payment-options`, { cache: 'no-store' }).then(async (response) => {
-          const body = await parseJsonResponse(response);
-          if (!response.ok) throw new Error(body.error || 'Payment options could not be loaded');
-          return body.items;
-        }),
-      ]);
+    const paymentOptionsRequest = fetch(`${advertisingApi}/ads/payment-options`, { cache: 'no-store' })
+      .then(async (response) => {
+        const body = await parseJsonResponse(response);
+        if (!response.ok) throw new Error(body.error || 'Payment options could not be loaded');
+        return body.items;
+      });
+    const [placementResult, gatewayResult] = await Promise.allSettled([
+      loadPlacementCatalog(),
+      paymentOptionsRequest,
+    ]);
+    const gatewayControl = campaignForm.elements.namedItem('gateway');
+    if (placementResult.status === 'fulfilled') {
+      const placements = placementResult.value;
       placementControl.replaceChildren(new Option(t('adChoosePlacement'), ''));
       placements.forEach((space) => {
         placementCatalog.set(space.placement_key, space);
@@ -2829,17 +2944,26 @@
         const suffix = rate > 0 ? tf('adRateSuffix', { rate: rate.toLocaleString('en-IN') }) : t('adRateContact');
         placementControl.add(new Option(`${space.label} (${formatDimensions(space)})${suffix}`, space.placement_key));
       });
-      const gatewayControl = campaignForm.elements.namedItem('gateway');
-      gatewayControl.replaceChildren(new Option(gateways.length ? t('adChoosePayment') : t('adPaymentUnavailableShort'), ''));
-      gateways.forEach(({ provider }) => gatewayControl.add(new Option(provider === 'esewa' ? 'eSewa' : 'Khalti', provider)));
-      if (!gateways.length && !silent) {
-        setAdvertiserMessage(t('adPaymentUnavailable'), 'error');
-      }
-      updateCampaignQuote();
-    } catch (error) {
-      console.warn('Advertising options could not be loaded.', error);
-      if (!silent) setAdvertiserMessage(tf('adOptionsFailed', { error: readableError(error) }), 'error');
+    } else {
+      console.warn('Advertising placements could not be loaded.', placementResult.reason);
+      placementControl.replaceChildren(new Option(t('adPlacementUnavailable'), ''));
+      setAdvertiserMessage(tf('adOptionsFailed', { error: readableError(placementResult.reason) }), 'error');
     }
+    if (gatewayResult.status === 'fulfilled') {
+      availablePaymentGateways = gatewayResult.value;
+      gatewayControl.replaceChildren(new Option(
+        availablePaymentGateways.length ? t('adChoosePayment') : t('adPaymentUnavailableShort'),
+        '',
+      ));
+      availablePaymentGateways.forEach(({ provider }) => {
+        gatewayControl.add(new Option(provider === 'esewa' ? 'eSewa' : 'Khalti', provider));
+      });
+    } else {
+      availablePaymentGateways = [];
+      gatewayControl.replaceChildren(new Option(t('adPaymentUnavailableShort'), ''));
+      console.warn('Advertising payment options could not be loaded.', gatewayResult.reason);
+    }
+    updateAdvertiserFlow();
   };
 
   const updateCampaignQuote = () => {
@@ -2858,6 +2982,50 @@
       : t('adNoRate');
   };
 
+  const supportsOnlineBooking = (space) => Boolean(
+    space
+    && Number(space.daily_price) > 0
+    && availablePaymentGateways.length,
+  );
+
+  const updateAdvertiserFlow = () => {
+    if (!campaignForm) return;
+    const startDate = campaignForm.elements.namedItem('start_date');
+    const endDate = campaignForm.elements.namedItem('end_date');
+    endDate.min = startDate.value || localIsoDate(new Date());
+    const selectedSpace = placementCatalog.get(campaignForm.elements.namedItem('ad_space').value);
+    const onlineBookingAvailable = supportsOnlineBooking(selectedSpace);
+    const quoteMode = !onlineBookingAvailable;
+    const registering = campaignForm.elements.namedItem('account_mode').value === 'register';
+    const phone = campaignForm.elements.namedItem('advertiser_phone');
+    const password = campaignForm.elements.namedItem('password');
+    const gateway = campaignForm.elements.namedItem('gateway');
+    const submitButton = document.getElementById('submit-advertisement');
+    const accountModeRow = campaignForm.querySelector('.advertiser-auth-row');
+    const phoneField = campaignForm.querySelector('.advertiser-register-field');
+    const passwordField = campaignForm.querySelector('.advertiser-account-field');
+    const paymentField = campaignForm.querySelector('.advertiser-online-field');
+    const consent = campaignForm.elements.namedItem('advertiser_consent');
+    const consentField = campaignForm.querySelector('.advertiser-consent');
+
+    accountModeRow.hidden = quoteMode;
+    passwordField.hidden = quoteMode;
+    paymentField.hidden = !onlineBookingAvailable;
+    consentField.hidden = !quoteMode;
+    phoneField.hidden = onlineBookingAvailable && !registering;
+    phone.required = quoteMode || (onlineBookingAvailable && registering);
+    password.required = onlineBookingAvailable;
+    gateway.required = onlineBookingAvailable;
+    consent.required = quoteMode;
+
+    const buttonKey = quoteMode ? 'adQuoteRequestButton' : 'submitCampaign';
+    submitButton.dataset.i18n = buttonKey;
+    submitButton.textContent = t(buttonKey);
+    quoteElement.dataset.i18n = quoteMode ? 'adQuoteRequestHint' : 'adQuoteHint';
+    if (quoteMode) quoteElement.textContent = t('adQuoteRequestHint');
+    else updateCampaignQuote();
+  };
+
   if (campaignForm) {
     const today = localIsoDate(new Date());
     const nextWeek = new Date();
@@ -2868,9 +3036,8 @@
     campaignForm.elements.namedItem('end_date').value = localIsoDate(nextWeek);
     campaignForm.querySelectorAll('[name="account_mode"]').forEach((input) => input.addEventListener('change', () => {
       const registering = campaignForm.elements.namedItem('account_mode').value === 'register';
-      campaignForm.querySelectorAll('.advertiser-register-field').forEach((field) => { field.hidden = !registering; });
-      campaignForm.elements.namedItem('advertiser_phone').required = registering;
       campaignForm.elements.namedItem('password').autocomplete = registering ? 'new-password' : 'current-password';
+      updateAdvertiserFlow();
     }));
     const updateCreativeFields = () => {
       const html5 = campaignForm.elements.namedItem('creative_type').value === 'html5';
@@ -2881,20 +3048,58 @@
       campaignForm.elements.namedItem('banner_url').required = false;
     };
     campaignForm.elements.namedItem('creative_type').addEventListener('change', updateCreativeFields);
-    campaignForm.addEventListener('input', updateCampaignQuote);
-    campaignForm.addEventListener('change', updateCampaignQuote);
+    campaignForm.addEventListener('input', updateAdvertiserFlow);
+    campaignForm.addEventListener('change', updateAdvertiserFlow);
     campaignForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const gatewayControl = campaignForm.elements.namedItem('gateway');
-      if (![...gatewayControl.options].some((option) => option.value)) {
-        setAdvertiserMessage(t('adPaymentUnavailable'), 'error');
-        return;
-      }
       if (!campaignForm.reportValidity()) return;
       const submitButton = document.getElementById('submit-advertisement');
+      const selectedSpace = placementCatalog.get(campaignForm.elements.namedItem('ad_space').value);
+      const quoteMode = !supportsOnlineBooking(selectedSpace);
       submitButton.disabled = true;
-      setAdvertiserMessage(t('adSaving'), 'loading');
+      setAdvertiserMessage(t(quoteMode ? 'msgSending' : 'adSaving'), 'loading');
       try {
+        if (quoteMode) {
+          const creativeFile = campaignForm.elements.namedItem('file').files[0];
+          if (creativeFile?.type === 'image/gif') throw new Error(t('adQuoteGifUnsupported'));
+          const value = (name) => campaignForm.elements.namedItem(name).value.trim();
+          const selectedSpace = placementCatalog.get(value('ad_space'));
+          const details = [
+            'Advertising quote request',
+            `Campaign: ${value('title')}`,
+            `Placement: ${selectedSpace?.label || value('ad_space')} (${value('ad_space')})`,
+            `Creative format: ${value('creative_type')}`,
+            value('creative_url') && `Creative URL: ${value('creative_url')}`,
+            value('banner_url') && `Banner URL: ${value('banner_url')}`,
+            `Destination URL: ${value('sponsored_url')}`,
+            value('cta_label') && `CTA: ${value('cta_label')}`,
+            value('category') && `Category: ${value('category')}`,
+            `Campaign dates: ${value('start_date')} to ${value('end_date')}`,
+            `Target device: ${value('target_device')}`,
+            value('sponsored_content') && `Sponsored content:\n${value('sponsored_content')}`,
+          ].filter(Boolean).join('\n');
+          if (details.length > 10000) throw new Error(t('adQuoteMessageTooLong'));
+          const enquiry = new FormData();
+          enquiry.append('name', value('advertiser_name'));
+          enquiry.append('email', value('advertiser_email'));
+          enquiry.append('phone', value('advertiser_phone'));
+          enquiry.append('service_key', 'advertising');
+          enquiry.append('message', details);
+          enquiry.append('timeline', `${value('start_date')} to ${value('end_date')}`);
+          enquiry.append('consent', 'true');
+          if (creativeFile) enquiry.append('attachment', creativeFile);
+          const response = await fetch(`${apiBase}/submissions/service-enquiry`, {
+            method: 'POST',
+            body: enquiry,
+          });
+          const result = await parseJsonResponse(response).catch(() => ({}));
+          if (!response.ok) throw new Error(submissionError(result, response.status));
+          setAdvertiserMessage(
+            withReference(t('adQuoteRequestSuccess'), result.item?.reference_code),
+            'success',
+          );
+          return;
+        }
         const mode = campaignForm.elements.namedItem('account_mode').value;
         const email = campaignForm.elements.namedItem('advertiser_email').value.trim();
         const password = campaignForm.elements.namedItem('password').value;
@@ -2933,7 +3138,10 @@
         const created = await advertiserRequest('/ads/campaigns', { method: 'POST', body: formData });
         await startAdvertiserCheckout(created.item.id);
       } catch (error) {
-        setAdvertiserMessage(tf('adCampaignFailed', { error: readableError(error) }), 'error');
+        setAdvertiserMessage(tf(quoteMode ? 'adQuoteRequestFailed' : 'adCampaignFailed', {
+          error: readableError(error),
+        }), 'error');
+      } finally {
         submitButton.disabled = false;
       }
     });
@@ -2964,7 +3172,8 @@
       preview.append(destination);
       preview.hidden = false;
     });
-    loadAdvertisingOptions(true);
+    updateAdvertiserFlow();
+    loadAdvertisingOptions();
   }
 
   // Popup / interstitial cooldowns are read from the placement catalogue, so

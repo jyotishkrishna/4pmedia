@@ -26,6 +26,7 @@ import trackRoutes from "./routes/track.routes.js";
 import securityRoutes from "./routes/security.routes.js";
 import newsPipelineRoutes from "./routes/newsPipeline.routes.js";
 import modulesRoutes from "./routes/modules.routes.js";
+import callCenterRoutes from "./routes/callCenter.routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, "..", "..", "frontend");
@@ -175,6 +176,7 @@ export function createApp() {
   api.use("/ads", adsRoutes);
   api.use("/content", contentRoutes);
   api.use("/submissions", submissionsRoutes);
+  api.use("/call-center", callCenterRoutes);
   api.use("/notifications", notificationsRoutes);
   api.use("/track", trackRoutes);
   api.use("/", commercialRoutes);
@@ -269,7 +271,13 @@ export function createApp() {
       || path.extname(req.path)) {
       return next();
     }
-    sendPage(res, "index.html");
+    const section = req.path.replace(/^\/+|\/+$/gu, "");
+    if (sectionSlugs.includes(section)) {
+      sendPage(res, "index.html");
+      return;
+    }
+    res.status(404);
+    sendPage(res, "404.html");
   });
 
   app.use(notFoundHandler);

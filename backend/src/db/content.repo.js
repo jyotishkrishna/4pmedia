@@ -196,3 +196,39 @@ export async function deleteContent(type, id) {
   );
   return result.rows[0] || null;
 }
+
+export function buildDeleteNewsQuery(ids) {
+  return {
+    text: `DELETE FROM articles
+           WHERE content_type = 'news' AND id = ANY($1::uuid[])
+           RETURNING id, title, image_url, video_url`,
+    values: [ids],
+  };
+}
+
+export async function deleteNewsByIds(ids) {
+  const statement = buildDeleteNewsQuery(ids);
+  const result = await query(statement.text, statement.values);
+  return result.rows;
+}
+
+export function buildBulkNewsStatusQuery(ids, status) {
+  return {
+    text: `UPDATE articles
+           SET status = $2,
+               published_at = CASE
+                 WHEN $2 = 'published'
+                   THEN CASE WHEN status = 'published' AND published_at IS NOT NULL THEN published_at ELSE now() END
+                 ELSE published_at
+               END
+           WHERE content_type = 'news' AND id = ANY($1::uuid[])
+           RETURNING id, title, status`,
+    values: [ids, status],
+  };
+}
+
+export async function updateNewsStatusByIds(ids, status) {
+  const statement = buildBulkNewsStatusQuery(ids, status);
+  const result = await query(statement.text, statement.values);
+  return result.rows;
+}

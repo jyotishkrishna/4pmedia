@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createApp } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { findFileReferences, storageKeyFromUrl, REFERENCING_TABLES } from "../src/services/fileReferences.service.js";
 import { cleanupOrphanedArticleFiles } from "../src/services/scheduledPublishing.service.js";
@@ -17,6 +18,35 @@ import { parseEsewaCallbackQuery, paymentStatus } from "../src/controllers/comme
 import { assertS3Configured, publicUrlFor } from "../src/services/storage/s3Driver.js";
 
 const KEY = "news/0f8fad5b-d9cb-469f-a165-70867728950e.jpg";
+
+test("public routes return the SPA and unknown paths return a real 404", async (t) => {
+  const server = createApp().listen(0);
+  t.after(() => new Promise((resolve) => {
+    server.closeAllConnections();
+    server.close(resolve);
+  }));
+  await new Promise((resolve) => server.once("listening", resolve));
+  const { port } = server.address();
+
+  const sectionResponse = await fetch(`http://127.0.0.1:${port}/directory`);
+  assert.equal(sectionResponse.status, 200);
+  const homepage = await sectionResponse.text();
+  assert.match(homepage, /4P Media & Research Center/);
+  assert.match(homepage, /property="og:title"/);
+  assert.match(homepage, /rel="canonical"/);
+
+  const missingResponse = await fetch(`http://127.0.0.1:${port}/doesnotexist`);
+  assert.equal(missingResponse.status, 404);
+  assert.match(await missingResponse.text(), /Page not found/);
+
+  const faviconResponse = await fetch(`http://127.0.0.1:${port}/favicon.svg`);
+  assert.equal(faviconResponse.status, 200);
+  const robotsResponse = await fetch(`http://127.0.0.1:${port}/robots.txt`);
+  assert.match(await robotsResponse.text(), /Sitemap: https:\/\/4pmedia\.net\/sitemap\.xml/);
+  const sitemapResponse = await fetch(`http://127.0.0.1:${port}/sitemap.xml`);
+  assert.equal(sitemapResponse.status, 200);
+  assert.match(await sitemapResponse.text(), /<urlset/);
+});
 
 function mockRes() {
   return {
@@ -105,15 +135,21 @@ test("news retention cleanup removes only unreferenced local uploads and survive
   assert.equal(errors.length, 1);
 });
 
-test("public search exposes source_name for every content type without changing other columns", () => {
+test("public search results omit news source metadata", () => {
   const all = buildSearchQueries({ type: "all", q: "", page: 1, limit: 12 });
-  assert.equal((all.count.text.match(/AS source_name/g) || []).length, 5);
-  assert.match(all.results.text, /profile,\s+source_name/);
+  assert.doesNotMatch(all.results.text, /\bsource_(?:name|url)\b/i);
+  assert.doesNotMatch(all.count.text, /\bsource_(?:name|url)\b/i);
   const news = buildSearchQueries({ type: "news", q: "", page: 1, limit: 12 });
-  assert.match(news.count.text, /COALESCE\(NULLIF\(ingestion\.source_name, ''\), articles\.source\) AS source_name/);
+  assert.doesNotMatch(news.results.text, /\bsource_(?:name|url)\b/i);
+  assert.doesNotMatch(news.results.text, /news_ingestions/i);
+  assert.match(news.count.text, /public_search_text AS search_text/);
+  const searchedNews = buildSearchQueries({ type: "news", q: "बाढी", page: 1, limit: 12 });
+  assert.match(searchedNews.results.text, /search_text ILIKE/);
 });
 
 test("single news article only serves published, already-public news", async () => {
+  assert.doesNotMatch(publishedNewsQuery, /\bsource_(?:name|url)\b/i);
+  assert.doesNotMatch(publishedNewsQuery, /news_ingestions/i);
   assert.match(publishedNewsQuery, /articles\.content_type = 'news'/);
   assert.match(publishedNewsQuery, /articles\.status = 'published'/);
   assert.match(publishedNewsQuery, /published_at <= now\(\)/);

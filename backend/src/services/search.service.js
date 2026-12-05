@@ -28,17 +28,8 @@ export async function searchContent(filters) {
 export const publishedNewsQuery = `
   SELECT articles.id, articles.title, articles.summary, articles.body, articles.category,
          articles.image_url,
-         COALESCE(NULLIF(ingestion.source_name, ''), articles.source) AS source_name,
-         CASE WHEN ingestion.source_url ~* '^https?://' THEN ingestion.source_url END AS source_url,
          articles.published_at
   FROM articles
-  LEFT JOIN LATERAL (
-    SELECT news_ingestions.source_name, news_ingestions.source_url
-    FROM news_ingestions
-    WHERE news_ingestions.article_id = articles.id
-    ORDER BY news_ingestions.created_at DESC
-    LIMIT 1
-  ) AS ingestion ON TRUE
   WHERE articles.id = $1
     AND articles.content_type = 'news'
     AND articles.status = 'published'

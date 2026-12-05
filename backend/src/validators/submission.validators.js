@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { optionalDate, optionalText, optionalUrl } from "./content.validators.js";
+import { optionalPhoneNumberSchema, phoneNumberSchema } from "./phone.validators.js";
 
-const phone = z.string().trim().min(7).max(20);
+const phone = phoneNumberSchema;
 const email = z.string().trim().email().max(254);
 const optionalNumber = (max) => z.preprocess(
   (value) => value === "" ? undefined : value,
@@ -52,6 +53,7 @@ export const serviceEnquirySchema = z.object({
     "business_story",
     "4p_tv",
     "social_media_promotion",
+    "fact_check",
     "research",
     "website_digital_services",
     "brand_solutions",
@@ -104,7 +106,7 @@ export const submissionSchemas = Object.freeze({
     seller_name: z.string().trim().min(2).max(200),
     seller_phone: phone,
     seller_email: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().email().max(254).optional().nullable()),
-    whatsapp: optionalText(30),
+    whatsapp: optionalPhoneNumberSchema,
     consent: z.literal("true"),
     description: optionalText(20000),
   }).strict(),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalPhoneNumberSchema } from "./phone.validators.js";
 
 export const validate = (schema) => (req, res, next) => {
   const result = schema.safeParse(req.body);
@@ -47,7 +48,7 @@ export const companySchema = z.object({
     (value) => value === "" ? undefined : value,
     httpUrlString.optional(),
   ),
-  phone: optionalText(30),
+  phone: optionalPhoneNumberSchema,
   email: z.preprocess(
     (value) => value === "" ? undefined : value,
     z.string().trim().email().max(254).optional(),
@@ -110,11 +111,11 @@ const listingFields = z.object({
   province: optionalText(120),
   district: optionalText(120),
   seller_name: z.string().trim().min(2).max(200),
-  seller_phone: z.string().trim().min(7).max(30).optional(),
+  seller_phone: optionalPhoneNumberSchema,
 }).strict();
 export const listingCreateSchema = listingFields;
 export const listingUpdateSchema = listingFields.extend({
-  whatsapp: z.string().trim().min(7).max(30).optional(),
+  whatsapp: optionalPhoneNumberSchema,
 }).partial();
 
 export const inquirySchema = z.object({
@@ -123,7 +124,7 @@ export const inquirySchema = z.object({
     (value) => value === "" ? undefined : value,
     z.string().trim().email().max(254).optional(),
   ),
-  phone: z.string().trim().min(7).max(30).optional(),
+  phone: optionalPhoneNumberSchema,
   message: z.string().trim().min(5).max(5000),
   consent: z.literal("true"),
 }).strict().refine((data) => data.email || data.phone, {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { businessToday } from "../config/env.js";
+import { optionalPhoneNumberSchema } from "./phone.validators.js";
 
 const optionalText = (max) => z.string().trim().max(max).optional().nullable();
 const optionalEmail = z.preprocess(
@@ -157,7 +158,7 @@ const adFields = z.object({
   title: z.string().trim().min(2).max(240),
   advertiser_name: z.string().trim().min(2).max(200),
   advertiser_email: optionalEmail,
-  advertiser_phone: optionalText(30),
+  advertiser_phone: optionalPhoneNumberSchema,
   ad_space: adPlacementSchema,
   banner_url: optionalUrl,
   creative_type: z.enum(["image", "gif", "html5"]).default("image"),
@@ -195,7 +196,7 @@ export const advertiserCampaignSchema = z.object({
   title: z.string().trim().min(2).max(240),
   advertiser_name: z.string().trim().min(2).max(200),
   advertiser_email: optionalEmail,
-  advertiser_phone: optionalText(30),
+  advertiser_phone: optionalPhoneNumberSchema,
   ad_space: adPlacementSchema,
   creative_type: z.enum(["image", "gif", "html5"]).default("image"),
   creative_url: optionalHttpsUrl,

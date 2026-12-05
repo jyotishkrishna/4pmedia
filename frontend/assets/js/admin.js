@@ -107,6 +107,7 @@
   let directoryItems = [];
   let marketplaceItems = [];
   let enquiryItems = [];
+  let callCenterItems = [];
   let enquiryAssignees = [];
   let enquiryAssigneesAvailable = false;
   let paymentItems = [];
@@ -126,6 +127,10 @@
   let replacingMediaId = null;
 
   const $ = (selector, root = document) => root.querySelector(selector);
+  document.querySelectorAll('input[type="tel"]').forEach((input) => {
+    input.pattern = "(?=.{7,30}$)(?=\\+?[0-9()\\s.-]+$)(?=(?:\\D*\\d){7,15}\\D*$)\\+?[0-9()\\s.-]+";
+    input.title = "Use 7 to 15 digits, with an optional +, spaces, parentheses, periods or hyphens.";
+  });
   const escapeText = (value) => String(value ?? "");
   // Only http(s)/blob URLs from API data may be used as href/src; anything else (javascript:, data:) is dropped.
   const safeUrl = (value) => {
@@ -180,7 +185,10 @@
   function applyTheme() {
     const theme = storedTheme() || (darkSchemeQuery?.matches ? "dark" : "light");
     document.documentElement.dataset.theme = theme;
-    document.getElementById("theme-toggle")?.setAttribute("aria-pressed", String(theme === "dark"));
+    const themeToggle = document.getElementById("theme-toggle");
+    themeToggle?.setAttribute("aria-pressed", String(theme === "dark"));
+    const themeLabel = themeToggle?.querySelector(".theme-toggle-label");
+    if (themeLabel) themeLabel.textContent = theme === "dark" ? "Light mode" : "Dark mode";
   }
   applyTheme();
   darkSchemeQuery?.addEventListener?.("change", applyTheme);
@@ -605,7 +613,7 @@
     pagers.forEach((pager) => pager.clear());
     adminApp.querySelectorAll("tbody").forEach((body) => body.replaceChildren());
     ["#metric-grid", "#analytics-grid", "#security-settings-grid", "#gateway-settings",
-      "#premium-wallet-qr-settings", "#role-cards", "#invite-role-select"].forEach((selector) => $(selector)?.replaceChildren());
+      "#premium-wallet-qr-settings", "#role-cards", "#invite-role-select", "#call-center-metrics"].forEach((selector) => $(selector)?.replaceChildren());
     document.querySelectorAll("form").forEach((form) => { if (form !== loginForm) form.reset(); });
     document.querySelectorAll(".notice").forEach((notice) => {
       if (notice !== loginMessage) notice.textContent = "";
@@ -619,7 +627,7 @@
     $("#superadmin-credentials").hidden = true;
     $("#premium-wallet-qr-panel").hidden = true;
     newsItems = []; jobItems = []; directoryItems = []; marketplaceItems = [];
-    enquiryItems = []; enquiryAssignees = []; paymentItems = []; subscriptionItems = [];
+    enquiryItems = []; callCenterItems = []; enquiryAssignees = []; paymentItems = []; subscriptionItems = [];
     premiumExpiryNotificationItems = []; adItems = []; mediaItems = []; roleItems = [];
     staffItems = []; accountItems = [];
     editingNewsId = null; editingRecord = null; editingAdId = null;
@@ -662,6 +670,7 @@
     "jobs-management": ["jobs.moderate"],
     "marketplace-management": ["buysell.moderate"],
     "enquiries-management": ["jobs.moderate", "buysell.moderate", "research.manage", "leads.manage"],
+    "call-center-management": ["call_center.manage"],
     "payments-management": ["payments.view", "payments.manage", "premium.view", "premium.manage"],
     "advertising-management": ["ads.manage", "ads.view"],
     "analytics-management": ["analytics.view", "leads.manage"],
@@ -682,6 +691,12 @@
       setHidden(`#${sectionId}`, !allowed);
       document.querySelectorAll(`.side-link[href="#${sectionId}"]`).forEach((link) => { link.hidden = !allowed; });
     });
+    const canUseCallCenter = isSuperAdmin() && can("call_center.manage");
+    setHidden("#call-center-management", !canUseCallCenter);
+    document.querySelectorAll('.side-link[href="#call-center-management"]').forEach((link) => { link.hidden = !canUseCallCenter; });
+    setHidden("#new-directory-button", !isSuperAdmin() || !can("directory.moderate"));
+    setHidden("#new-job-button", !isSuperAdmin() || !can("jobs.moderate"));
+    setHidden("#new-marketplace-button", !isSuperAdmin() || !can("buysell.moderate"));
     // AI News Desk: sources need sources.manage; drafts need news.edit or sources.manage.
     const manageSources = can("sources.manage");
     const editDrafts = can("news.edit", "sources.manage");
@@ -1825,13 +1840,144 @@
     });
   }
 
-  function setAdForm(ad = null) {
+  const adPlacementLabels = {
+    top_header_banner: "Top Header Banner",
+    homepage_main_banner: "Homepage Main Banner",
+    homepage_standard_banner: "Homepage Standard Banner",
+    sidebar_premium_banner: "Sidebar Premium Banner",
+    sidebar_standard_banner: "Sidebar Standard Banner",
+    news_article_banner: "News Article Banner",
+    in_content_ad: "In-Content / Mid-Article",
+    sticky_floating_ad: "Sticky / Floating",
+    popup_ad: "Popup",
+    full_screen_interstitial: "Full-Screen Interstitial",
+    native_in_feed: "Native / In-Feed",
+    sponsored_business_article: "Sponsored Business Article",
+    featured_business_ad: "Featured Business",
+    category_sponsorship: "Category Sponsorship",
+  };
+  const adPlacementGroups = [
+    {
+      label: "Display banners",
+      keys: ["top_header_banner", "homepage_main_banner", "homepage_standard_banner", "sidebar_premium_banner", "sidebar_standard_banner", "news_article_banner"],
+    },
+    {
+      label: "Responsive & interruptive",
+      keys: ["in_content_ad", "sticky_floating_ad", "popup_ad", "full_screen_interstitial"],
+    },
+    {
+      label: "Native & sponsored",
+      keys: ["native_in_feed", "sponsored_business_article", "featured_business_ad", "category_sponsorship"],
+    },
+  ];
+  const adContentPlacements = new Set(["native_in_feed", "sponsored_business_article", "featured_business_ad"]);
+  let adSpaceItems = [];
+  let adSpacesLoaded = false;
+
+  function populateAdSpaceOptions(selectedPlacement = "") {
+    const select = $("#ad-space-select");
+    const help = $("#ad-space-help");
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Choose an ad space";
+    select.replaceChildren(placeholder);
+    const known = new Set();
+    const appendPlacement = (group, space) => {
+      known.add(space.placement_key);
+      const option = document.createElement("option");
+      option.value = space.placement_key;
+      const size = space.responsive
+        ? "Responsive"
+        : `${space.width_px} × ${space.height_px} px`;
+      option.textContent = `${adPlacementLabels[space.placement_key] || space.label} (${size})${space.is_active ? "" : " — Inactive"}`;
+      option.disabled = !space.is_active && !(editingAdId && selectedPlacement === space.placement_key);
+      group.append(option);
+    };
+    adPlacementGroups.forEach(({ label, keys }) => {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      keys.forEach((key) => {
+        const space = adSpaceItems.find((item) => item.placement_key === key);
+        if (space) appendPlacement(group, space);
+      });
+      if (group.children.length) select.append(group);
+    });
+    const otherPlacements = adSpaceItems.filter((space) => !known.has(space.placement_key));
+    if (otherPlacements.length) {
+      const group = document.createElement("optgroup");
+      group.label = "Other placements";
+      otherPlacements.forEach((space) => appendPlacement(group, space));
+      select.append(group);
+    }
+    select.value = selectedPlacement;
+    const activeCount = adSpaceItems.filter((space) => space.is_active).length;
+    help.textContent = adSpaceItems.length
+      ? `${adSpaceItems.length} placements across ${adPlacementGroups.length} formats; ${activeCount} currently active. Inactive placements remain listed but cannot be selected for a new campaign.`
+      : "Ad-space categories are not available. Refresh the placement settings and try again.";
+    syncAdFormContext();
+  }
+
+  function syncAdFormContext() {
+    const form = $("#ad-form");
+    const placement = form.elements.ad_space.value;
+    const contentField = $("#ad-sponsored-content-field");
+    const categoryField = $("#ad-category-field");
+    const html5Field = $("#ad-html5-url-field");
+    const space = adSpaceItems.find((item) => item.placement_key === placement);
+    const details = $("#ad-space-details");
+    const contentOnlyAllowed = adContentPlacements.has(placement);
+
+    contentField.hidden = !contentOnlyAllowed;
+    form.elements.sponsored_content.required = placement === "sponsored_business_article";
+    categoryField.hidden = placement !== "category_sponsorship";
+    form.elements.category.required = placement === "category_sponsorship";
+    html5Field.hidden = form.elements.creative_type.value !== "html5";
+    form.elements.creative_url.required = form.elements.creative_type.value === "html5";
+    form.elements.sponsored_url.required = form.elements.status.value === "active";
+
+    if (form.elements.status.value === "active") {
+      form.elements.approval_status.value = "approved";
+    } else if (form.elements.status.value === "rejected") {
+      form.elements.approval_status.value = "rejected";
+    } else if (form.elements.approval_status.value === "rejected") {
+      form.elements.status.value = "rejected";
+    }
+
+    if (!space) {
+      details.hidden = true;
+      details.replaceChildren();
+      return;
+    }
+    const title = document.createElement("strong");
+    title.textContent = adPlacementLabels[space.placement_key] || space.label;
+    const summary = document.createElement("p");
+    const dimensions = space.responsive ? "Responsive format" : `${space.width_px} × ${space.height_px} px`;
+    const price = Number(space.daily_price) > 0
+      ? `${formatAmount(space.daily_price)} per day`
+      : "No daily rate set — confirm a quote before activation";
+    const availability = space.is_active
+      ? "Available for booking"
+      : "Inactive — enable it in Placement availability & pricing";
+    const booking = space.exclusive_booking ? "Exclusive booking" : "Rotating inventory";
+    const cooldown = Number(space.cooldown_hours) > 0 ? `${space.cooldown_hours}-hour visitor cooldown` : "";
+    summary.textContent = [dimensions, availability, booking, price, cooldown].filter(Boolean).join(" · ");
+    details.classList.toggle("is-unavailable", !space.is_active);
+    details.replaceChildren(title, summary);
+    details.hidden = false;
+  }
+
+  async function setAdForm(ad = null) {
+    if (!adSpacesLoaded && !await loadAdSpaces()) {
+      showNotice($("#ads-message"), "Ad-space सूची लोड भएन। Refresh गरेर फेरि प्रयास गर्नुहोस्।");
+      return;
+    }
     const form = $("#ad-form");
     form.reset();
     editingAdId = ad?.id || null;
+    populateAdSpaceOptions(ad?.ad_space || "");
     $("#ad-dialog-title").textContent = ad ? "Campaign सम्पादन" : "नयाँ campaign";
     if (ad) {
-    ["title", "advertiser_name", "advertiser_email", "advertiser_phone", "ad_space", "banner_url", "creative_type", "creative_url", "sponsored_content", "sponsored_url", "cta_label", "category", "approval_status", "start_date", "end_date", "status", "target_device", "impressions", "clicks"]
+      ["title", "advertiser_name", "advertiser_email", "advertiser_phone", "ad_space", "banner_url", "creative_type", "creative_url", "sponsored_content", "sponsored_url", "cta_label", "category", "approval_status", "start_date", "end_date", "status", "target_device", "impressions", "clicks"]
         .forEach((name) => {
           if (ad[name] == null) return;
           // DATE columns arrive as ISO timestamps; <input type="date"> only accepts YYYY-MM-DD.
@@ -1844,11 +1990,52 @@
       form.elements.end_date.value = toDateInputValue(endDate);
       form.elements.status.value = "inactive";
     }
+    syncAdFormContext();
+    updateAdBannerPreview();
     showNotice($("#ad-form-message"), "");
     $("#ad-dialog").showModal();
   }
 
-  $("#new-ad-button").addEventListener("click", () => setAdForm());
+  let adBannerPreviewObjectUrl = null;
+  const updateAdBannerPreview = () => {
+    if (adBannerPreviewObjectUrl) {
+      URL.revokeObjectURL(adBannerPreviewObjectUrl);
+      adBannerPreviewObjectUrl = null;
+    }
+    const form = $("#ad-form");
+    const file = form.elements.banner_file.files[0];
+    const previewUrl = file
+      ? (adBannerPreviewObjectUrl = URL.createObjectURL(file))
+      : safeUrl(form.elements.banner_url.value);
+    const preview = $("#ad-banner-preview");
+    const frame = $("#ad-banner-preview-frame");
+    const image = $("#ad-banner-preview-image");
+    frame.dataset.placement = form.elements.ad_space.value;
+    preview.hidden = !previewUrl;
+    if (previewUrl) image.src = previewUrl;
+    else image.removeAttribute("src");
+  };
+  $("#ad-form").elements.banner_file.addEventListener("change", updateAdBannerPreview);
+  $("#ad-form").elements.banner_url.addEventListener("input", updateAdBannerPreview);
+  $("#ad-form").elements.ad_space.addEventListener("change", () => {
+    syncAdFormContext();
+    updateAdBannerPreview();
+  });
+  $("#ad-form").elements.creative_type.addEventListener("change", syncAdFormContext);
+  $("#ad-form").elements.status.addEventListener("change", syncAdFormContext);
+  $("#ad-form").elements.approval_status.addEventListener("change", syncAdFormContext);
+  $("#ad-dialog").addEventListener("close", () => {
+    if (adBannerPreviewObjectUrl) {
+      URL.revokeObjectURL(adBannerPreviewObjectUrl);
+      adBannerPreviewObjectUrl = null;
+    }
+    $("#ad-banner-preview").hidden = true;
+    $("#ad-banner-preview-image").removeAttribute("src");
+  });
+
+  $("#new-ad-button").addEventListener("click", () => {
+    setAdForm().catch((error) => showNotice($("#ads-message"), `Campaign form खोल्न सकिएन: ${readableError(error)}`));
+  });
   $("#ad-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -1874,6 +2061,22 @@
       impressions: Number(getFormValue(form, "impressions") || 0),
       clicks: Number(getFormValue(form, "clicks") || 0),
     };
+    if (payload.ad_space === "category_sponsorship" && !payload.category) {
+      showNotice($("#ad-form-message"), "Category Sponsorship का लागि News, Business वा Jobs section छान्नुहोस्।");
+      return;
+    }
+    if (payload.ad_space === "sponsored_business_article" && !payload.sponsored_content) {
+      showNotice($("#ad-form-message"), "Sponsored Business Article का लागि sponsored content आवश्यक छ।");
+      return;
+    }
+    const hasCreative = payload.creative_type === "html5"
+      ? Boolean(payload.creative_url)
+      : Boolean(file || payload.banner_url);
+    const hasSponsoredContent = adContentPlacements.has(payload.ad_space) && Boolean(payload.sponsored_content);
+    if (payload.status === "active" && !hasCreative && !hasSponsoredContent) {
+      showNotice($("#ad-form-message"), "Campaign सक्रिय गर्न banner creative वा यो placement ले समर्थन गर्ने sponsored content थप्नुहोस्।");
+      return;
+    }
     if (payload.end_date && payload.start_date && payload.end_date < payload.start_date) {
       showNotice($("#ad-form-message"), "End date start date भन्दा अघि हुन सक्दैन।");
       return;
@@ -1909,7 +2112,7 @@
     const ad = adItems.find((item) => item.id === button.dataset.id);
     if (!ad) return;
     if (button.dataset.action === "edit-ad") {
-      setAdForm(ad);
+      setAdForm(ad).catch((error) => showNotice($("#ads-message"), `Campaign form खोल्न सकिएन: ${readableError(error)}`));
       return;
     }
     if (button.dataset.action === "delete-ad") {
@@ -1949,29 +2152,15 @@
     loadAds();
   });
 
-  const adPlacementLabels = {
-    top_header_banner: "Top Header Banner",
-    homepage_main_banner: "Homepage Main Banner",
-    homepage_standard_banner: "Homepage Standard Banner",
-    sidebar_premium_banner: "Sidebar Premium Banner",
-    sidebar_standard_banner: "Sidebar Standard Banner",
-    news_article_banner: "News Article Banner",
-    in_content_ad: "In-Content / Mid-Article",
-    sticky_floating_ad: "Sticky / Floating",
-    popup_ad: "Popup",
-    full_screen_interstitial: "Full-Screen Interstitial",
-    native_in_feed: "Native / In-Feed",
-    sponsored_business_article: "Sponsored Business Article",
-    featured_business_ad: "Featured Business",
-    category_sponsorship: "Category Sponsorship",
-  };
-
   async function loadAdSpaces() {
-    if (!can("ads.manage", "ads.view")) return;
+    if (!can("ads.manage", "ads.view")) return false;
     const body = $("#ad-spaces-table-body");
     const manage = can("ads.manage");
     try {
       const result = await apiRequest("/ads/admin/spaces");
+      adSpaceItems = result.items;
+      adSpacesLoaded = true;
+      populateAdSpaceOptions($("#ad-space-select").value);
       body.replaceChildren();
       result.items.forEach((space) => {
         const row = document.createElement("tr");
@@ -2016,8 +2205,13 @@
         row.append(actionCell);
         body.append(row);
       });
+      return true;
     } catch (error) {
+      adSpaceItems = [];
+      adSpacesLoaded = false;
+      populateAdSpaceOptions();
       renderEmptyRow(body, `Placement settings लोड भएन: ${readableError(error)}`, 7);
+      return false;
     }
   }
 
@@ -3073,6 +3267,30 @@
     return button;
   }
 
+  const selectedNewsIds = new Set();
+  let visibleNewsItems = [];
+
+  function updateNewsBulkControls() {
+    const canBulkDelete = isSuperAdmin();
+    const header = $("#news-select-header");
+    const buttons = [
+      [$("#bulk-publish-news"), "Publish selected"],
+      [$("#bulk-unpublish-news"), "Unpublish selected"],
+      [$("#bulk-delete-news"), "Delete selected"],
+    ];
+    buttons.forEach(([button, label]) => {
+      button.hidden = !canBulkDelete;
+      button.disabled = !canBulkDelete || selectedNewsIds.size === 0;
+      button.textContent = `${label} (${selectedNewsIds.size})`;
+    });
+    header.hidden = !canBulkDelete;
+    const visibleIds = visibleNewsItems.map((item) => item.id);
+    const selectedVisible = visibleIds.filter((id) => selectedNewsIds.has(id)).length;
+    const selectAll = $("#select-all-news");
+    selectAll.checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+    selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
+  }
+
   function renderNewsTable() {
     const body = $("#news-table-body");
     const search = $("#news-search").value.trim().toLocaleLowerCase();
@@ -3081,14 +3299,26 @@
       const matchesSearch = [item.title, item.author, item.category].some((part) => String(part || "").toLocaleLowerCase().includes(search));
       return matchesSearch && (!selectedStatus || item.status === selectedStatus);
     });
+    const canBulkDelete = isSuperAdmin();
+    if (!canBulkDelete) selectedNewsIds.clear();
+    visibleNewsItems = filtered;
+    updateNewsBulkControls();
     body.replaceChildren();
     if (!filtered.length) {
-      renderEmptyRow(body, newsItems.length ? `फिल्टरसँग मिल्ने समाचार भेटिएन।${search ? searchScopeNote : ""}` : "समाचार भेटिएन।", 6);
+      renderEmptyRow(body, newsItems.length ? `फिल्टरसँग मिल्ने समाचार भेटिएन।${search ? searchScopeNote : ""}` : "समाचार भेटिएन।", canBulkDelete ? 7 : 6);
       return;
     }
     const canPublish = can("news.publish");
     filtered.forEach((item) => {
       const row = document.createElement("tr");
+      if (canBulkDelete) {
+        const selection = document.createElement("input");
+        selection.type = "checkbox";
+        selection.dataset.newsSelection = item.id;
+        selection.setAttribute("aria-label", `Select ${item.title} for bulk delete`);
+        selection.checked = selectedNewsIds.has(item.id);
+        addCell(row, selection);
+      }
       const title = document.createElement("strong");
       title.className = "article-title";
       title.textContent = item.title;
@@ -3130,6 +3360,7 @@
   });
   async function loadNews() {
     if (!can("news.edit")) return;
+    selectedNewsIds.clear();
     showNotice($("#news-message"), "समाचार लोड हुँदैछ…");
     const params = newsPager.apply(new URLSearchParams());
     if ($("#news-status-filter").value) params.set("status", $("#news-status-filter").value);
@@ -3355,24 +3586,120 @@
       }
     });
   });
-  $("#news-search").addEventListener("input", debounce(renderNewsTable, 150));
+  $("#news-search").addEventListener("input", debounce(() => {
+    selectedNewsIds.clear();
+    renderNewsTable();
+  }, 150));
   // Status is filtered on the server so it covers every page, not just the loaded one.
   $("#news-status-filter").addEventListener("change", () => {
+    selectedNewsIds.clear();
     newsPager.reset();
     loadNews();
+  });
+  $("#select-all-news").addEventListener("change", () => {
+    visibleNewsItems.forEach((item) => {
+      if ($("#select-all-news").checked) selectedNewsIds.add(item.id);
+      else selectedNewsIds.delete(item.id);
+    });
+    renderNewsTable();
+  });
+  $("#news-table-body").addEventListener("change", (event) => {
+    const checkbox = event.target.closest("input[data-news-selection]");
+    if (!checkbox) return;
+    if (checkbox.checked) selectedNewsIds.add(checkbox.dataset.newsSelection);
+    else selectedNewsIds.delete(checkbox.dataset.newsSelection);
+    updateNewsBulkControls();
+  });
+  async function bulkSetNewsStatus(button, status) {
+    if (!isSuperAdmin() || selectedNewsIds.size === 0) return;
+    const ids = [...selectedNewsIds];
+    const publishing = status === "published";
+    if (!await confirmAction({
+      title: publishing ? "Publish selected news" : "Unpublish selected news",
+      message: publishing
+        ? `Publish ${ids.length} selected news article(s) now? They will be visible on the public website.`
+        : `Unpublish ${ids.length} selected news article(s)? They will be removed from the public website and kept as drafts.`,
+      confirmLabel: publishing ? `Publish ${ids.length} article(s)` : `Unpublish ${ids.length} article(s)`,
+      tone: publishing ? "default" : "danger",
+    })) return;
+    await runBusy(button, async () => {
+      try {
+        const result = await apiRequest("/content/news/bulk-status", {
+          method: "PATCH",
+          body: JSON.stringify({ ids, status }),
+        });
+        selectedNewsIds.clear();
+        notify(`${result.updatedCount} news article(s) ${publishing ? "published" : "unpublished"}.`);
+        await Promise.all([loadNews(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#news-message"), readableError(error));
+      }
+    });
+    updateNewsBulkControls();
+  }
+  $("#bulk-publish-news").addEventListener("click", (event) => {
+    bulkSetNewsStatus(event.currentTarget, "published");
+  });
+  $("#bulk-unpublish-news").addEventListener("click", (event) => {
+    bulkSetNewsStatus(event.currentTarget, "draft");
+  });
+  $("#bulk-delete-news").addEventListener("click", async (event) => {
+    if (!isSuperAdmin() || selectedNewsIds.size === 0) return;
+    const ids = [...selectedNewsIds];
+    if (!await confirmAction({
+      title: "Delete selected news",
+      message: `Permanently delete ${ids.length} selected news article(s)? Published articles will be removed from the website. This cannot be undone.`,
+      confirmLabel: `Delete ${ids.length} article(s)`,
+      tone: "danger",
+    })) return;
+    await runBusy(event.currentTarget, async () => {
+      try {
+        const result = await apiRequest("/content/news/bulk", {
+          method: "DELETE",
+          body: JSON.stringify({ ids }),
+        });
+        selectedNewsIds.clear();
+        notify(`${result.deletedCount} news article(s) deleted.`);
+        await Promise.all([loadNews(), loadOverview()]);
+      } catch (error) {
+        showNotice($("#news-message"), readableError(error));
+      }
+    });
+    updateNewsBulkControls();
   });
 
   const recordDialog = $("#record-dialog");
   const recordForm = $("#record-form");
   const recordFields = $("#record-form-fields");
   const recordFieldDefinitions = {
+    directory: [
+      ["business_name", "Business name", "text", true],
+      ["category", "Category", "text", true],
+      ["description", "Description", "textarea"],
+      ["city", "City", "text"],
+      ["province", "Province", "text"],
+      ["phone", "Phone", "tel"],
+      ["email", "Email", "email"],
+      ["website", "Website", "url"],
+      ["status", "Status", "select", true, ["pending", "published", "rejected"]],
+    ],
     jobs: [
       ["title", "Vacancy title", "text", true],
       ["company_name", "Company", "text", true],
       ["category", "Category", "text", true],
+      ["education", "Education", "text"],
       ["location", "Location", "text"],
       ["employment_type", "Employment type", "text"],
       ["experience_level", "Experience level", "text"],
+      ["salary_text", "Salary details", "text"],
+      ["salary_min", "Minimum salary", "number"],
+      ["salary_max", "Maximum salary", "number"],
+      ["salary_negotiable", "Salary negotiable", "checkbox"],
+      ["contact_name", "Contact name", "text"],
+      ["contact_email", "Contact email", "email"],
+      ["contact_phone", "Contact phone", "tel"],
+      ["application_url", "Application URL", "url"],
+      ["application_method", "How to apply", "text"],
       ["closes_at", "Closing date", "date"],
       ["description", "Description", "textarea"],
       ["requirements", "Requirements", "textarea"],
@@ -3385,8 +3712,12 @@
       ["location", "Location", "text"],
       ["condition", "Condition", "text"],
       ["price", "Price", "number"],
+      ["price_negotiable", "Price negotiable", "checkbox"],
       ["seller_name", "Seller", "text", true],
-      ["seller_phone", "Seller phone", "text"],
+      ["seller_phone", "Seller phone", "tel"],
+      ["seller_email", "Seller email", "email"],
+      ["whatsapp", "WhatsApp", "tel"],
+      ["expires_at", "Expiry date", "date"],
       ["description", "Description", "textarea"],
       ["status", "Status", "select", true, ["pending", "published", "rejected", "sold"]],
     ],
@@ -3428,15 +3759,24 @@
     });
   }
 
-  function openRecordEditor(module, item) {
-    editingRecord = { module, id: item.id };
-    $("#record-dialog-eyebrow").textContent = module === "jobs" ? "EMPLOYMENT DESK" : "MARKETPLACE DESK";
-    $("#record-dialog-title").textContent = module === "jobs" ? "Vacancy सम्पादन" : "Listing सम्पादन";
+  function openRecordEditor(module, item = null) {
+    const creating = !item;
+    const details = {
+      directory: ["BUSINESS DIRECTORY", "Business listing"],
+      jobs: ["EMPLOYMENT DESK", "Vacancy"],
+      marketplace: ["MARKETPLACE DESK", "Listing"],
+    }[module];
+    editingRecord = { module, id: item?.id || null, creating };
+    $("#record-dialog-eyebrow").textContent = details[0];
+    $("#record-dialog-title").textContent = creating ? `${details[1]} थप्नुहोस्` : `${details[1]} सम्पादन`;
     showNotice($("#record-form-message"), "");
-    renderRecordFields(module, item);
+    renderRecordFields(module, item || {});
     recordDialog.showModal();
   }
 
+  $("#new-directory-button").addEventListener("click", () => openRecordEditor("directory"));
+  $("#new-job-button").addEventListener("click", () => openRecordEditor("jobs"));
+  $("#new-marketplace-button").addEventListener("click", () => openRecordEditor("marketplace"));
   $("#close-record-dialog").addEventListener("click", () => recordDialog.close());
   $("#cancel-record").addEventListener("click", () => recordDialog.close());
   recordForm.addEventListener("submit", async (event) => {
@@ -3454,17 +3794,18 @@
       else if (type === "number") { if (value) payload[name] = Number(value); }
       else payload[name] = value || null;
     });
-    const { module, id } = editingRecord;
+    const { module, id, creating } = editingRecord;
     showNotice($("#record-form-message"), "सेभ हुँदैछ…");
     await runBusy(recordForm, async () => {
       try {
-        await apiRequest(`/content/${module}/${id}`, {
-          method: "PUT",
+        await apiRequest(creating ? `/content/${module}` : `/content/${module}/${id}`, {
+          method: creating ? "POST" : "PUT",
           body: JSON.stringify(payload),
         });
         recordDialog.close();
-        notify("रेकर्ड सेभ भयो।");
-        await Promise.all([loadContentModule(module), loadOverview()]);
+        notify(creating ? "रेकर्ड थपियो।" : "रेकर्ड सेभ भयो।");
+        const reloadModule = module === "directory" ? loadDirectoryListings : () => loadContentModule(module);
+        await Promise.all([reloadModule(), loadOverview()]);
       } catch (error) {
         showNotice($("#record-form-message"), readableError(error));
       }
@@ -4091,6 +4432,372 @@
     }
   });
 
+  const callCenterPager = createPager({
+    after: tablePanelOf("#call-center-leads-body"),
+    label: "Call Center Leads",
+    load: () => loadCallCenter(),
+    pageSize: 25,
+  });
+  let callCenterLoadSequence = 0;
+  let callCenterActiveLead = null;
+  let callCenterStaffItems = [];
+  let callCenterStaffLoaded = false;
+  let callCenterStaffPromise = null;
+  const callCenterOutcomeLabels = {
+    answered: "Answered",
+    no_answer: "No answer",
+    voicemail: "Voicemail",
+    callback_requested: "Callback requested",
+    wrong_number: "Wrong number",
+    not_interested: "Not interested",
+    converted: "Converted",
+  };
+  const callCenterCategoryLabels = {
+    general: "General",
+    research: "Research",
+    business_enquiry: "Business enquiry",
+    job_application: "Job application",
+    buy_request: "Buy request",
+    other: "Other",
+  };
+  const callCenterSourceLabels = {
+    phone: "Phone",
+    website: "Website",
+    referral: "Referral",
+    walk_in: "Walk-in",
+    social_media: "Social media",
+    email: "Email",
+    other: "Other",
+  };
+
+  async function loadCallCenterStaff() {
+    if (callCenterStaffLoaded) return callCenterStaffItems;
+    if (!callCenterStaffPromise) {
+      callCenterStaffPromise = apiRequest("/call-center/staff").then((result) => {
+        callCenterStaffItems = result.items;
+        callCenterStaffLoaded = true;
+        [
+          [$("#call-center-assignee-filter"), "All staff"],
+          [callCenterLeadForm.elements.assigned_staff_id, "Unassigned"],
+        ].forEach(([select, placeholder]) => {
+          const selected = select.value;
+          select.replaceChildren();
+          const empty = document.createElement("option");
+          empty.value = "";
+          empty.textContent = placeholder;
+          select.append(empty);
+          callCenterStaffItems.forEach((staff) => {
+            const option = document.createElement("option");
+            option.value = staff.id;
+            option.textContent = staff.full_name || staff.email;
+            select.append(option);
+          });
+          select.value = callCenterStaffItems.some((staff) => staff.id === selected) ? selected : "";
+          select.disabled = callCenterStaffItems.length === 0;
+        });
+        showNotice($("#call-center-staff-message"), "");
+        return callCenterStaffItems;
+      }).catch((error) => {
+        callCenterStaffPromise = null;
+        throw error;
+      });
+    }
+    return callCenterStaffPromise;
+  }
+
+  async function loadCallCenter() {
+    if (!isSuperAdmin() || !can("call_center.manage")) return;
+    if (!callCenterStaffLoaded && !callCenterStaffPromise) {
+      loadCallCenterStaff().catch((error) => {
+        showNotice($("#call-center-staff-message"), `Staff सूची लोड भएन: ${readableError(error)}`);
+      });
+    }
+    showNotice($("#call-center-message"), "Call leads लोड हुँदैछन्…");
+    const params = callCenterPager.apply(new URLSearchParams(), 25);
+    const type = $("#call-center-type-filter").value;
+    const category = $("#call-center-category-filter").value;
+    const source = $("#call-center-source-filter").value;
+    const status = $("#call-center-status-filter").value;
+    const followUp = $("#call-center-follow-up-filter").value;
+    const assignee = $("#call-center-assignee-filter").value;
+    const search = $("#call-center-search").value.trim();
+    if (type) params.set("type", type);
+    if (category) params.set("category", category);
+    if (source) params.set("source", source);
+    if (status) params.set("status", status);
+    if (followUp) params.set("follow_up", followUp);
+    if (assignee) params.set("assignee", assignee);
+    if (search) params.set("q", search);
+    const sequence = ++callCenterLoadSequence;
+    try {
+      const result = await apiRequest(`/call-center/leads?${params}`);
+      if (sequence !== callCenterLoadSequence) return;
+      if (callCenterPager.update(result.pagination)) return loadCallCenter();
+      callCenterItems = result.items;
+      const summary = result.summary || {};
+      $("#call-center-metrics").replaceChildren(
+        buildMetricCard("Matching leads", Number(summary.total || 0).toLocaleString(), "users"),
+        buildMetricCard("Calls logged", Number(summary.logged_calls || 0).toLocaleString(), "phone"),
+        buildMetricCard("Follow-ups due", Number(summary.due_followups || 0).toLocaleString(), "clock"),
+      );
+      renderCallCenterLeads();
+      showNotice($("#call-center-message"), `${Number(summary.total || 0).toLocaleString()} lead(s)`, true);
+    } catch (error) {
+      if (sequence !== callCenterLoadSequence) return;
+      callCenterItems = [];
+      renderCallCenterLeads();
+      showNotice($("#call-center-message"), `Call leads लोड भएन: ${readableError(error)}`);
+    }
+  }
+
+  function renderCallCenterLeads() {
+    const body = $("#call-center-leads-body");
+    body.replaceChildren();
+    if (!callCenterItems.length) {
+      renderEmptyRow(body, "फोन नम्बर भएका leads उपलब्ध छैनन्।", 6);
+      return;
+    }
+    const today = toDateInputValue(new Date());
+    callCenterItems.forEach((lead) => {
+      const row = document.createElement("tr");
+      const contact = document.createElement("div");
+      contact.className = "call-center-contact";
+      const name = document.createElement("strong");
+      name.textContent = lead.name || "Unnamed lead";
+      contact.append(name);
+      const phone = document.createElement("a");
+      phone.className = "call-center-phone";
+      phone.href = `tel:${String(lead.phone || "").replace(/[^\d+*#]/g, "")}`;
+      phone.textContent = lead.phone || "Phone unavailable";
+      if (!lead.phone || String(lead.phone).replace(/\D/g, "").length < 7) phone.removeAttribute("href");
+      contact.append(phone);
+      if (lead.email) {
+        const email = document.createElement("small");
+        email.className = "article-meta";
+        email.textContent = lead.email;
+        contact.append(email);
+      }
+      addCell(row, contact);
+      const reference = document.createElement("code");
+      reference.className = "enquiry-reference";
+      reference.textContent = lead.reference_code || "—";
+      addCell(row, reference);
+      const subject = document.createElement("div");
+      const leadType = document.createElement("strong");
+      leadType.textContent = callCenterCategoryLabels[lead.category] || enquiryTypeLabels[lead.type] || lead.type;
+      const title = document.createElement("small");
+      title.className = "article-meta";
+      title.textContent = `${enquiryTypeLabels[lead.type] || lead.type} · ${lead.title || "—"}`;
+      const metadata = document.createElement("small");
+      metadata.className = "article-meta";
+      metadata.textContent = [
+        callCenterSourceLabels[lead.source] || "Existing enquiry",
+        lead.assignee_name || "",
+      ].filter(Boolean).join(" · ");
+      subject.append(leadType, title, metadata);
+      addCell(row, subject);
+      const callSummary = document.createElement("div");
+      const callCount = document.createElement("strong");
+      const numberOfCalls = Number(lead.call_count || 0);
+      callCount.textContent = numberOfCalls ? `${numberOfCalls} call(s)` : "No calls yet";
+      callSummary.append(callCount);
+      if (lead.last_call_at) {
+        const lastCall = document.createElement("small");
+        lastCall.className = "article-meta";
+        lastCall.textContent = `${callCenterOutcomeLabels[lead.last_outcome] || lead.last_outcome} · ${formatDateTime(lead.last_call_at)}`;
+        callSummary.append(lastCall);
+      }
+      addCell(row, callSummary);
+      const followUp = document.createElement("span");
+      if (lead.follow_up_at) {
+        followUp.textContent = formatDate(lead.follow_up_at);
+        followUp.className = `call-center-follow-up${lead.follow_up_at <= today ? " due" : ""}`;
+      } else {
+        followUp.textContent = "—";
+      }
+      addCell(row, followUp);
+      const actions = document.createElement("div");
+      actions.className = "call-center-actions";
+      const logCall = document.createElement("button");
+      logCall.type = "button";
+      logCall.className = "button secondary";
+      logCall.dataset.callCenterLead = lead.id;
+      logCall.dataset.callCenterType = lead.type;
+      logCall.textContent = "Log call";
+      actions.append(logCall);
+      addCell(row, actions);
+      body.append(row);
+    });
+  }
+
+  function renderCallCenterHistory(items) {
+    const history = $("#call-center-call-history");
+    history.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("li");
+      empty.className = "muted";
+      empty.textContent = "No calls have been logged for this lead.";
+      history.append(empty);
+      return;
+    }
+    items.forEach((call) => {
+      const entry = document.createElement("li");
+      const heading = document.createElement("strong");
+      heading.textContent = `${call.direction === "incoming" ? "Incoming" : "Outgoing"} · ${callCenterOutcomeLabels[call.outcome] || call.outcome}`;
+      const meta = document.createElement("small");
+      meta.textContent = `${formatDateTime(call.created_at)}${call.created_by_name ? ` · ${call.created_by_name}` : ""}${call.follow_up_at ? ` · Follow-up ${formatDate(call.follow_up_at)}` : ""}`;
+      entry.append(heading, meta);
+      if (call.notes) {
+        const note = document.createElement("p");
+        note.textContent = call.notes;
+        entry.append(note);
+      }
+      history.append(entry);
+    });
+  }
+
+  async function openCallCenterLog(lead) {
+    callCenterActiveLead = lead;
+    const form = $("#call-center-form");
+    form.reset();
+    form.elements.follow_up_at.required = false;
+    $("#call-center-lead-details").textContent = [
+      lead.name,
+      lead.phone,
+      lead.reference_code,
+      lead.title,
+    ].filter(Boolean).join(" · ");
+    $("#call-center-call-history").replaceChildren();
+    const loading = document.createElement("li");
+    loading.className = "muted";
+    loading.textContent = "Call history लोड हुँदैछ…";
+    $("#call-center-call-history").append(loading);
+    showNotice($("#call-center-form-message"), "");
+    $("#call-center-dialog").showModal();
+    try {
+      const result = await apiRequest(`/call-center/leads/${encodeURIComponent(lead.type)}/${encodeURIComponent(lead.id)}/calls`);
+      if (callCenterActiveLead?.id === lead.id) renderCallCenterHistory(result.items);
+    } catch (error) {
+      if (callCenterActiveLead?.id !== lead.id) return;
+      $("#call-center-call-history").replaceChildren();
+      showNotice($("#call-center-form-message"), `Call history लोड भएन: ${readableError(error)}`);
+    }
+  }
+
+  const callCenterLeadForm = $("#call-center-lead-form");
+  const callCenterInitialCallFields = $("#call-center-initial-call-fields");
+  function syncCallCenterInitialCallFields() {
+    const enabled = callCenterLeadForm.elements.log_initial_call.checked;
+    callCenterInitialCallFields.hidden = !enabled;
+    callCenterLeadForm.elements.follow_up_at.required = enabled
+      && callCenterLeadForm.elements.initial_call_outcome.value === "callback_requested";
+  }
+  $("#new-call-center-lead-button").addEventListener("click", () => {
+    callCenterLeadForm.reset();
+    syncCallCenterInitialCallFields();
+    showNotice($("#call-center-lead-form-message"), "");
+    $("#call-center-lead-dialog").showModal();
+    loadCallCenterStaff().catch((error) => {
+      showNotice($("#call-center-lead-form-message"), `Staff सूची लोड भएन; lead unassigned रहनेछ: ${readableError(error)}`);
+    });
+  });
+  callCenterLeadForm.elements.log_initial_call.addEventListener("change", syncCallCenterInitialCallFields);
+  callCenterLeadForm.elements.initial_call_outcome.addEventListener("change", syncCallCenterInitialCallFields);
+  callCenterLeadForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!callCenterLeadForm.reportValidity()) return;
+    await runBusy($("#save-call-center-lead"), async () => {
+      try {
+        const response = await apiRequest("/call-center/leads", {
+          method: "POST",
+          body: JSON.stringify({
+            name: callCenterLeadForm.elements.name.value.trim(),
+            phone: callCenterLeadForm.elements.phone.value.trim(),
+            email: callCenterLeadForm.elements.email.value.trim(),
+            company: callCenterLeadForm.elements.company.value.trim(),
+            notes: callCenterLeadForm.elements.notes.value.trim(),
+            category: callCenterLeadForm.elements.category.value,
+            source: callCenterLeadForm.elements.source.value,
+            status: callCenterLeadForm.elements.status.value,
+            follow_up_at: callCenterLeadForm.elements.follow_up_at.value || null,
+            assigned_staff_id: callCenterLeadForm.elements.assigned_staff_id.value || null,
+            initial_call: callCenterLeadForm.elements.log_initial_call.checked ? {
+              direction: callCenterLeadForm.elements.initial_call_direction.value,
+              outcome: callCenterLeadForm.elements.initial_call_outcome.value,
+              notes: callCenterLeadForm.elements.initial_call_notes.value.trim(),
+            } : null,
+          }),
+        });
+        notify(`Lead ${response.item.reference_code} थपियो।`);
+        $("#call-center-lead-dialog").close();
+        callCenterLeadForm.reset();
+        callCenterPager.reset();
+        await loadCallCenter();
+      } catch (error) {
+        showNotice($("#call-center-lead-form-message"), `Lead थप्न सकिएन: ${readableError(error)}`);
+      }
+    });
+  });
+
+  const callCenterForm = $("#call-center-form");
+  callCenterForm.elements.outcome.addEventListener("change", () => {
+    callCenterForm.elements.follow_up_at.required = callCenterForm.elements.outcome.value === "callback_requested";
+  });
+  callCenterForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const lead = callCenterActiveLead;
+    if (!lead || !callCenterForm.reportValidity()) return;
+    const submit = $("#save-call-center-call");
+    await runBusy(submit, async () => {
+      try {
+        await apiRequest(
+          `/call-center/leads/${encodeURIComponent(lead.type)}/${encodeURIComponent(lead.id)}/calls`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              direction: callCenterForm.elements.direction.value,
+              outcome: callCenterForm.elements.outcome.value,
+              notes: callCenterForm.elements.notes.value.trim(),
+              follow_up_at: callCenterForm.elements.follow_up_at.value || null,
+            }),
+          },
+        );
+        notify("Call log सुरक्षित गरियो।");
+        if ($("#call-center-dialog").open) $("#call-center-dialog").close();
+        await loadCallCenter();
+      } catch (error) {
+        const message = `Call log सुरक्षित भएन: ${readableError(error)}`;
+        if ($("#call-center-dialog").open) showNotice($("#call-center-form-message"), message);
+        else notify(message, "error");
+      }
+    });
+  });
+  $("#call-center-dialog").addEventListener("close", () => { callCenterActiveLead = null; });
+  $("#call-center-leads-body").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-call-center-lead]");
+    if (!button) return;
+    const lead = callCenterItems.find((item) => item.id === button.dataset.callCenterLead
+      && item.type === button.dataset.callCenterType);
+    if (lead) openCallCenterLog(lead);
+  });
+  $("#call-center-search").addEventListener("input", debounce(() => {
+    callCenterPager.reset();
+    loadCallCenter();
+  }, 250));
+  [
+    "call-center-type-filter",
+    "call-center-category-filter",
+    "call-center-source-filter",
+    "call-center-status-filter",
+    "call-center-follow-up-filter",
+    "call-center-assignee-filter",
+  ].forEach((id) => {
+    $(`#${id}`).addEventListener("change", () => {
+      callCenterPager.reset();
+      loadCallCenter();
+    });
+  });
+
   let notificationItems = [];
 
   const notificationsPager = createPager({
@@ -4205,6 +4912,7 @@
     ["#refresh-jobs", () => loadContentModule("jobs")],
     ["#refresh-marketplace", () => loadContentModule("marketplace")],
     ["#refresh-enquiries", loadEnquiries],
+    ["#refresh-call-center", loadCallCenter],
     ["#refresh-payments", () => Promise.all([loadPayments(), loadGatewaySettings(), loadPremiumWalletQrSettings()])],
     ["#refresh-premium", loadSubscriptions],
     ["#refresh-ads", () => Promise.all([loadAds(), loadAdSpaces(), loadAdAdvertisers()])],
@@ -4233,12 +4941,17 @@
 
   // Active nav state is exposed to assistive tech with aria-current, not just the .active colour.
   function setActiveSideLink(href) {
+    let activeLink = null;
     document.querySelectorAll(".side-link[href^='#']").forEach((entry) => {
       const isActive = entry.getAttribute("href") === href;
       entry.classList.toggle("active", isActive);
-      if (isActive) entry.setAttribute("aria-current", "location");
+      if (isActive) {
+        entry.setAttribute("aria-current", "location");
+        activeLink = entry;
+      }
       else entry.removeAttribute("aria-current");
     });
+    activeLink?.scrollIntoView({ block: "nearest" });
   }
   setActiveSideLink("#overview");
 
@@ -4357,9 +5070,9 @@
     "news-management": {
       title: "News & Content",
       purpose: "Create original stories or manage collected and manually entered news.",
-      steps: ["Use Search and Status filters to find an article.", "Click Edit to correct title, category, source, summary, body or SEO fields.", "Select Workflow status: Draft, Review, Published, Scheduled or Rejected.", "Save the article and verify the status badge and public website."],
+      steps: ["Use Search and Status filters to find an article.", "Super Admins can select articles on the current page and bulk publish, unpublish or permanently delete them.", "Click Edit to correct title, category, source, summary, body or SEO fields.", "Select Workflow status: Draft, Review, Published, Scheduled or Rejected.", "Save the article and verify the status badge and public website."],
       statuses: ["Draft = internal only.", "Review = waiting for approval.", "Published = live publicly.", "Scheduled = publishes at the selected time.", "Rejected = should not be published."],
-      controls: ["＋ नयाँ समाचार creates a new article.", "Edit opens all editorial fields.", "Delete removes the record after confirmation."],
+      controls: ["＋ नयाँ समाचार creates a new article.", "Edit opens all editorial fields.", "Bulk actions apply only to selected articles on the current page.", "Delete permanently removes the record after confirmation."],
       caution: "Preserve source attribution and do not publish unverified or copied claims.",
       live: "/content/news?limit=1",
     },
@@ -5162,6 +5875,7 @@
       loadContentModule("jobs"),
       loadContentModule("marketplace"),
       loadEnquiries(),
+      sectionAvailable("call-center-management") ? loadCallCenter() : null,
       loadNotifications(),
       loadPayments(),
       loadGatewaySettings(),

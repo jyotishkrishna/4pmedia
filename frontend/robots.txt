@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /files/
+
+Sitemap: https://4pmedia.net/sitemap.xml

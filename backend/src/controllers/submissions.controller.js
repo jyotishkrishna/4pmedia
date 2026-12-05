@@ -83,6 +83,7 @@ const serviceLabels = {
   business_story: "Business Story",
   "4p_tv": "4P TV",
   social_media_promotion: "Social Media Promotion",
+  fact_check: "Fact-Check & Verification",
   research: "Research",
   website_digital_services: "Website/Digital Services",
   brand_solutions: "Brand Solutions",

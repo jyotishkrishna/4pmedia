@@ -12,8 +12,8 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet" media="print" data-async-font>
   <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="preload" as="style" href="assets/css/admin.css?v=20261205">
-  <link rel="stylesheet" href="assets/css/admin.css?v=20261205">
+  <link rel="preload" as="style" href="assets/css/admin.css?v=20261205-call-center-v2">
+  <link rel="stylesheet" href="assets/css/admin.css?v=20261205-call-center-v2">
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true" focusable="false">
@@ -66,8 +66,8 @@
         <img src="assets/images/4p-logo.png" alt="4P Media & Research Center" width="873" height="286" decoding="async" fetchpriority="high">
       </a>
       <p class="eyebrow">4P MEDIA & RESEARCH CENTER</p>
-      <h1>Admin मा प्रवेश</h1>
-      <p class="muted">सम्पादकीय dashboard मा प्रवेश गर्न staff account प्रयोग गर्नुहोस्।</p>
+      <h1>Admin sign in</h1>
+      <p class="muted">Use your staff account to access the editorial dashboard.</p>
       <label for="login-email">इमेल</label>
       <input id="login-email" name="email" type="email" autocomplete="username" required>
       <label for="login-password">पासवर्ड</label>
@@ -97,6 +97,7 @@
         <a class="side-link" href="#jobs-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-briefcase"/></svg> Jobs</a>
         <a class="side-link" href="#marketplace-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-exchange"/></svg> Buy & Sell</a>
         <a class="side-link" href="#enquiries-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-mail"/></svg> Leads & Enquiries</a>
+        <a class="side-link" href="#call-center-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-phone"/></svg> Call Center</a>
         <a class="side-link" href="#payments-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-card"/></svg> Payments & Premium</a>
         <a class="side-link" href="#advertising-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-megaphone"/></svg> Advertising</a>
         <a class="side-link" href="#analytics-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg> Analytics & Reports</a>
@@ -152,7 +153,7 @@
             <div>
               <p class="eyebrow">OVERVIEW</p>
               <h2>4P Control Center</h2>
-              <p class="muted">Content → Users → Business → Jobs → Buy & Sell → Leads → Payments → Ads → Analytics → Security → Future Services — सबै एउटै ठाउँबाट।</p>
+              <p class="muted">Manage content, accounts, listings, jobs, leads, payments, advertising, analytics and security from one place.</p>
             </div>
             <button id="refresh-overview" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
@@ -163,7 +164,7 @@
               <div><p class="eyebrow">ACTIVITY</p><h3>Website traffic & activity</h3></div>
               <span class="pill">उपलब्ध</span>
             </div>
-            <p class="muted">Page views, clicks र scroll activity को विवरण Analytics & Reports मा हेर्नुहोस्।</p>
+            <p class="muted">Review page views, clicks and scroll activity in Analytics &amp; Reports.</p>
           </article>
         </section>
 
@@ -172,7 +173,7 @@
             <div>
               <p class="eyebrow">EDITORIAL DESK</p>
               <h2>Content</h2>
-              <p class="muted">समाचार सिर्जना, समीक्षा, प्रकाशन र SEO metadata व्यवस्थापन गर्नुहोस्।</p>
+              <p class="muted">Create, review and publish news, and manage its SEO metadata.</p>
             </div>
             <button id="new-article-button" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> नयाँ समाचार</button>
           </div>
@@ -194,12 +195,15 @@
               </select>
             </label>
             <button id="refresh-news" class="button secondary" type="button">Refresh</button>
+            <button id="bulk-publish-news" class="button secondary" type="button" disabled hidden>Publish selected (0)</button>
+            <button id="bulk-unpublish-news" class="button secondary" type="button" disabled hidden>Unpublish selected (0)</button>
+            <button id="bulk-delete-news" class="button primary danger" type="button" disabled hidden>Delete selected (0)</button>
           </div>
 
           <div class="panel table-panel">
             <div class="table-scroll">
               <table>
-                <thead><tr><th>समाचार</th><th>Category / Author</th><th>स्थिति</th><th>Editorial</th><th>अपडेट</th><th>कार्य</th></tr></thead>
+                <thead><tr><th id="news-select-header" hidden><label class="checkbox-label"><input id="select-all-news" type="checkbox" aria-label="Select all news on this page"><span class="visually-hidden">Select page</span></label></th><th>समाचार</th><th>Category / Author</th><th>स्थिति</th><th>Editorial</th><th>अपडेट</th><th>कार्य</th></tr></thead>
                 <tbody id="news-table-body">
                   <tr><td colspan="6" class="empty-cell">समाचार लोड हुँदैछ…</td></tr>
                 </tbody>
@@ -213,7 +217,7 @@
             <div>
               <p class="eyebrow">AI NEWS DESK</p>
               <h2>AI News Pipeline</h2>
-              <p class="muted">RSS / API / Webhook स्रोतबाट समाचार संकलन, duplicate हटाउने, AI द्वारा नेपालीमा summary / rewrite, category र tags सहित सम्पादकीय समीक्षा queue।</p>
+              <p class="muted">Collect articles from RSS, APIs and webhooks, remove duplicates, prepare Nepali AI summaries and send items to the editorial review queue.</p>
             </div>
             <div class="heading-actions">
               <button id="ai-collect-now" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> अहिले संकलन</button>
@@ -228,7 +232,7 @@
               <div><p class="eyebrow">AI ENGINE</p><h3>Analysis engine</h3></div>
               <span id="ai-provider-pill" class="pill">जाँच हुँदै…</span>
             </div>
-            <p id="ai-engine-status" class="muted">Provider स्थिति लोड हुँदैछ…</p>
+            <p id="ai-engine-status" class="muted">Loading provider status…</p>
           </article>
 
           <div id="ai-sources-block">
@@ -279,9 +283,12 @@
             <div>
               <p class="eyebrow">BUSINESS DIRECTORY</p>
               <h2>Business Directory</h2>
-              <p class="muted">Premium wallet भुक्तानी verify गरेपछि प्रोफाइल जाँचेर office ले approve/publish गर्छ। निःशुल्क listing review पछि मात्र public हुन्छ।</p>
+              <p class="muted">Review business profiles and verify premium wallet payments before approval. Free listings become public only after review.</p>
             </div>
-            <button id="refresh-directory" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            <div class="heading-actions">
+              <button id="new-directory-button" class="button primary" type="button" hidden>Add listing</button>
+              <button id="refresh-directory" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            </div>
           </div>
           <div id="directory-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -303,9 +310,12 @@
             <div>
               <p class="eyebrow">EMPLOYMENT DESK</p>
               <h2>Jobs</h2>
-              <p class="muted">Vacancy समीक्षा, प्रकाशन, सम्पादन र बन्द गर्ने काम।</p>
+              <p class="muted">Review, publish, edit and close job vacancies.</p>
             </div>
-            <button id="refresh-jobs" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            <div class="heading-actions">
+              <button id="new-job-button" class="button primary" type="button" hidden>Add vacancy</button>
+              <button id="refresh-jobs" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            </div>
           </div>
           <div id="jobs-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -333,9 +343,12 @@
             <div>
               <p class="eyebrow">MARKETPLACE DESK</p>
               <h2>Buy & Sell</h2>
-              <p class="muted">Listings को समीक्षा, सम्पादन, उपलब्धता र हटाउने काम।</p>
+              <p class="muted">Review and edit listings, update availability, and remove items.</p>
             </div>
-            <button id="refresh-marketplace" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            <div class="heading-actions">
+              <button id="new-marketplace-button" class="button primary" type="button" hidden>Add listing</button>
+              <button id="refresh-marketplace" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            </div>
           </div>
           <div id="marketplace-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel filters-panel">
@@ -363,7 +376,7 @@
             <div>
               <p class="eyebrow">INBOX & FOLLOW-UP</p>
               <h2>Leads & Enquiries</h2>
-              <p class="muted">रोजगारी आवेदन, किनुको अनुरोध, व्यवसाय सोधपुछ, सम्पर्क र अनुसन्धान अनुरोध एउटै ठाउँबाट हेर्नुहोस् — जिम्मेवार staff तोक्नुहोस्, follow-up मिति राख्नुहोस्, CV डाउनलोड गर्नुहोस् र स्थिति अद्यावधिक गर्नुहोस्।</p>
+              <p class="muted">Review applications, purchase requests, business enquiries, contact messages and research requests. Assign staff, schedule follow-ups, download CVs and update statuses.</p>
             </div>
             <button id="refresh-enquiries" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
@@ -393,12 +406,64 @@
           </div>
         </section>
 
+        <section id="call-center-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">SUPER ADMIN ONLY</p>
+              <h2>Call Center</h2>
+              <p class="muted">Call contact, business, research, job application and purchase-request leads; record outcomes and schedule follow-ups.</p>
+            </div>
+            <div class="heading-actions">
+              <button id="new-call-center-lead-button" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Add lead</button>
+              <button id="refresh-call-center" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            </div>
+          </div>
+          <div id="call-center-message" class="notice" role="status" aria-live="polite"></div>
+          <div id="call-center-metrics" class="metric-grid" aria-label="Call center summary"></div>
+          <div class="panel filters-panel">
+            <label class="search-field"><span class="visually-hidden">Lead खोज्नुहोस्</span><input id="call-center-search" type="search" placeholder="नाम, फोन, इमेल, reference वा सेवा खोज्नुहोस्"></label>
+            <label class="filter-field">Lead प्रकार
+              <select id="call-center-type-filter">
+                <option value="">सबै lead</option><option value="contact">Contact</option><option value="research">Research</option><option value="business_enquiry">Business enquiry</option><option value="job_application">Job application</option><option value="buy_request">Buy request</option>
+              </select>
+            </label>
+            <label class="filter-field">Category
+              <select id="call-center-category-filter">
+                <option value="">सबै category</option><option value="general">General</option><option value="research">Research</option><option value="business_enquiry">Business enquiry</option><option value="job_application">Job application</option><option value="buy_request">Buy request</option><option value="other">Other</option>
+              </select>
+            </label>
+            <label class="filter-field">Source
+              <select id="call-center-source-filter">
+                <option value="">सबै source</option><option value="phone">Phone</option><option value="website">Website</option><option value="referral">Referral</option><option value="walk_in">Walk-in</option><option value="social_media">Social media</option><option value="email">Email</option><option value="other">Other</option>
+              </select>
+            </label>
+            <label class="filter-field">स्थिति
+              <select id="call-center-status-filter">
+                <option value="">सबै स्थिति</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="resolved">Resolved / completed</option><option value="rejected">Rejected</option>
+              </select>
+            </label>
+            <label class="filter-field">Follow-up
+              <select id="call-center-follow-up-filter"><option value="">सबै</option><option value="due">Due / overdue</option><option value="scheduled">Scheduled</option><option value="none">Not scheduled</option></select>
+            </label>
+            <label class="filter-field">Assigned staff
+              <select id="call-center-assignee-filter"><option value="">सबै staff</option></select>
+            </label>
+          </div>
+          <p id="call-center-staff-message" class="notice" role="status" aria-live="polite"></p>
+          <div class="panel table-panel">
+            <div class="table-scroll"><table>
+              <thead><tr><th>Lead / सम्पर्क</th><th>Reference</th><th>प्रकार / सेवा</th><th>Call history</th><th>Follow-up</th><th>Actions</th></tr></thead>
+              <tbody id="call-center-leads-body"><tr><td colspan="6" class="empty-cell">Call leads लोड हुँदैछन्…</td></tr></tbody>
+            </table></div>
+          </div>
+        </section>
+
         <section id="payments-management" class="dashboard-section news-section">
           <div class="section-heading">
             <div>
               <p class="eyebrow">BILLING & MEMBERSHIP</p>
               <h2>Payments & Premium</h2>
-              <p class="muted">Payment transactions, invoices, refunds र premium renewals व्यवस्थापन।</p>
+              <p class="muted">Manage payment transactions, invoices, refunds and premium renewals.</p>
             </div>
             <div class="heading-actions">
               <button id="new-payment-button" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Payment</button>
@@ -420,7 +485,7 @@
               <div><p class="eyebrow">ONLINE COLLECTION</p><h3>Payment gateway settings</h3></div>
               <span class="pill unavailable">Secret keys server environment मा मात्र</span>
             </div>
-            <p class="muted">eSewa र Khalti checkout उपलब्ध छन्। Gateway merchant secret सुरक्षित server environment मा configure गरेर मात्रै enable गर्नुहोस्।</p>
+            <p class="muted">eSewa and Khalti checkout are available. Configure gateway merchant secrets in the secure server environment before enabling payments.</p>
             <div id="gateway-settings" class="gateway-settings"></div>
           </article>
           <div class="subsection-heading"><h3>Payment records</h3><button id="refresh-payments" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
@@ -464,7 +529,7 @@
             <div>
               <p class="eyebrow">ADVERTISING DESK</p>
               <h2>Advertising Management</h2>
-              <p class="muted">Ad spaces, banners, sponsored content, scheduling र campaign reporting।</p>
+              <p class="muted">Manage ad spaces, banners, sponsored content, schedules and campaign reports.</p>
             </div>
             <div class="heading-actions"><a class="button secondary" href="/api/v1/ads/report.csv" id="ads-report-download" role="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg> Campaign report CSV</a><button id="new-ad-button" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> नयाँ Ad</button></div>
           </div>
@@ -480,12 +545,12 @@
             <thead><tr><th>Campaign / Banner</th><th>Advertiser</th><th>Ad space</th><th>Dates</th><th>Device</th><th>Impressions / Clicks</th><th>Status / Actions</th></tr></thead>
             <tbody id="ads-table-body"><tr><td colspan="7" class="empty-cell">Ad campaigns लोड हुँदैछ…</td></tr></tbody>
           </table></div></div>
-          <div class="subsection-heading"><h3>Placement availability & pricing</h3><p class="muted">NPR प्रति दिन। निष्क्रिय placement मा नयाँ booking लिन सकिँदैन।</p></div>
+          <div class="subsection-heading"><h3>Placement availability & pricing</h3><p class="muted">Prices are per day in NPR. Inactive placements cannot accept new bookings.</p></div>
           <div class="panel table-panel"><div class="table-scroll"><table>
             <thead><tr><th>Placement / format</th><th>Dimensions</th><th>Booking mode</th><th>Daily price (NPR)</th><th>Cooldown (hours)</th><th>Booking</th><th>Action</th></tr></thead>
             <tbody id="ad-spaces-table-body"><tr><td colspan="7" class="empty-cell">Ad placements लोड हुँदैछन्…</td></tr></tbody>
           </table></div></div>
-          <div class="subsection-heading"><h3>Advertiser accounts</h3><p class="muted">Campaign पेश गरेका business accounts सक्रिय वा निष्क्रिय गर्नुहोस्।</p></div>
+          <div class="subsection-heading"><h3>Advertiser accounts</h3><p class="muted">Activate or deactivate business accounts that have submitted campaigns.</p></div>
           <div class="panel table-panel"><div class="table-scroll"><table>
             <thead><tr><th>Advertiser</th><th>Email / Phone</th><th>Campaigns</th><th>स्थिति</th><th>Action</th></tr></thead>
             <tbody id="ad-advertisers-table-body"><tr><td colspan="5" class="empty-cell">Advertiser accounts लोड हुँदैछन्…</td></tr></tbody>
@@ -494,7 +559,7 @@
 
         <section id="analytics-management" class="dashboard-section news-section">
           <div class="section-heading">
-            <div><p class="eyebrow">FIRST-PARTY REPORTING</p><h2>Analytics & Reports</h2><p class="muted">Visitors, page views र campaign activity को aggregate summary।</p></div>
+            <div><p class="eyebrow">FIRST-PARTY REPORTING</p><h2>Analytics & Reports</h2><p class="muted">Aggregated visitor, page-view and campaign activity reports.</p></div>
             <div class="heading-actions"><select id="analytics-days" aria-label="Report period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select><a id="download-report" class="button secondary" href="#" role="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg> Download CSV</a></div>
           </div>
           <div id="analytics-message" class="notice" role="status" aria-live="polite"></div>
@@ -508,7 +573,7 @@
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>News</th><th>Clicks</th></tr></thead><tbody id="top-news-table"><tr><td colspan="2" class="empty-cell">Report लोड हुँदैछ…</td></tr></tbody></table></div></div>
           </div>
           <div id="visitor-profiles-block">
-          <div class="subsection-heading"><h3>Visitor profiles</h3><p class="muted">नाम, सम्पर्क र रुचि विवरण हेर्न leads.manage अनुमति चाहिन्छ।</p></div>
+          <div class="subsection-heading"><h3>Visitor profiles</h3><p class="muted">The leads.manage permission is required to view names, contact details and interests.</p></div>
           <div id="visitor-profiles-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel table-panel"><div class="table-scroll"><table>
             <thead><tr><th>Name</th><th>Email / Phone</th><th>Interest</th><th>Tracking consent</th><th>Page views</th><th>Clicks</th><th>50% scrolls</th><th>Last activity</th></tr></thead>
@@ -519,11 +584,11 @@
 
         <section id="media-management" class="dashboard-section news-section">
           <div class="section-heading">
-            <div><p class="eyebrow">ASSET LIBRARY</p><h2>Media Library</h2><p class="muted">Images, videos, logos र documents खोज्नुहोस्, replace वा delete गर्नुहोस्।</p></div>
+            <div><p class="eyebrow">ASSET LIBRARY</p><h2>Media Library</h2><p class="muted">Search, replace or delete images, videos, logos and documents.</p></div>
             <label class="button primary upload-button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"/></svg> Upload file<input id="media-upload" class="visually-hidden" type="file" accept="image/*,video/mp4,video/webm,.pdf,.doc,.docx"></label>
           </div>
           <div id="media-message" class="notice" role="status" aria-live="polite"></div>
-          <div class="storage-summary panel"><div><strong id="storage-file-count">—</strong><span>Files</span></div><div><strong id="storage-used">—</strong><span>Storage used</span></div><span class="muted">25MB प्रति file अधिकतम · Private submission attachments अलग सुरक्षित छन्</span></div>
+          <div class="storage-summary panel"><div><strong id="storage-file-count">—</strong><span>Files</span></div><div><strong id="storage-used">—</strong><span>Storage used</span></div><span class="muted">Maximum 25 MB per file · Private submission attachments are stored separately</span></div>
           <div class="panel filters-panel">
             <label class="search-field"><span class="visually-hidden">File search</span><input id="media-search" type="search" placeholder="Filename खोज्नुहोस्"></label>
             <label class="filter-field">Folder / Type<select id="media-module-filter"><option value="">सबै media</option><option value="media">Media Library</option><option value="news">News</option><option value="ads">Ads</option><option value="jobs">Jobs</option><option value="directory">Directory</option><option value="buysell">Buy & Sell</option><option value="avatars">Avatars / Logos</option></select></label>
@@ -537,7 +602,7 @@
             <div>
               <p class="eyebrow">ACCOUNT CONTROL</p>
               <h2>Users & Accounts</h2>
-              <p class="muted">Users, employers, sellers, business owners र admins का account अवस्था र password व्यवस्थापन गर्नुहोस्।</p>
+              <p class="muted">Manage account status and passwords for users, employers, sellers, business owners and administrators.</p>
             </div>
             <button id="refresh-users" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
@@ -576,7 +641,7 @@
         </section>
 
         <section id="roles-management" class="dashboard-section news-section">
-          <div class="section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>Admin Roles & Permissions</h2><p class="muted">Staff लाई role assign गरेर त्यही role का अनुमति भएका API मा मात्र access दिनुहोस्।</p></div><button id="refresh-roles" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
+          <div class="section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>Admin Roles & Permissions</h2><p class="muted">Assign staff roles to control which APIs and admin actions they can access.</p></div><button id="refresh-roles" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
           <div id="roles-message" class="notice" role="status" aria-live="polite"></div>
           <article id="superadmin-credentials" class="panel credentials-panel" hidden>
             <div class="credentials-heading">
@@ -611,13 +676,13 @@
         </section>
 
         <section id="security-management" class="dashboard-section news-section">
-          <div class="section-heading"><div><p class="eyebrow">ACTIVITY & SECURITY</p><h2>Activity & Security</h2><p class="muted">Admin activity log, login history, sessions, backups र security settings।</p></div><button id="refresh-security" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
+          <div class="section-heading"><div><p class="eyebrow">ACTIVITY & SECURITY</p><h2>Activity & Security</h2><p class="muted">Review admin activity, login history, sessions, backups and security settings.</p></div><button id="refresh-security" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button></div>
           <div id="security-message" class="notice" role="status" aria-live="polite"></div>
 
           <div class="subsection-heading"><h3>Security overview</h3></div>
           <div id="security-settings-grid" class="metric-grid"></div>
 
-          <div class="subsection-heading"><h3>Active sessions</h3><p class="muted">Logged-in sessions अहिले लगइन गरेका प्रयोगकर्ताहरू हुन्। Revoke गर्दा त्यो प्रयोगकर्तालाई पुनः लगइन गर्नुपर्नेछ।</p></div>
+          <div class="subsection-heading"><h3>Active sessions</h3><p class="muted">These are currently signed-in users. Revoking a session requires the user to sign in again.</p></div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>User</th><th>IP</th><th>Device</th><th>Login time</th><th>Expires</th><th>Action</th></tr></thead><tbody id="sessions-table-body"><tr><td colspan="6" class="empty-cell">Sessions लोड हुँदैछन्…</td></tr></tbody></table></div></div>
 
           <div class="subsection-heading"><h3>Login history</h3><label class="filter-field">Status
@@ -625,16 +690,16 @@
           </label></div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>User / Email</th><th>Status</th><th>Reason</th><th>IP</th><th>Device</th><th>Time</th></tr></thead><tbody id="login-history-table-body"><tr><td colspan="6" class="empty-cell">Login history लोड हुँदैछ…</td></tr></tbody></table></div></div>
 
-          <div class="subsection-heading"><h3>Admin activity log</h3><p class="muted">कसले के गर्यो र कहिले — सबै admin कार्यहरू।</p></div>
+          <div class="subsection-heading"><h3>Admin activity log</h3><p class="muted">A record of administrative actions, including who performed them and when.</p></div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>Actor</th><th>Action</th><th>Entity</th><th>Summary</th><th>IP</th><th>Time</th></tr></thead><tbody id="activity-table-body"><tr><td colspan="6" class="empty-cell">Activity log लोड हुँदैछ…</td></tr></tbody></table></div></div>
 
-          <div class="subsection-heading"><h3>Backups</h3><p class="muted">Database backup बनाउनुहोस्, डाउनलोड गर्नुहोस् वा restore गर्नुहोस्। pg_dump/psql आवश्यक पर्छ।</p></div>
+          <div class="subsection-heading"><h3>Backups</h3><p class="muted">Create, download or restore database backups. Requires pg_dump and psql.</p></div>
           <div class="heading-actions backup-actions"><button id="create-backup" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg> Create backup</button></div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>File</th><th>Size</th><th>Created</th><th>Actions</th></tr></thead><tbody id="backups-table-body"><tr><td colspan="4" class="empty-cell">Backups लोड हुँदैछन्…</td></tr></tbody></table></div></div>
         </section>
 
         <section id="future-services" class="dashboard-section news-section">
-          <div class="section-heading"><div><p class="eyebrow">ROADMAP</p><h2>Future Services</h2><p class="muted">4P को सम्पूर्ण Control Center — यस architecture मा थप्न सकिने सबै सेवाहरू। हरेक सेवा आफ्नै module, permission र migration सँग थपिन्छ।</p></div></div>
+          <div class="section-heading"><div><p class="eyebrow">ROADMAP</p><h2>Future Services</h2><p class="muted">Planned services that can be added to the 4P Control Center as independent modules with their own permissions and migrations.</p></div></div>
           <div id="future-services-grid" class="support-grid">
             <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>4P Research</h3><p>Research requests, reports र findings management। <code>research_requests</code> table, <code>research.manage</code> permission र <code>research_editor</code> role पहिले नै छन्। Research dashboard थप्न बाँकी।</p></article>
             <article class="panel support-card"><span class="pill available">संरचना तयार</span><h3>4P TV</h3><p>Video content, episodes र live streams। Service enquiry मा <code>4p_tv</code> type पहिले नै छ। Video library र player integration थप्न बाँकी।</p></article>
@@ -928,25 +993,127 @@
         <label class="span-2">Campaign title *<input name="title" required minlength="2" maxlength="240"></label>
         <label>Advertiser *<input name="advertiser_name" required minlength="2" maxlength="200"></label>
         <label>Advertiser email<input name="advertiser_email" type="email"></label>
-        <label>Advertiser phone<input name="advertiser_phone" maxlength="30"></label>
-        <label>Ad space<select name="ad_space"><option value="top_header_banner">Top Header Banner (1200 × 100)</option><option value="homepage_main_banner">Homepage Main Banner (970 × 250)</option><option value="homepage_standard_banner">Homepage Standard Banner (970 × 90)</option><option value="sidebar_premium_banner">Sidebar Premium Banner (300 × 600)</option><option value="sidebar_standard_banner">Sidebar Standard Banner (300 × 250)</option><option value="news_article_banner">News Article Banner (728 × 90)</option><option value="in_content_ad">In-Content / Mid-Article (Responsive)</option><option value="sticky_floating_ad">Sticky / Floating (Responsive)</option><option value="popup_ad">Popup (Responsive)</option><option value="full_screen_interstitial">Full-Screen Interstitial</option><option value="native_in_feed">Native / In-Feed</option><option value="sponsored_business_article">Sponsored Business Article</option><option value="featured_business_ad">Featured Business</option><option value="category_sponsorship">Category Sponsorship</option></select></label>
+        <label>Advertiser phone<input name="advertiser_phone" type="tel" maxlength="30" autocomplete="tel"></label>
+        <label class="span-2">Ad space *
+          <select id="ad-space-select" name="ad_space" required aria-describedby="ad-space-help ad-space-details">
+            <option value="">Ad-space list loading…</option>
+          </select>
+          <small id="ad-space-help" class="form-help">All placements are listed by format. Inactive placements stay visible but cannot be selected for a new campaign.</small>
+        </label>
+        <div id="ad-space-details" class="ad-space-details span-2" role="status" aria-live="polite" hidden></div>
         <label>Start date *<input name="start_date" type="date" required></label>
         <label>End date *<input name="end_date" type="date" required></label>
-        <label>Status<select name="status"><option value="inactive">Paused</option><option value="pending">Pending</option><option value="active">Active</option><option value="rejected">Rejected</option></select></label>
-        <label>Review<select name="approval_status"><option value="pending">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label>
+        <label>Status<select id="ad-campaign-status" name="status"><option value="inactive">Paused</option><option value="pending">Pending</option><option value="active">Active</option><option value="rejected">Rejected</option></select></label>
+        <label>Review<select id="ad-approval-status" name="approval_status"><option value="pending">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label>
         <label>Device targeting<select name="target_device"><option value="all">Mobile & Desktop</option><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
-        <label class="span-2">Sponsored content<textarea name="sponsored_content" rows="3" maxlength="10000"></textarea></label>
-        <label>Sponsored link<input name="sponsored_url" type="text" placeholder="https://… or tel:…"></label>
+        <label id="ad-sponsored-content-field" class="span-2">Sponsored content<textarea name="sponsored_content" rows="3" maxlength="10000"></textarea><small class="form-help">Required for sponsored business articles; one of the creative options is required for native and featured placements.</small></label>
+        <label id="ad-sponsored-url-field">Sponsored link<input name="sponsored_url" type="text" placeholder="https://… or tel:…"></label>
         <label>CTA label<input name="cta_label" maxlength="60"></label>
-        <label>Category<input name="category" maxlength="120"></label>
+        <label id="ad-category-field">Target section *
+          <select name="category">
+            <option value="">Choose a section</option>
+            <option value="समाचार">News / समाचार</option>
+            <option value="व्यवसाय">Business / व्यवसाय</option>
+            <option value="रोजगारी">Jobs / रोजगारी</option>
+          </select>
+          <small class="form-help">Only these sections currently have category-sponsorship ad slots.</small>
+        </label>
         <label>Creative format<select name="creative_type"><option value="image">Image</option><option value="gif">GIF</option><option value="html5">HTML5 URL</option></select></label>
-        <label>HTML5 creative URL (HTTPS)<input name="creative_url" type="url"></label>
+        <label id="ad-html5-url-field">HTML5 creative URL (HTTPS)<input name="creative_url" type="url"></label>
         <label>Banner image (JPG, PNG, WebP, GIF; max 5MB)<input name="banner_file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
         <label>Banner URL (optional)<input name="banner_url" type="url"></label>
+        <div id="ad-banner-preview" class="ad-banner-preview span-2" hidden>
+          <span>Creative preview</span>
+          <div id="ad-banner-preview-frame" class="ad-banner-preview-frame">
+            <img id="ad-banner-preview-image" alt="Campaign creative preview">
+          </div>
+        </div>
         <label>Impressions<input name="impressions" type="number" min="0" step="1" value="0"></label>
         <label>Clicks<input name="clicks" type="number" min="0" step="1" value="0"></label>
       </div>
       <div class="dialog-actions"><p id="ad-form-message" class="notice" role="status" aria-live="polite"></p><button class="button secondary" data-close-dialog="ad-dialog" type="button">रद्द गर्नुहोस्</button><button class="button primary" type="submit">सेभ गर्नुहोस्</button></div>
+    </form>
+  </dialog>
+  <dialog id="call-center-lead-dialog" class="article-dialog compact-dialog">
+    <form id="call-center-lead-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">CALL CENTER</p><h2>Add a lead</h2></div>
+        <button class="icon-button" data-close-dialog="call-center-lead-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
+      </div>
+      <p class="muted">This lead will also be added to the Contact Enquiries inbox.</p>
+      <div class="form-grid">
+        <label>Name<input name="name" required maxlength="200" autocomplete="name"></label>
+        <label>Phone<input name="phone" type="tel" required minlength="7" maxlength="20" autocomplete="tel"></label>
+        <label>Email (optional)<input name="email" type="email" maxlength="254" autocomplete="email"></label>
+        <label>Company / organization<input name="company" maxlength="240" autocomplete="organization"></label>
+        <label>Lead category
+          <select name="category" required>
+            <option value="general">General</option><option value="research">Research</option><option value="business_enquiry">Business enquiry</option><option value="job_application">Job application</option><option value="buy_request">Buy request</option><option value="other">Other</option>
+          </select>
+        </label>
+        <label>Lead source
+          <select name="source" required>
+            <option value="phone">Phone</option><option value="website">Website</option><option value="referral">Referral</option><option value="walk_in">Walk-in</option><option value="social_media">Social media</option><option value="email">Email</option><option value="other">Other</option>
+          </select>
+        </label>
+        <label>Initial status
+          <select name="status" required>
+            <option value="pending">Pending</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="rejected">Rejected</option>
+          </select>
+        </label>
+        <label>Follow-up date<input name="follow_up_at" type="date"></label>
+        <label>Assign to staff<select name="assigned_staff_id" disabled><option value="">Unassigned</option></select></label>
+        <label class="span-2">Initial notes<textarea name="notes" rows="3" maxlength="5000"></textarea></label>
+        <label class="checkbox-label span-2"><input name="log_initial_call" type="checkbox"> Log the first call now</label>
+        <div id="call-center-initial-call-fields" class="span-2" hidden>
+          <div class="form-grid">
+            <label>Call direction
+              <select name="initial_call_direction"><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option></select>
+            </label>
+            <label>Call outcome
+              <select name="initial_call_outcome">
+                <option value="answered">Answered</option><option value="no_answer">No answer</option><option value="voicemail">Voicemail</option><option value="callback_requested">Callback requested</option><option value="wrong_number">Wrong number</option><option value="not_interested">Not interested</option><option value="converted">Converted</option>
+              </select>
+            </label>
+            <label class="span-2">Call notes<textarea name="initial_call_notes" rows="3" maxlength="5000"></textarea></label>
+          </div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <p id="call-center-lead-form-message" class="notice" role="status" aria-live="polite"></p>
+        <button class="button secondary" data-close-dialog="call-center-lead-dialog" type="button">Cancel</button>
+        <button id="save-call-center-lead" class="button primary" type="submit">Add lead</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="call-center-dialog" class="article-dialog">
+    <form id="call-center-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">CALL CENTER</p><h2>Log a call</h2></div>
+        <button class="icon-button" data-close-dialog="call-center-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
+      </div>
+      <p id="call-center-lead-details" class="muted"></p>
+      <section class="call-center-history" aria-labelledby="call-center-history-title">
+        <h3 id="call-center-history-title">Previous calls</h3>
+        <ol id="call-center-call-history"><li class="muted">Call history लोड हुँदैछ…</li></ol>
+      </section>
+      <div class="form-grid">
+        <label>Direction
+          <select name="direction" required><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option></select>
+        </label>
+        <label>Outcome
+          <select name="outcome" required>
+            <option value="answered">Answered</option><option value="no_answer">No answer</option><option value="voicemail">Voicemail</option><option value="callback_requested">Callback requested</option><option value="wrong_number">Wrong number</option><option value="not_interested">Not interested</option><option value="converted">Converted</option>
+          </select>
+        </label>
+        <label>Follow-up date<input name="follow_up_at" type="date"></label>
+        <label class="span-2">Call notes<textarea name="notes" rows="3" maxlength="5000" placeholder="Call को सारांश र next steps"></textarea></label>
+      </div>
+      <div class="dialog-actions">
+        <p id="call-center-form-message" class="notice" role="status" aria-live="polite"></p>
+        <button class="button secondary" data-close-dialog="call-center-dialog" type="button">रद्द गर्नुहोस्</button>
+        <button id="save-call-center-call" class="button primary" type="submit">Save call</button>
+      </div>
     </form>
   </dialog>
   <dialog id="media-replace-dialog" class="article-dialog compact-dialog">
@@ -980,6 +1147,6 @@
     </form>
   </dialog>
   <script defer src="assets/js/config.js?v=20261205"></script>
-  <script defer src="assets/js/admin.js?v=20261205"></script>
+  <script defer src="assets/js/admin.js?v=20261205-call-center-v2"></script>
 </body>
 </html>
