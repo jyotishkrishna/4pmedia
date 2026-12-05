@@ -92,3 +92,21 @@ test("a destination URL is required before a staff campaign can go active", () =
   }).success, true);
   assert.equal(adUpdateSchema.safeParse({ status: "inactive" }).success, true);
 });
+
+test("staff campaign URLs and date ranges are validated on the server", () => {
+  const base = {
+    title: "Desk campaign",
+    advertiser_name: "Example Business",
+    ad_space: "homepage_standard_banner",
+    start_date: "2027-01-02",
+    end_date: "2027-01-03",
+    status: "inactive",
+  };
+  assert.equal(adCreateSchema.safeParse({ ...base, sponsored_url: "javascript:alert(1)" }).success, false);
+  assert.equal(adUpdateSchema.safeParse({ sponsored_url: "javascript:alert(1)" }).success, false);
+  assert.equal(adCreateSchema.safeParse({
+    ...base,
+    start_date: "2027-01-03",
+    end_date: "2027-01-02",
+  }).success, false);
+});

@@ -2,8 +2,12 @@ import { z } from "zod";
 
 const blankToUndefined = (value) => (value === "" || value === null ? undefined : value);
 
+// Feed/source/image URLs must be web URLs: z.string().url() alone also accepts
+// javascript:, data: and file: URLs.
+const httpUrlString = z.string().trim().url().max(2000).refine((value) => /^https?:\/\//iu.test(value), { message: "URL must use HTTP or HTTPS" });
+
 const optionalText = (max) => z.preprocess(blankToUndefined, z.string().trim().max(max).optional().nullable());
-const optionalUrl = z.preprocess(blankToUndefined, z.string().trim().url().max(2000).optional().nullable());
+const optionalUrl = z.preprocess(blankToUndefined, httpUrlString.optional().nullable());
 const optionalBoolean = z.preprocess((value) => {
   if (value === "" || value === null) return undefined;
   if (typeof value === "string") return value === "true" || value === "1";
@@ -15,7 +19,7 @@ export const SOURCE_TYPES = ["rss", "api", "webhook"];
 export const sourceSchema = z.object({
   name: z.string().trim().min(2).max(200),
   source_type: z.enum(SOURCE_TYPES),
-  url: z.preprocess(blankToUndefined, z.string().trim().url().max(2000).optional().nullable()),
+  url: z.preprocess(blankToUndefined, httpUrlString.optional().nullable()),
   category_hint: optionalText(120),
   language: z.preprocess(blankToUndefined, z.string().trim().min(2).max(20).optional()),
   fetch_interval_minutes: z.preprocess(
@@ -33,7 +37,7 @@ export const sourceSchema = z.object({
 export const sourceUpdateSchema = z.object({
   name: z.string().trim().min(2).max(200).optional(),
   source_type: z.enum(SOURCE_TYPES).optional(),
-  url: z.preprocess(blankToUndefined, z.string().trim().url().max(2000).optional().nullable()),
+  url: z.preprocess(blankToUndefined, httpUrlString.optional().nullable()),
   category_hint: optionalText(120),
   language: z.preprocess(blankToUndefined, z.string().trim().min(2).max(20).optional()),
   fetch_interval_minutes: z.preprocess(

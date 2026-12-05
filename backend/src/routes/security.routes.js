@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authRequired } from "../middleware/auth.middleware.js";
-import { requirePermission } from "../middleware/requireRole.middleware.js";
+import { requirePermission, requireSuperAdmin } from "../middleware/requireRole.middleware.js";
 import * as securityController from "../controllers/security.controller.js";
 
 const router = Router();
@@ -16,7 +16,9 @@ router.get("/backups", staff, canManageSecurity, securityController.listBackups)
 router.post("/backups", staff, canManageSecurity, securityController.createBackup);
 router.get("/backups/:file", staff, canManageSecurity, securityController.downloadBackup);
 router.delete("/backups/:file", staff, canManageSecurity, securityController.deleteBackup);
-router.post("/backups/restore", staff, canManageSecurity, securityController.restoreBackup);
+// Overwriting the live database (including roles and accounts) is a Super Admin
+// action; the "admin" role holds security.manage but not users.manage.
+router.post("/backups/restore", staff, canManageSecurity, requireSuperAdmin, securityController.restoreBackup);
 router.get("/settings", staff, canManageSecurity, securityController.securitySettings);
 
 export default router;

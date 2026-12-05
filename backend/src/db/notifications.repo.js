@@ -18,22 +18,30 @@ export async function createNotification({
   return result.rows[0];
 }
 
-export async function listNotifications(permissionKeys, { limit = 30 } = {}) {
-  const result = await query(
-    `SELECT id, type, title, body, entity_type, entity_id, reference_code, permission, read_at, created_at
-     FROM notifications
-     WHERE permission IS NULL OR permission = ANY($1::text[])
-     ORDER BY created_at DESC
-     LIMIT $2`,
-    [permissionKeys, limit],
-  );
-  const unread = await query(
-    `SELECT COUNT(*)::int AS total
-     FROM notifications
-     WHERE read_at IS NULL AND (permission IS NULL OR permission = ANY($1::text[]))`,
-    [permissionKeys],
-  );
-  return { items: result.rows, unread: unread.rows[0].total };
+export async function listNotifications(permissionKeys, { page = 1, limit = 30 } = {}) {
+  const [result, counts] = await Promise.all([
+    query(
+      `SELECT id, type, title, body, entity_type, entity_id, reference_code, permission, read_at, created_at
+       FROM notifications
+       WHERE permission IS NULL OR permission = ANY($1::text[])
+       ORDER BY created_at DESC, id DESC
+       LIMIT $2 OFFSET $3`,
+      [permissionKeys, limit, (page - 1) * limit],
+    ),
+    query(
+      `SELECT COUNT(*)::int AS total,
+              (COUNT(*) FILTER (WHERE read_at IS NULL))::int AS unread
+       FROM notifications
+       WHERE permission IS NULL OR permission = ANY($1::text[])`,
+      [permissionKeys],
+    ),
+  ]);
+  const { total, unread } = counts.rows[0];
+  return {
+    items: result.rows,
+    unread,
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+  };
 }
 
 export async function markRead(permissionKeys, id) {

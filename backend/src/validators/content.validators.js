@@ -1,17 +1,24 @@
 import { z } from "zod";
+import { optionalPhoneNumberSchema } from "./phone.validators.js";
 
-const optionalText = (max) => z.string().trim().max(max).optional().nullable();
+export const optionalText = (max) => z.string().trim().max(max).optional().nullable();
 const optionalNumber = (max) => z.preprocess(
   (value) => value === "" ? undefined : value,
   z.coerce.number().finite().min(0).max(max).optional().nullable(),
 );
-const optionalDate = z.preprocess(
+export const optionalDate = z.preprocess(
   (value) => value === "" ? undefined : value,
   z.string().date().optional().nullable(),
 );
-const optionalUrl = z.preprocess(
+/**
+ * Optional absolute http(s) URL. Plain `z.string().url()` also accepts
+ * "javascript:" / "data:" URLs, which become stored XSS once rendered as an href.
+ */
+export const optionalUrl = z.preprocess(
   (value) => value === "" ? undefined : value,
-  z.string().trim().url().max(2000).optional().nullable(),
+  z.string().trim().url().max(2000)
+    .refine((value) => /^https?:\/\//i.test(value), "URL must start with http:// or https://")
+    .optional().nullable(),
 );
 
 const article = z.object({
@@ -41,8 +48,9 @@ const directory = z.object({
   category: z.string().trim().min(1).max(120),
   city: optionalText(120),
   province: optionalText(120),
-  phone: optionalText(30),
-  website: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().url().max(2000).optional().nullable()),
+  phone: optionalPhoneNumberSchema,
+  email: z.string().trim().email().max(254).optional().nullable(),
+  website: optionalUrl,
   status: z.enum(["pending", "published", "rejected"]).optional(),
 }).strict();
 
@@ -56,14 +64,14 @@ const job = z.object({
   salary_text: optionalText(120),
   contact_name: optionalText(200),
   contact_email: z.string().trim().email().max(254).optional().nullable(),
-  contact_phone: optionalText(20),
+  contact_phone: optionalPhoneNumberSchema,
   location: optionalText(160),
   employment_type: optionalText(60),
   experience_level: optionalText(60),
   salary_min: optionalNumber(100000000),
   salary_max: optionalNumber(100000000),
   salary_negotiable: z.boolean().optional(),
-  application_url: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().url().max(2000).optional().nullable()),
+  application_url: optionalUrl,
   application_method: optionalText(200),
   closes_at: optionalDate,
   is_featured: z.boolean().optional(),
@@ -79,10 +87,10 @@ const marketplace = z.object({
   price_negotiable: z.boolean().optional(),
   location: optionalText(160),
   seller_name: z.string().trim().min(2).max(200),
-  seller_phone: optionalText(30),
+  seller_phone: optionalPhoneNumberSchema,
   expires_at: optionalDate,
   seller_email: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().email().max(254).optional().nullable()),
-  whatsapp: optionalText(30),
+  whatsapp: optionalPhoneNumberSchema,
   status: z.enum(["pending", "published", "rejected", "sold"]).optional(),
 }).strict();
 
@@ -93,6 +101,18 @@ export const contentTypes = Object.freeze({
   jobs: { table: "job_posts", permission: "jobs.moderate", schema: job },
   marketplace: { table: "marketplace_listings", permission: "buysell.moderate", schema: marketplace },
 });
+
+const bulkNewsIdsSchema = z.array(z.string().uuid()).min(1).max(100)
+  .refine((ids) => new Set(ids).size === ids.length, "Duplicate news IDs are not allowed");
+
+export const bulkDeleteNewsSchema = z.object({
+  ids: bulkNewsIdsSchema,
+}).strict();
+
+export const bulkNewsStatusSchema = z.object({
+  ids: bulkNewsIdsSchema,
+  status: z.enum(["published", "draft"]),
+}).strict();
 
 export function validateContentPayload(type, payload, partial = false) {
   const config = contentTypes[type];
@@ -106,7 +126,7 @@ export function validateContentPayload(type, payload, partial = false) {
       path: ["salary_min"],
     }).safeParse(payload)
     : schema.safeParse(payload);
-  if (result.success && type === "news" && result.data.status === "scheduled" && !result.data.scheduled_at) {
+  if (result.success && config.discriminator && result.data.status === "scheduled" && !result.data.scheduled_at) {
     return {
       success: false,
       error: new z.ZodError([{

@@ -1,416 +1,406 @@
 # 4P Media & Research Center
 
-A news, business directory, jobs, marketplace and advertising platform. The
-repository contains a static frontend and a Node.js/Express API backed by
-PostgreSQL. The API also serves the frontend, so the public site and staff
-dashboard use clean URLs.
+The website and staff dashboard for **4P Media & Research Center**: news, a
+business directory, jobs, buy & sell, research requests, advertising and paid
+premium listings, all in one place, in Nepali and English.
 
-## Quick links
-
-| What | URL / path |
-| --- | --- |
-| Public website | `http://localhost:4000/` |
-| Staff dashboard | `http://localhost:4000/admin` |
-| Payment result page | `http://localhost:4000/payment-result` |
-| API base | `http://localhost:4000/api/v1` |
-| API health check | `http://localhost:4000/health` |
-| Backend environment file | `backend/.env` |
-| Environment template | `backend/.env.example` |
-| Frontend entry page | `frontend/index.html` |
-| Staff dashboard page | `frontend/admin.html` |
-
-> The clean URLs are the recommended links. The homepage sections also have
-> their own paths, for example `http://localhost:4000/news`,
-> `/business`, `/directory`, `/jobs`, `/marketplace`, `/track`, `/research`,
-> `/tv`, `/about`, `/contact`, `/advertise` and `/services`.
->
-> Legacy links such as `/index.html`, `/admin.html` and any old `/frontend/...`
-> path automatically redirect to clean URLs. Never open the site through
-> `file://` or serve the project root folder; that is what produces
-> `/frontend/...` in the address bar.
+This guide is written so that **anyone can follow it, even without programming
+experience**. Technical details for developers are at the end
+([section 10](#10-for-developers)).
 
 ---
 
-## 1. Quick start
+## Contents
 
-### Requirements
+1. [What this project does](#1-what-this-project-does)
+2. [How it works (the big picture)](#2-how-it-works-the-big-picture)
+3. [What is in each folder](#3-what-is-in-each-folder)
+4. [First-time setup (step by step)](#4-first-time-setup-step-by-step)
+5. [Everyday tasks](#5-everyday-tasks)
+6. [The settings file (`.env`) explained](#6-the-settings-file-env-explained)
+7. [Putting the site online (going live)](#7-putting-the-site-online-going-live)
+8. [Something is not working?](#8-something-is-not-working)
+9. [Safety rules](#9-safety-rules)
+10. [For developers](#10-for-developers)
+11. [Word list](#11-word-list)
 
-- Node.js 20 or newer (`node --version`)
-- PostgreSQL 13 or newer (`psql --version`)
-- npm (installed with Node.js)
+---
 
-### Steps
+## 1. What this project does
+
+### For visitors (the public website)
+
+| Visitors can… | Where |
+| --- | --- |
+| Read news (with AI-assisted collection from trusted sources); open any story to read it in full (source metadata is retained for staff editorial use) | News section |
+| Find businesses, and register their own business (free or premium) | Business Directory |
+| Search and apply for jobs, or post a vacancy | Jobs |
+| Buy and sell items | Buy & Sell (Marketplace) |
+| Explore detailed service offerings and request a proposal | Services menu → choose a service |
+| Request research, send a news tip, ask about a service | Research / Contact / Services |
+| Check the status of something they submitted, using a reference code | Track |
+| Subscribe to the newsletter (they get an email and must click the link to confirm) | Footer |
+| Switch between Nepali and English | Top bar |
+
+Anything a visitor submits is **not shown publicly until a staff member
+approves it**.
+
+### For staff (the admin dashboard)
+
+Staff sign in at `/admin` and, depending on their role, can:
+
+- write, review, schedule and publish news;
+- review news the AI desk collected, then approve or reject it;
+- approve or reject jobs, buy & sell items and business listings;
+- check payments and turn on premium listings;
+- run advertising campaigns and see their results;
+- read enquiries, applications and messages;
+- see website visitor statistics;
+- manage the media library (images, videos, documents);
+- add staff, set their roles and manage security and backups.
+
+Every staff member only sees the parts their role allows.
+
+---
+
+## 2. How it works (the big picture)
+
+```text
+   Visitor's browser                     Staff member's browser
+  (public website)                        (admin dashboard /admin)
+          \                                    /
+           \                                  /
+            v                                v
+        +----------------------------------------+
+        |   The server  (the "backend" folder)   |
+        |   - shows the website pages            |
+        |   - checks who is signed in            |
+        |   - saves and reads information        |
+        |   - collects news, sends emails        |
+        +----------------------------------------+
+                 |                     |
+                 v                     v
+        +----------------+     +-----------------------+
+        |   Database     |     |  Uploaded files       |
+        |  (PostgreSQL)  |     |  (images, CVs, PDFs)  |
+        +----------------+     +-----------------------+
+```
+
+- **One program runs everything.** When you start the server, it serves both
+  the public website and the admin dashboard.
+- **The database** stores all text information: news, users, listings,
+  payments, and so on.
+- **Uploaded files** are stored in `backend/storage/uploads/`.
+
+---
+
+## 3. What is in each folder
+
+```text
+4pmedia/
+├── README.md                     ← this guide
+├── 4P Media & Research Center.md ← the original content/plan of the website
+├── frontend/                     ← what people SEE in their browser
+│   ├── index.html                ← the public website
+│   ├── admin.html                ← the staff dashboard
+│   ├── payment-result.html       ← "payment successful / failed" page
+│   └── assets/
+│       ├── css/                  ← colours, fonts and layout
+│       ├── images/               ← logo and pictures
+│       └── js/                   ← buttons, forms and page behaviour
+│           └── translations.js   ← all Nepali / English text
+└── backend/                      ← the SERVER (the engine behind the site)
+    ├── .env.example              ← template for your settings file
+    ├── .env                      ← YOUR settings and passwords (never share!)
+    ├── config/app.config.json    ← upload rules (file types and sizes)
+    ├── database/
+    │   ├── setup-local.sql       ← creates a database on your own computer
+    │   └── migrations/           ← steps that build the database tables
+    ├── scripts/                  ← helper commands (setup, first admin)
+    ├── src/                      ← the server's program code
+    ├── storage/
+    │   ├── uploads/              ← files people uploaded
+    │   └── backups/              ← database backups made from the dashboard
+    └── tests/                    ← automatic checks that the code works
+```
+
+> **Tip:** To change website wording, edit
+> `frontend/assets/js/translations.js`. Each text has a Nepali (`ne`) and an
+> English (`en`) version, and both must be changed.
+
+---
+
+## 4. First-time setup (step by step)
+
+These steps are for a **Windows** computer. They take about 20 minutes.
+
+### Step 1: Install the two programs you need
+
+| Program | What it is for | Download |
+| --- | --- | --- |
+| **Node.js** (version 20 or newer) | Runs the server | <https://nodejs.org> (choose "LTS") |
+| **PostgreSQL** (version 13 or newer) | Stores the data | <https://www.postgresql.org/download/windows/> |
+
+During the PostgreSQL install, you will be asked for a password for the user
+**`postgres`**. Write it down, because you need it in step 4.
+
+To check that both are installed, open **PowerShell** (press the Windows key
+and type *PowerShell*) and type:
 
 ```powershell
-# 1. Go to the backend folder
-cd backend
+node --version
+psql --version
+```
 
-# 2. Install dependencies from the lockfile
+Each command should print a version number. If `psql` is "not recognized", add
+PostgreSQL's `bin` folder (for example `C:\Program Files\PostgreSQL\16\bin`)
+to your Windows **PATH**, then open a new PowerShell window.
+
+### Step 2: Open the backend folder
+
+```powershell
+cd "D:\Roshan Pokharel\4pmedia\backend"
+```
+
+(Change the path if your project is somewhere else.)
+
+### Step 3: Download the server's building blocks
+
+```powershell
 npm ci
-
-# 3. Create your local environment file
-Copy-Item .env.example .env
-
-# 4. Edit backend/.env and set DATABASE_URL, JWT_ACCESS_SECRET
-#    and JWT_REFRESH_SECRET (see the credentials section below)
-
-# 5. Create the database tables
-npm run migrate
-
-# 6. Create the first Super Admin (asks for name, email and password)
-npm run admin:create
-
-# 7. Start the API and the website
-npm run dev
 ```
 
-Open `http://localhost:4000/`. Sign in to the dashboard at
-`http://localhost:4000/admin` using the Super Admin account you created in
-step 6.
+This downloads the libraries the server needs. It only has to be done once,
+and again after an update.
 
----
-
-## 2. Project paths
-
-All paths below are relative to the project root (`4pnews/`).
-
-### Frontend
-
-| Path | Purpose |
-| --- | --- |
-| `frontend/index.html` | Public website |
-| `frontend/admin.html` | Staff dashboard |
-| `frontend/payment-result.html` | Payment success/failure result page |
-| `frontend/assets/css/styles.css` | Public website styles |
-| `frontend/assets/css/admin.css` | Dashboard styles |
-| `frontend/assets/images/4p-logo.png` | Site logo |
-| `frontend/assets/js/config.js` | Resolves the API base URL for the browser |
-| `frontend/assets/js/main.js` | Public website behaviour |
-| `frontend/assets/js/admin.js` | Dashboard behaviour |
-| `frontend/assets/js/payment-result.js` | Payment result page behaviour |
-
-### Backend
-
-| Path | Purpose |
-| --- | --- |
-| `backend/.env` | Local secrets and configuration (**never commit**) |
-| `backend/.env.example` | Template listing every environment variable |
-| `backend/config/app.config.json` | Upload modules, file types, size limits and auth defaults |
-| `backend/package.json` | Backend scripts and dependencies |
-| `backend/src/server.js` | Server entry point and scheduled background jobs |
-| `backend/src/app.js` | Express app, API routes, static frontend and clean URLs |
-| `backend/src/routes/` | API route definitions |
-| `backend/src/controllers/` | Request handlers |
-| `backend/src/services/` | Business logic (payments, email, AI, storage, search) |
-| `backend/src/db/` | Database queries and repositories |
-| `backend/src/validators/` | Request validation schemas |
-| `backend/src/middleware/` | Authentication, permissions and error handling |
-| `backend/database/migrations/` | PostgreSQL schema migrations (`0001` to `0028`) |
-| `backend/scripts/migrate.js` | Applies all pending migrations |
-| `backend/scripts/create-admin.js` | Creates the first Super Admin |
-| `backend/storage/uploads/` | Local uploaded files (`STORAGE_DRIVER=local`) |
-| `backend/storage/backups/` | Database backup files created from the dashboard |
-| `backend/tests/` | Backend unit tests |
-
-### Useful commands
-
-Run these from `backend/`:
-
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Starts the API with automatic restart on file changes |
-| `npm start` | Starts the API normally |
-| `npm run migrate` | Applies pending database migrations |
-| `npm run admin:create` | Creates the first Super Admin |
-| `npm test` | Runs the backend test suite |
-
----
-
-## 3. Credentials and configuration
-
-All backend credentials live in **`backend/.env`**. Start from the template:
+### Step 4: Create the database
 
 ```powershell
-Copy-Item backend/.env.example backend/.env
+psql -U postgres -h localhost -f database/setup-local.sql
 ```
 
-`backend/.env` is ignored by git. Never commit real passwords, JWT secrets,
-merchant keys, SMTP passwords or API keys. Use the environment variables of
-your hosting provider (or a secrets manager) in production.
+Type the `postgres` password from step 1 when asked. The script then securely
+prompts you to set a password for the local `admin` database user. Save that
+password for the `DATABASE_URL` in the next step.
 
-### 3.1 Required settings
+### Step 5: Create your settings file
 
-| Variable | Required | Example / default | Where to get it |
-| --- | --- | --- | --- |
-| `NODE_ENV` | Yes | `development` | Use `production` on a live server |
-| `PORT` | No | `4000` | Any free TCP port |
-| `DATABASE_URL` | Yes | `postgres://4p_user:changeme@localhost:5432/4p_media` | The PostgreSQL connection string you create below |
-| `JWT_ACCESS_SECRET` | Yes | random 48+ characters | Generate with the command below |
-| `JWT_REFRESH_SECRET` | Yes | random 48+ characters (different from the access secret) | Generate with the command below |
-| `CORS_ORIGINS` | Production only | `http://localhost:5500,http://127.0.0.1:5500` | Comma-separated frontend origin(s) |
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
 
-Generate strong JWT secrets (run twice, use one value for each variable):
+In Notepad, set at least these three lines, then save:
+
+```text
+DATABASE_URL=postgres://admin:YOUR_LOCAL_DB_PASSWORD@localhost:5432/4p_media
+JWT_ACCESS_SECRET=<paste a random code here>
+JWT_REFRESH_SECRET=<paste a DIFFERENT random code here>
+```
+
+To make each random code, run this in PowerShell (run it twice and use one
+result for each line):
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-Production refuses to start unless:
-
-- `DATABASE_URL` is set explicitly.
-- `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are not the bundled development
-  defaults and are at least 32 characters each.
-- `CORS_ORIGINS` lists at least one allowed origin.
-
-### 3.2 Database credentials
-
-Create the PostgreSQL role and database with your own password, then put the
-same values in `DATABASE_URL`.
-
-```sql
-CREATE USER 4p_user WITH PASSWORD 'choose-a-strong-password';
-CREATE DATABASE 4p_media OWNER 4p_user;
-```
-
-Example `backend/.env` line:
-
-```text
-DATABASE_URL=postgres://4p_user:choose-a-strong-password@localhost:5432/4p_media
-```
-
-A database superuser or the `4p_user` role must be able to create tables and
-indexes because `npm run migrate` applies the SQL files in
-`backend/database/migrations/`.
-
-### 3.3 Admin dashboard login
-
-There are no built-in default admin credentials. The first Super Admin is
-created once with:
+### Step 6: Build the database tables
 
 ```powershell
-cd backend
-npm run admin:create
-```
-
-The command asks for the admin's name, email and password directly in the
-terminal. The password is not displayed while typing. After it succeeds, sign in
-at `http://localhost:4000/admin`. Running the command again will not create a
-second initial Super Admin while one already exists.
-
-### 3.4 Public URLs and payments
-
-| Variable | Default (development) | Purpose |
-| --- | --- | --- |
-| `FRONTEND_BASE_URL` | `http://localhost:5500` | Public site URL used after payment redirects |
-| `PUBLIC_API_BASE_URL` | `http://localhost:4000/api/v1` | Public API URL used by eSewa/Khalti callbacks |
-| `ESEWA_PRODUCT_CODE` | `EPAYTEST` (test) | eSewa merchant product code |
-| `ESEWA_SECRET_KEY` | eSewa test secret | eSewa merchant secret key |
-| `ESEWA_ENVIRONMENT` | `test` | `test` or `live` |
-| `KHALTI_SECRET_KEY` | empty | Khalti merchant secret key |
-| `KHALTI_ENVIRONMENT` | `test` | `test` or `live` |
-
-How to get these:
-
-- **eSewa:** register a merchant account at <https://esewa.com.np>, then copy
-  the product code and secret key from the merchant panel. The example
-  `EPAYTEST` values are only for eSewa's sandbox.
-- **Khalti:** register at <https://khalti.com>, then copy the secret key from
-  the merchant dashboard.
-- Use the credentials that belong to the selected environment (`test` or
-  `live`). In production set both public URLs to the real HTTPS domain.
-- After editing `.env`, restart the API, then enable the provider in
-  **Admin -> Payments & Premium**.
-
-Gateway secrets stay on the server and are never returned by settings APIs.
-Callbacks are verified server-to-server before a payment is marked successful.
-Refund entries in the dashboard are accounting records only; issue the actual
-refund in the provider portal.
-
-### 3.5 Email / SMTP
-
-Used for staff notifications, submission confirmations and premium renewal
-reminders.
-
-| Variable | Example | Purpose |
-| --- | --- | --- |
-| `EMAIL_SMTP_HOST` | `smtp.gmail.com` | SMTP server hostname |
-| `EMAIL_SMTP_PORT` | `587` | `587` for STARTTLS, `465` for implicit TLS |
-| `EMAIL_SMTP_SECURE` | `false` | `true` only with port `465` |
-| `EMAIL_SMTP_USER` | `you@example.com` | SMTP username / mailbox |
-| `EMAIL_SMTP_PASSWORD` | app password | SMTP password or provider app password |
-| `EMAIL_FROM` | `4P Media <you@example.com>` | Sender address shown to recipients |
-| `NOTIFY_EMAIL` | `office@example.com` | Optional inbox that receives staff notification copies |
-
-Use an app-specific password when your email provider requires one. If
-`EMAIL_SMTP_USER` and `EMAIL_SMTP_PASSWORD` are set, they must be set together.
-
-### 3.6 Premium directory settings
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PREMIUM_DIRECTORY_AMOUNT` | empty | Premium listing fee in NPR (blank means "office will confirm") |
-| `PREMIUM_DIRECTORY_DURATION_MONTHS` | `12` | Listing duration in months (1-120) |
-| `PREMIUM_DIRECTORY_WALLET_NUMBER` | `9843769474` | eSewa/Khalti wallet number shown to applicants |
-
-Premium listings use manual eSewa/Khalti wallet transfers, not an automated
-merchant checkout. Staff verify the transfer in **Admin -> Payments & Premium**
-and then approve the listing in **Business Listing Approvals**.
-
-### 3.7 AI News Desk
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `AI_PROVIDER` | `none` | `none`, `openai`, `gemini` or `ollama` |
-| `AI_API_KEY` | empty | Provider API key |
-| `AI_BASE_URL` | provider default | Optional custom OpenAI-compatible endpoint |
-| `AI_MODEL` | provider default | Model name, for example `gpt-4o-mini` |
-| `AI_TIMEOUT_MS` | `30000` | Request timeout in milliseconds (1000-180000) |
-| `AI_TEMPERATURE` | `0.4` | Model temperature (0-2) |
-
-`AI_PROVIDER=none` still works: it uses a deterministic offline analyzer so the
-collection and review queue can be tested without any API key. To use a live
-model, get a key from OpenAI, OpenRouter, Groq, Google Gemini or a local Ollama
-installation and set `AI_BASE_URL` only when the provider needs a custom URL.
-
-### 3.8 News collection pipeline
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `NEWS_PIPELINE_ENABLED` | `true` | Enables automatic RSS/API polling |
-| `NEWS_PIPELINE_INTERVAL_MS` | `60000` | Poll interval (minimum 10000) |
-| `NEWS_FETCH_TIMEOUT_MS` | `15000` | Feed request timeout (1000-60000) |
-| `NEWS_MAX_ITEMS_PER_FETCH` | `40` | Maximum items read per source (1-200) |
-
-### 3.9 File storage
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `STORAGE_DRIVER` | `local` | `local` stores files on disk; `s3` is not implemented yet |
-| `STORAGE_LOCAL_ROOT` | `storage/uploads` | Local upload folder, relative to `backend/` |
-| `STORAGE_PUBLIC_BASE_URL` | `http://localhost:4000/files` | Public URL prefix for uploaded files |
-| `S3_BUCKET` | empty | S3 bucket name |
-| `S3_REGION` | empty | S3 region |
-| `S3_ACCESS_KEY_ID` | empty | S3 access key |
-| `S3_SECRET_ACCESS_KEY` | empty | S3 secret key |
-| `S3_PUBLIC_BASE_URL` | empty | Public S3/CDN URL |
-
-The S3 driver is a placeholder and returns an error until implemented in
-`backend/src/services/storage/s3Driver.js`. Use `STORAGE_DRIVER=local` for now.
-
-### 3.10 Reverse proxy
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `TRUST_PROXY` | `1` in production, disabled otherwise | Number of trusted proxy hops |
-
-Set this when the API runs behind nginx, Caddy, Cloudflare or a load balancer so
-rate limits use the real client IP.
-
-### 3.11 Upload rules and staff permissions
-
-`backend/config/app.config.json` defines the upload modules (`news`, `ads`,
-`directory`, `jobs`, `buysell`, `avatars`, `submissions`, `media`), allowed
-MIME types, maximum sizes and which permission is required to upload.
-
-Staff permission keys used by the API:
-
-| Permission | Allows |
-| --- | --- |
-| `news.edit` / `news.review` / `news.publish` | Edit, review and publish news |
-| `sources.manage` | Manage AI News Desk sources |
-| `leads.manage` | Applications, enquiries, visitor profiles and directory analytics |
-| `users.manage` | Users, invitations and role assignment |
-| `media.manage` | Media Library uploads, replacement and deletion |
-| `ads.manage` / `ads.view` | Advertising management and reporting |
-| `directory.moderate` / `jobs.moderate` / `buysell.moderate` | Moderate listings |
-| `newsletter.manage` | Newsletter subscribers |
-| `research.manage` | Research requests |
-| `payments.manage` / `payments.view` | Payments and receipts |
-| `premium.manage` / `premium.view` | Premium directory billing |
-| `analytics.view` | Analytics reports |
-| `security.manage` / `settings.manage` | Security, sessions and settings |
-
----
-
-## 4. Database setup and migrations
-
-1. Install PostgreSQL and start the service.
-2. Create the role and database (see 3.2).
-3. Set `DATABASE_URL` in `backend/.env`.
-4. Apply every migration:
-
-```powershell
-cd backend
 npm run migrate
 ```
 
-The migration runner reads the SQL files in `backend/database/migrations/` in
-order and records applied files, so it is safe to run repeatedly.
+This creates all the tables. It is safe to run again at any time; it only adds
+what is missing.
 
-5. Create the first Super Admin:
+### Step 7: Create the first Super Admin (the main staff account)
 
 ```powershell
 npm run admin:create
 ```
 
-### Backup and restore
+You are asked for a **name**, **email** and **password** (12 to 72
+characters). The password is hidden while you type. This only works once;
+after that, add other staff from the dashboard.
 
-Database backups created from **Admin -> Security** are written to
-`backend/storage/backups/` and can be downloaded from the dashboard. Creating
-and restoring backups requires `pg_dump` and `psql` to be installed and
-available on the server's `PATH`.
-
----
-
-## 5. Running the application
-
-### Recommended: one server
+### Step 8: Start the website
 
 ```powershell
-cd backend
 npm run dev
 ```
 
-The backend serves both the API and the frontend:
+Leave this window open, because closing it stops the website. Now open:
 
-- `http://localhost:4000/` public website
-- `http://localhost:4000/news`, `/directory`, `/jobs`, ... homepage sections
-- `http://localhost:4000/admin` staff dashboard
-- `http://localhost:4000/payment-result` payment result page
-- `http://localhost:4000/health` health check
+| Page | Address |
+| --- | --- |
+| Public website | <http://localhost:4000/> |
+| Staff dashboard | <http://localhost:4000/admin> |
+| Server health check | <http://localhost:4000/health> (should say "ok") |
 
-The browser resolves the API from the same origin automatically. Section links
-update the address bar to clean paths instead of `/#news`. Legacy `.html` links
-and old `/frontend/...` links redirect to the clean URLs.
+🎉 **Done!** Sign in to the dashboard with the Super Admin from step 7.
 
-### Optional: separate static frontend server
+---
 
-For frontend-only editing you can serve the `frontend` folder itself (not the
-project root) on port `5500`:
+## 5. Everyday tasks
 
-```powershell
-# from the project root
-python -m http.server 5500 --directory frontend
-```
+All commands are run in PowerShell **inside the `backend` folder**.
 
-Then open `http://localhost:5500/`. Do not run the server from the project root;
-that would expose `http://localhost:5500/frontend/` and break clean URLs.
+| I want to… | Do this |
+| --- | --- |
+| Start the website | `npm run dev` (or `npm start` on a live server) |
+| Stop the website | Press `Ctrl + C` in the PowerShell window |
+| Apply an update someone sent me | Replace the files, then run `npm ci`, `npm run migrate`, and restart |
+| Add a staff member | Dashboard → **Users & Accounts** |
+| Change my own password | Dashboard → **Your account** (every user, including the Super Admin) |
+| Work call leads | Dashboard → **Call Center** (Super Admin only): add categorized leads to Contact Enquiries, set status/source/owner/follow-up, and log calls |
+| Bulk manage news | Dashboard → **Content** (Super Admin only): select articles on the current page to publish, unpublish or permanently delete |
+| Add a business, vacancy, or Buy & Sell listing manually | Dashboard → **Business Directory**, **Jobs**, or **Buy & Sell** → **Add** (Super Admin only); records default to pending review |
+| Advertise a business | Website → **Advertising**: book online when placement rates and payment are available, or send a quote request to the 4P team |
+| Make a database backup | Dashboard → **Security** → Backups (needs PostgreSQL tools on PATH) |
+| Turn on eSewa / Khalti | Fill in the payment settings in `.env`, restart, then Dashboard → **Payments & Premium** |
+| Add a news source for the AI desk | Dashboard → **AI News Desk** → Sources |
+| Change website text | Edit `frontend/assets/js/translations.js`, then refresh the page |
+| Check that the code still works | `npm test` (every line should show ✔) |
 
-`frontend/assets/js/config.js` falls back to `http://localhost:4000/api/v1` on a
-local port other than `4000`. Keep `http://localhost:5500` and
-`http://127.0.0.1:5500` in `CORS_ORIGINS`, and keep the backend running.
+> After changing `.env`, always **restart** the server: press `Ctrl + C`, then
+> `npm run dev` again.
 
-> Python's static server has no SPA fallback, so deep links such as
-> `http://localhost:5500/directory` only work when the backend or a production
-> server serves the frontend. The homepage and normal link navigation still
-> work.
+---
 
-### Deploy at 4pmedia.net (clean paths)
+## 6. The settings file (`.env`) explained
 
-To get URLs like `https://4pmedia.net/` and `https://4pmedia.net/directory`,
-make the domain root serve the frontend. The easiest option is to proxy the
-whole domain to the Node backend, which already serves the frontend, API and
-uploads from the same origin:
+`backend/.env` holds all settings and secret passwords. Start from
+`backend/.env.example`. **Never send this file to anyone and never upload it
+to GitHub.** It is already excluded from git.
+
+### 6.1 Must be set
+
+| Setting | What it means | Example |
+| --- | --- | --- |
+| `NODE_ENV` | `development` on your computer, `production` on the live server | `development` |
+| `PORT` | The "door number" the website uses (optional) | `4000` |
+| `DATABASE_URL` | Where the database is and how to log in to it | `postgres://admin:YOUR_LOCAL_DB_PASSWORD@localhost:5432/4p_media` |
+| `JWT_ACCESS_SECRET` | Random secret that keeps logins safe (32+ characters) | *(random code)* |
+| `JWT_REFRESH_SECRET` | A **different** random secret (32+ characters) | *(random code)* |
+| `CORS_ORIGINS` | Live server only: your website address(es), separated by commas | `https://4pmedia.net,https://www.4pmedia.net` |
+
+On a live server (`NODE_ENV=production`) the website **refuses to start**
+unless these are set properly. This is a safety feature.
+
+### 6.2 Website addresses and online payments (optional)
+
+| Setting | What it means |
+| --- | --- |
+| `FRONTEND_BASE_URL` | Your public website address (where people return after paying) |
+| `PUBLIC_API_BASE_URL` | Your website address + `/api/v1` (used by eSewa/Khalti) |
+| `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY` | From your eSewa merchant panel (<https://esewa.com.np>) |
+| `ESEWA_ENVIRONMENT` | `test` while trying it out, `live` for real money |
+| `KHALTI_SECRET_KEY` | From your Khalti merchant dashboard (<https://khalti.com>) |
+| `KHALTI_ENVIRONMENT` | `test` or `live` |
+
+Payment secrets stay on the server and are never shown in the browser. Each
+payment is double-checked directly with eSewa/Khalti before it counts as paid.
+Refunds recorded in the dashboard are **notes only**; send the actual refund
+from the eSewa/Khalti portal.
+
+### 6.3 Premium business listings (optional)
+
+| Setting | What it means | Default |
+| --- | --- | --- |
+| `PREMIUM_DIRECTORY_AMOUNT` | Price in NPR (blank = "office will confirm") | blank |
+| `PREMIUM_DIRECTORY_DURATION_MONTHS` | How long premium lasts (1–120 months) | `12` |
+| `PREMIUM_DIRECTORY_WALLET_NUMBER` | eSewa/Khalti number customers pay to | `9843769474` |
+
+How premium works: the customer sends money to the wallet number and uploads
+proof → staff check it in **Payments & Premium** → staff approve the listing in
+**Business Listing Approvals**.
+
+> A payment **smaller than the premium fee cannot be confirmed**, and a
+> premium listing cannot be approved until a full payment is confirmed.
+
+### 6.4 Email (optional, but recommended)
+
+Used to send confirmations, staff alerts and premium renewal reminders.
+
+| Setting | What it means | Example |
+| --- | --- | --- |
+| `EMAIL_SMTP_HOST` | Your email provider's sending server | `smtp.gmail.com` |
+| `EMAIL_SMTP_PORT` | `587` (normal) or `465` (secure) | `587` |
+| `EMAIL_SMTP_SECURE` | `true` only when the port is `465` | `false` |
+| `EMAIL_SMTP_USER` | The email login | `you@example.com` |
+| `EMAIL_SMTP_PASSWORD` | The email password (for Gmail, an **App Password**) | *(secret)* |
+| `EMAIL_FROM` | The sender name people see | `4P Media <you@example.com>` |
+| `NOTIFY_EMAIL` | Office inbox that gets a copy of staff alerts | `office@example.com` |
+
+### 6.5 AI News Desk (optional)
+
+| Setting | What it means | Default |
+| --- | --- | --- |
+| `AI_PROVIDER` | `none`, `openai`, `gemini` or `ollama` | `none` |
+| `AI_API_KEY` | The key from your AI provider | blank |
+| `AI_BASE_URL` | Only for custom providers | blank |
+| `AI_MODEL` | Which AI model to use, for example `gpt-4o-mini` | provider default |
+| `AI_TIMEOUT_MS` | How long to wait for the AI, in milliseconds | `30000` |
+| `AI_TEMPERATURE` | How creative the AI is (0 = strict, 2 = very creative) | `0.4` |
+
+With `AI_PROVIDER=none` the news desk still works using a simple built-in
+analyzer, so you can test it without paying for an AI service.
+
+> **Editors approve every story.** Auto-publish is **off** for all news
+> sources, so collected stories wait in Dashboard → **AI News Desk** until an
+> editor approves them. Auto-publish can be switched on for a single trusted
+> source, but those stories then go live **without anyone checking them**.
+
+### 6.6 News collection (optional)
+
+| Setting | What it means | Default |
+| --- | --- | --- |
+| `NEWS_PIPELINE_ENABLED` | Collect news automatically (`true`/`false`) | `true` |
+| `NEWS_PIPELINE_INTERVAL_MS` | How often to check sources (milliseconds, min 10000) | `60000` |
+| `NEWS_FETCH_TIMEOUT_MS` | How long to wait for a source | `15000` |
+| `NEWS_MAX_ITEMS_PER_FETCH` | Maximum stories read per source each time | `40` |
+| `NEWS_RETENTION_DAYS` | Days a published news story stays before it is **deleted automatically** (`0` = never delete) | `7` |
+
+> 🗑️ **News is deleted automatically.** Every published news article is
+> permanently removed 7 days after it was published. This happens by itself
+> every hour; nobody has to press anything. Business articles, drafts and
+> stories waiting for review are never deleted. Deleted stories **cannot be
+> recovered**, so make a backup first if you need an archive.
+
+### 6.7 File storage and proxy (advanced)
+
+| Setting | What it means | Default |
+| --- | --- | --- |
+| `STORAGE_DRIVER` | `local` saves files on this computer. `s3` saves them in cloud storage (Amazon S3 or similar) — then also fill in the `S3_...` lines in `.env` (`S3_ENDPOINT` / `S3_FORCE_PATH_STYLE` only for non-Amazon providers). Test an upload after switching. | `local` |
+| `STORAGE_LOCAL_ROOT` | Where uploads are saved | `storage/uploads` |
+| `STORAGE_PUBLIC_BASE_URL` | Web address of uploaded files | `http://localhost:4000/files` |
+| `TRUST_PROXY` | Set to `1` when behind nginx/Cloudflare, so visitor IPs are correct | `1` in production |
+| `DB_TIMEZONE` | Timezone that decides what "today" means (ad dates, job closing dates, expiry) | `Asia/Kathmandu` |
+
+---
+
+## 7. Putting the site online (going live)
+
+### Checklist before launch
+
+- [ ] Use a **unique, strong database password**.
+- [ ] Set `NODE_ENV=production`.
+- [ ] Create **new** random `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`.
+- [ ] Set `FRONTEND_BASE_URL=https://4pmedia.net`,
+      `PUBLIC_API_BASE_URL=https://4pmedia.net/api/v1`,
+      `CORS_ORIGINS=https://4pmedia.net,https://www.4pmedia.net`,
+      `STORAGE_PUBLIC_BASE_URL=https://4pmedia.net/files`.
+- [ ] Turn on **HTTPS** (the padlock) with Certbot or your hosting panel.
+- [ ] Use `live` payment keys only after testing with `test` keys.
+- [ ] Run `npm run migrate`, then `npm run admin:create` on the server.
+- [ ] Run `npm test` and check that everything passes.
+- [ ] Make a first backup from Dashboard → Security.
+
+### Recommended server setup (nginx)
+
+Let nginx pass every visit to the Node server, which serves the website, the
+dashboard, the API and uploaded files together:
 
 ```nginx
 server {
@@ -427,52 +417,33 @@ server {
 }
 ```
 
-Then add HTTPS with Certbot or your hosting panel and set these in
-`backend/.env`:
+Keep the server running after you log out with a process manager such as
+[PM2](https://pm2.keymetrics.io/) (`pm2 start src/server.js --name 4pmedia`).
 
-```text
-NODE_ENV=production
-FRONTEND_BASE_URL=https://4pmedia.net
-PUBLIC_API_BASE_URL=https://4pmedia.net/api/v1
-CORS_ORIGINS=https://4pmedia.net,https://www.4pmedia.net
-TRUST_PROXY=1
-```
+<details>
+<summary>Alternative: host serves the <code>frontend</code> folder directly</summary>
 
-Restart the backend after changing `.env`. Do not deploy the frontend under a
-`/frontend/` subfolder; the web root must be the site root.
-
-The backend versions CSS/JS URLs with a content hash and sends HTML with
-`Cache-Control: no-store`, so every deploy is picked up without asking visitors
-to hard-refresh. Restart the backend after uploading changed frontend files. If
-a CDN or host serves `frontend/` directly (bypassing Node), bump the `?v=` value
-in the HTML files as part of that deployment.
-
-If your host serves static files directly instead of proxying to Node, set the
-document root to the `frontend/` folder and add the rules below. The first rule
-strips trailing slashes so relative asset links keep working:
+Set the document root to `frontend/` and add:
 
 ```nginx
-root /var/www/4pnews/frontend;
+root /var/www/4pmedia/frontend;
 
 location ~ ^/(news|business|directory|jobs|marketplace|track|research|tv|about|contact|advertise|services)/+$ {
     return 301 /$1;
 }
-
 location / {
     try_files $uri $uri/ /index.html;
 }
-
 location /api/ {
     proxy_pass http://127.0.0.1:4000/api/;
 }
-
 location /files/ {
     proxy_pass http://127.0.0.1:4000/files/;
 }
 ```
 
-For Apache/cPanel with `mod_rewrite`, put this in `frontend/.htaccess` and proxy
-`/api` and `/files` to the Node backend through the hosting panel:
+For Apache/cPanel, put this in `frontend/.htaccess` and proxy `/api` and
+`/files` to Node through the hosting panel:
 
 ```apache
 RewriteEngine On
@@ -481,130 +452,159 @@ RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ index.html [L]
 ```
 
-### Run backend tests
-
-```powershell
-cd backend
-npm test
-```
+When the frontend is served directly (not through Node), increase the `?v=`
+number on the CSS/JS links in the HTML files after every update so visitors
+get the new version.
+</details>
 
 ---
 
-## 6. Features and API areas
+## 8. Something is not working?
 
-### Public website
+| What you see | What to do |
+| --- | --- |
+| `'node' is not recognized` / `'psql' is not recognized` | Install the program (step 1) or add it to PATH, then open a **new** PowerShell window |
+| `ECONNREFUSED` (database) | PostgreSQL is not running, or `DATABASE_URL` has a wrong password/name. Start the "postgresql" service in Windows **Services** |
+| `Missing required environment variable` | `backend/.env` is missing that line; compare with `.env.example` |
+| Live server will not start | Check `DATABASE_URL`, both JWT secrets (32+ characters) and `CORS_ORIGINS` |
+| Cannot sign in to the dashboard | Run `npm run migrate`, then `npm run admin:create`; check the email/password |
+| Too many sign-in attempts | Wait 15 minutes and try again (this blocks password guessing) |
+| Page has no colours/layout | Open the site through <http://localhost:4000/>, not by double-clicking the HTML file |
+| Address shows `/frontend/` or `file://` | Same as above: always use <http://localhost:4000/> |
+| Old design still shows after an update | Restart the server, then refresh the page once |
+| Uploaded images do not show | Keep `STORAGE_DRIVER=local`; make sure `backend/storage/uploads/` exists |
+| Emails are not sent | Fill in **all** email settings; Gmail needs an App Password; port `465` ↔ `EMAIL_SMTP_SECURE=true` |
+| eSewa/Khalti not offered | Add the keys to `.env`, restart, enable it in **Payments & Premium** |
+| `Port 4000 is already in use` | The site is already running in another window, or change `PORT` in `.env` |
+| Backup fails: `pg_dump not found` | Add PostgreSQL's `bin` folder to PATH and restart the server |
 
-The homepage includes news, business directory, jobs, buy and sell, advertising,
-contact and service enquiry forms. Public forms create pending database records;
-content only appears in search after staff approval and publishing.
+---
 
-### Staff dashboard
+## 9. Safety rules
 
-The dashboard includes news editorial workflow and scheduled publishing, AI News
-Desk, job and marketplace moderation, applications and enquiries, business
-listing approvals, payments and premium renewals, advertising, analytics, media
-library, users and roles, and security tools.
+1. **Never share `backend/.env`** or put passwords in chat, email or GitHub.
+2. Use **different** random secrets for `JWT_ACCESS_SECRET` and
+   `JWT_REFRESH_SECRET`.
+3. Always use **HTTPS** on the live site.
+4. Give staff only the role they need, and review roles regularly in
+   **Users & Accounts**.
+5. Keep database backups private, because they contain customer details.
+6. If a password or key ever leaks, **change it immediately** and restart.
+7. After updating libraries, run `npm audit` in `backend/`.
 
-Scheduled news is published by the backend every 30 seconds while it is running.
+---
 
-### Payments, premium and advertising
+## 10. For developers
 
-Payment records, status updates, printable receipts, refund records, premium
-activation/expiry and manual renewals are managed in the dashboard.
-Subscriptions can use eSewa ePay v2 or Khalti KPG-2 after the provider is
-configured and enabled.
+### Commands (run in `backend/`)
 
-Advertising supports 14 placements, uploaded JPG/PNG/WebP/GIF creatives (up to
-5 MB) or HTTPS HTML5 creative URLs, schedules, device targeting, approval,
-metrics and CSV reports. Uploaded HTML/ZIP files are not accepted.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start with auto-restart on file changes |
+| `npm start` | Start normally (production) |
+| `npm run migrate` | Apply pending SQL migrations from `database/migrations/` in order |
+| `npm run admin:create` | Interactive creation of the first Super Admin |
+| `npm test` | Run unit tests (`node --test`) |
 
-### Analytics, media and roles
+### Code layout (`backend/src/`)
 
-First-party analytics counts page views, visitors, clicks, scroll depth,
-news/directory result clicks, contact clicks and premium conversions. Staff can
-export CSV reports. The Media Library supports image, video, logo and document
-uploads with search, replacement and deletion.
+| Path | Purpose |
+| --- | --- |
+| `server.js` | Entry point and scheduled background jobs |
+| `app.js` | Express app, security headers, API routes, static frontend, clean URLs |
+| `routes/` → `controllers/` → `db/` | URL definitions → request handlers → SQL queries |
+| `validators/` | Zod request schemas |
+| `middleware/` | Authentication, permissions, error handling |
+| `services/` | Email, AI, storage, search, news collection, ads, premium expiry |
+| `config/env.js` | Reads and validates `.env` |
 
-### AI News Desk
+### URLs
 
-```text
-Sources -> RSS / API / Webhook -> News Collection System -> duplicate removal
-        -> AI analysis -> Nepali summary / rewrite -> category + tags
-        -> 4P Editorial Dashboard -> Editor approve -> Publish | Reject / Edit
-```
+| What | URL |
+| --- | --- |
+| Public site | `/` (plus section paths `/news`, `/business`, `/directory`, `/jobs`, `/marketplace`, `/track`, `/research`, `/tv`, `/about`, `/contact`, `/advertise`, `/services`) |
+| Dashboard | `/admin` |
+| Payment result | `/payment-result` |
+| API base | `/api/v1` |
+| Health check | `/health` |
 
-Routes:
+Legacy `/index.html`, `/admin.html` and `/frontend/...` links redirect to the
+clean URLs. HTML is sent with `Cache-Control: no-store`, and CSS/JS URLs are
+versioned with a content hash.
 
-```text
-POST                    /api/v1/news-pipeline/collect
-GET/POST                /api/v1/news-pipeline/sources
-PATCH/DELETE            /api/v1/news-pipeline/sources/:id
-POST                    /api/v1/news-pipeline/sources/:id/collect
-POST                    /api/v1/news-pipeline/sources/:id/token
-GET                     /api/v1/news-pipeline/ingestions
-GET/PATCH               /api/v1/news-pipeline/ingestions/:id
-POST                    /api/v1/news-pipeline/ingestions/:id/analyze
-POST                    /api/v1/news-pipeline/ingestions/:id/review
-POST                    /api/v1/news-pipeline/ingestions/:id/reject
-POST                    /api/v1/news-pipeline/ingestions/:id/convert
-POST                    /api/v1/news-pipeline/drafts
-POST                    /api/v1/news-pipeline/webhook/:token
-```
+For frontend-only work you can serve `frontend/` on port 5500
+(`python -m http.server 5500 --directory frontend`); `config.js` then points
+API calls at `http://localhost:4000/api/v1`. Keep `http://localhost:5500` in
+`CORS_ORIGINS`. Deep links do not work on that static server.
 
-### Search
+### Public submission endpoints
 
-The global search and the News, Business, Directory, Jobs and Buy & Sell search
-forms call `GET /api/v1/search`. Filters and pagination run against PostgreSQL.
-Only published, non-expired content is returned.
-
-### Database-backed submissions
-
-| Frontend form | API | Database |
+| Form | API | Table |
 | --- | --- | --- |
-| Vacancy submission | `POST /api/v1/submissions/jobs` | `job_posts` |
-| Buy & Sell submission | `POST /api/v1/submissions/marketplace` | `marketplace_listings` |
+| Vacancy | `POST /api/v1/submissions/jobs` | `job_posts` |
+| Buy & Sell | `POST /api/v1/submissions/marketplace` | `marketplace_listings` |
+| Directory listing | `POST /api/v1/submissions/directory` | `directory_listings` |
 | Research request | `POST /api/v1/submissions/research` | `research_requests` |
-| Contact message | `POST /api/v1/submissions/contact` | `contact_messages` |
-| Service enquiry + optional attachment | `POST /api/v1/submissions/service-enquiry` | `contact_messages` + `files` |
-| Newsletter signup | `POST /api/v1/submissions/newsletter` | `newsletter_subscribers` |
-| News tip + optional attachment | `POST /api/v1/submissions/news-tip` | `contact_messages` + `files` |
-| Job application + optional CV | `POST /api/v1/submissions/job-application` | `job_applications` + `files` |
+| Contact | `POST /api/v1/submissions/contact` | `contact_messages` |
+| Service enquiry (+ file) | `POST /api/v1/submissions/service-enquiry` | `contact_messages` + `files` |
+| Newsletter | `POST /api/v1/submissions/newsletter` | `newsletter_subscribers` |
+| News tip (+ file) | `POST /api/v1/submissions/news-tip` | `contact_messages` + `files` |
+| Job application (+ CV) | `POST /api/v1/submissions/job-application` | `job_applications` + `files` |
 | Buy request | `POST /api/v1/submissions/buy-request` | `buy_requests` |
 
-Public submissions cannot set their own publication status. Applicants track
-their status with a reference code and email at `POST /api/v1/track`.
+Public submissions are always created as pending and cannot set their own
+status. Submitters track status at `POST /api/v1/track` with reference code +
+email. Search (`GET /api/v1/search`) only returns published, non-expired
+records. See [backend/README.md](backend/README.md) for search parameters,
+content CRUD and user-administration endpoints.
 
----
+### Staff permissions
 
-## 7. Troubleshooting
-
-| Symptom | What to check |
+| Permission | Allows |
 | --- | --- |
-| `ECONNREFUSED` for the database | PostgreSQL is running and `DATABASE_URL` host, port, user, password and database name are correct |
-| `Missing required environment variable` | `backend/.env` exists and contains the named variable |
-| Production refuses to start | Set `DATABASE_URL`, strong JWT secrets (32+ characters) and `CORS_ORIGINS` |
-| Dashboard login fails | Run `npm run migrate` and `npm run admin:create`, then check the email and password |
-| Page has no CSS or JavaScript | Start the app from the backend (`http://localhost:4000/`) or serve the `frontend/` folder itself, not its parent folder |
-| URL shows `/frontend/`, `file://` or `C:/...` | Serve the site from the backend (`http://localhost:4000/`) or run the static server with `--directory frontend`, and open the site root (`/`) |
-| Deep link like `/directory` returns 404 | Use the backend or a production server with `try_files ... /index.html`; Python's basic static server has no SPA fallback |
-| API calls fail on port `5500` | Backend is running on port `4000`; add `http://localhost:5500` to `CORS_ORIGINS` |
-| Old CSS/JS still appears after an update | Restart the backend so it recomputes the asset hash, then reload once; HTML is `no-store` and versioned assets are immutable |
-| Old CSS/JS still appears when serving `frontend/` directly | Increase `?v=` on the CSS/JS links in the HTML or purge the host/CDN cache |
-| Uploaded images return 404 | Keep `STORAGE_DRIVER=local`, confirm `backend/storage/uploads/` exists and is writable, and check `STORAGE_PUBLIC_BASE_URL` |
-| Email is not delivered | Fill all SMTP values, use an app password, and use port `465` with `EMAIL_SMTP_SECURE=true` or port `587` with `false` |
-| Payment provider is not available | Set merchant credentials, restart the API, then enable the provider in Admin -> Payments & Premium |
-| Port `4000` is already in use | Stop the other process or change `PORT` in `backend/.env` |
-| `pg_dump`/`psql` not found | Install the PostgreSQL client tools and add them to `PATH` |
+| `news.edit` / `news.review` / `news.publish` | Edit, review and publish news |
+| `sources.manage` | Manage AI News Desk sources |
+| `leads.manage` | Applications, enquiries, visitor profiles, directory analytics |
+| `call_center.manage` | Super Admin call desk, call history and follow-ups |
+| `users.manage` | Users, invitations and roles |
+| `media.manage` | Media Library |
+| `ads.manage` / `ads.view` | Advertising management / reports |
+| `directory.moderate` / `jobs.moderate` / `buysell.moderate` | Listing moderation |
+| `newsletter.manage` | Newsletter subscribers |
+| `research.manage` | Research requests |
+| `payments.manage` / `payments.view` | Payments and receipts |
+| `premium.manage` / `premium.view` | Premium directory billing |
+| `analytics.view` | Analytics |
+| `security.manage` / `settings.manage` | Security, sessions, backups, settings |
+
+Upload modules, allowed file types and size limits live in
+`backend/config/app.config.json`.
+
+### AI News Desk flow
+
+```text
+Sources (RSS / API / Webhook) → collection → duplicate removal → AI analysis
+  → Nepali summary / rewrite → category + tags → editorial queue
+  → editor approves → published   |   editor rejects / edits
+```
+
+Endpoints are under `/api/v1/news-pipeline/` (`collect`, `sources`,
+`ingestions`, `drafts`, `webhook/:token`).
 
 ---
 
-## 8. Security checklist
+## 11. Word list
 
-- Never commit `backend/.env`, API keys, SMTP passwords or merchant secrets.
-- Use different, random JWT secrets for access and refresh tokens.
-- Use HTTPS for the public site and API in production.
-- Set `NODE_ENV=production` and list only real origins in `CORS_ORIGINS`.
-- Run `cd backend && npm audit` after dependency changes; the current lockfile reports 0 vulnerabilities.
-- Keep `psql`, `pg_dump` and database backups restricted to trusted staff.
-- Rotate any credential immediately if it was exposed.
-- Review staff permissions in Admin -> Users & Accounts regularly.
+| Word | Meaning |
+| --- | --- |
+| **Frontend** | The part people see in the browser (pages, buttons, colours) |
+| **Backend / server** | The program behind the scenes that saves data and answers the pages |
+| **Database (PostgreSQL)** | Where all information is stored, like a big organised spreadsheet |
+| **Migration** | A saved step that creates or changes database tables |
+| **`.env` file** | A private settings file with passwords and options |
+| **PowerShell** | The Windows window where you type commands |
+| **localhost** | "This computer"; the site only you can see while testing |
+| **Super Admin** | The top staff account that can do everything |
+| **API** | The way the website pages talk to the server |
+| **HTTPS** | Secure, encrypted connection (padlock in the browser) |
+| **PATH** | The list of folders Windows looks in to find programs |

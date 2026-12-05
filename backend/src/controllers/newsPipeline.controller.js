@@ -26,6 +26,21 @@ function validationError(res, result) {
   });
 }
 
+/** Early, friendly rejection of feed URLs the SSRF-guarded fetcher would refuse. */
+function rejectUnfetchableUrl(res, url) {
+  if (!url) return false;
+  try {
+    service.assertFetchableFeedUrl(url);
+    return false;
+  } catch (error) {
+    res.status(400).json({
+      error: "Validation failed",
+      details: [{ field: "url", message: error.message }],
+    });
+    return true;
+  }
+}
+
 function notFound(res, label = "Record") {
   return res.status(404).json({ error: `${label} not found` });
 }
@@ -66,6 +81,7 @@ export async function listSources(req, res, next) {
 export async function createSource(req, res, next) {
   const parsed = sourceSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
+  if (rejectUnfetchableUrl(res, parsed.data.url)) return;
   try {
     const source = await repo.createSource(parsed.data, { createdBy: req.user.id });
     await recordActivity(req, {
@@ -85,6 +101,7 @@ export async function updateSource(req, res, next) {
   if (!id.success) return res.status(400).json({ error: "Invalid source ID" });
   const parsed = sourceUpdateSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
+  if (rejectUnfetchableUrl(res, parsed.data.url)) return;
   try {
     const source = await repo.updateSource(id.data, parsed.data);
     if (!source) return notFound(res, "Source");

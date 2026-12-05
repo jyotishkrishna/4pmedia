@@ -7,10 +7,14 @@
 // item that reaches the dashboard follows one pipeline.
 
 import { createHash } from "node:crypto";
+import { lookup as dnsLookup } from "node:dns";
+import http from "node:http";
+import https from "node:https";
+import { BlockList, isIP } from "node:net";
 import { env } from "../config/env.js";
 import * as repo from "../db/newsPipeline.repo.js";
 import * as contentRepo from "../db/content.repo.js";
-import { parseFeed } from "../utils/feedParser.js";
+import { parseFeed, safeHttpUrl } from "../utils/feedParser.js";
 import { analyzeNews } from "./ai.service.js";
 import { notifyStaff } from "./notifications.service.js";
 
@@ -57,12 +61,12 @@ export async function ingestItem(source, item, { method = source.source_type, in
   const record = {
     source_id: source.id,
     source_name: source.name,
-    source_url: item.url || null,
+    source_url: safeHttpUrl(item.url) || null,
     external_id: item.externalId ? String(item.externalId).slice(0, 500) : null,
     original_title: title || null,
     original_content: content,
     original_language: source.language || "ne",
-    image_url: item.imageUrl || null,
+    image_url: safeHttpUrl(item.imageUrl) || null,
     ingest_method: method,
     content_hash: contentHash,
     title_hash: titleHash,
@@ -75,20 +79,119 @@ export async function ingestItem(source, item, { method = source.source_type, in
   return { ingestion: row, duplicate: row.status === "duplicate" };
 }
 
-async function fetchFeed(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), env.newsPipeline.fetchTimeoutMs);
-  try {
-    const response = await fetch(url, {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/rss+xml, application/atom+xml, application/json, text/xml, */*" },
-      signal: controller.signal,
-      redirect: "follow",
-    });
-    if (!response.ok) throw new Error(`feed returned HTTP ${response.status}`);
-    return await response.text();
-  } finally {
-    clearTimeout(timer);
+const MAX_FEED_BYTES = 5 * 1024 * 1024;
+const MAX_FEED_REDIRECTS = 5;
+
+// Addresses a feed URL must never reach: loopback, private, link-local (cloud
+// metadata at 169.254.169.254), CGNAT, multicast and reserved ranges.
+const blockedAddresses = new BlockList();
+for (const [network, prefix] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24],
+  ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24],
+  ["224.0.0.0", 4], ["240.0.0.0", 4],
+]) blockedAddresses.addSubnet(network, prefix, "ipv4");
+for (const [network, prefix] of [
+  ["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8],
+  ["64:ff9b::", 96], ["2001:db8::", 32],
+]) blockedAddresses.addSubnet(network, prefix, "ipv6");
+
+export function isBlockedAddress(address) {
+  const family = isIP(address);
+  if (!family) return true;
+  if (family === 6) {
+    const mapped = address.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/u);
+    if (mapped) return blockedAddresses.check(mapped[1], "ipv4");
+    return blockedAddresses.check(address, "ipv6");
   }
+  return blockedAddresses.check(address, "ipv4");
+}
+
+/** DNS lookup used for the actual connection, so a rebinding answer cannot slip past validation. */
+function guardedLookup(hostname, options, callback) {
+  dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error);
+    const blocked = addresses.find((entry) => isBlockedAddress(entry.address));
+    if (blocked || !addresses.length) {
+      return callback(Object.assign(new Error(`feed host ${hostname} resolves to a private or reserved address`), { code: "EFEEDBLOCKED" }));
+    }
+    if (options?.all) return callback(null, addresses);
+    return callback(null, addresses[0].address, addresses[0].family);
+  });
+}
+
+export function assertFetchableFeedUrl(rawUrl) {
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error("feed URL is not valid");
+  }
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error("feed URL must use http or https");
+  if (url.username || url.password) throw new Error("feed URL must not contain credentials");
+  const host = url.hostname.replace(/^\[|\]$/gu, "");
+  if (isIP(host) && isBlockedAddress(host)) throw new Error("feed URL points to a private or reserved address");
+  if (/^localhost$|\.localhost$|\.internal$|\.local$/iu.test(host)) throw new Error("feed URL points to a local host");
+  return url;
+}
+
+function requestOnce(url, deadline) {
+  return new Promise((resolve, reject) => {
+    const transport = url.protocol === "https:" ? https : http;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return reject(new Error("feed request timed out"));
+    const request = transport.get(url, {
+      lookup: guardedLookup,
+      headers: { "User-Agent": USER_AGENT, Accept: "application/rss+xml, application/atom+xml, application/json, text/xml, */*" },
+      timeout: remaining,
+    }, (response) => {
+      const status = response.statusCode || 0;
+      if (status >= 300 && status < 400 && response.headers.location) {
+        response.resume();
+        return resolve({ redirect: new URL(response.headers.location, url).toString() });
+      }
+      if (status < 200 || status >= 300) {
+        response.resume();
+        return reject(new Error(`feed returned HTTP ${status}`));
+      }
+      const declared = Number(response.headers["content-length"]);
+      if (Number.isFinite(declared) && declared > MAX_FEED_BYTES) {
+        response.destroy();
+        return reject(new Error("feed response is too large"));
+      }
+      const chunks = [];
+      let size = 0;
+      response.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > MAX_FEED_BYTES) {
+          response.destroy();
+          reject(new Error("feed response is too large"));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => resolve({ body: Buffer.concat(chunks).toString("utf8") }));
+      response.on("error", reject);
+    });
+    request.on("timeout", () => request.destroy(new Error("feed request timed out")));
+    request.on("error", reject);
+  });
+}
+
+/**
+ * Fetch a feed body with SSRF protection: http(s) only, no private/reserved
+ * destinations (checked on every redirect hop and at connect time), a hard
+ * overall timeout and a response size cap.
+ */
+async function fetchFeed(rawUrl) {
+  const deadline = Date.now() + env.newsPipeline.fetchTimeoutMs;
+  let url = assertFetchableFeedUrl(rawUrl);
+  for (let hop = 0; hop <= MAX_FEED_REDIRECTS; hop += 1) {
+    const result = await requestOnce(url, deadline);
+    if (result.body !== undefined) return result.body;
+    url = assertFetchableFeedUrl(result.redirect);
+  }
+  throw new Error("feed redirected too many times");
 }
 
 /** Collect one source and return a per-run summary. Throws on fetch failure. */
@@ -121,32 +224,41 @@ export async function runSourceCollection(source) {
 /** Poll every source whose fetch interval has elapsed. Never throws. */
 export async function runDueCollections(limit = 5) {
   const sources = await repo.listDueSources(limit);
-  const results = [];
-  for (const source of sources) {
-    try {
-      results.push({ source: source.name, ...(await runSourceCollection(source)) });
-    } catch (error) {
-      await repo.recordSourceFetch(source.id, { status: "error", error: error.message });
-      console.error("[news-collection] Feed fetch failed.", { source: source.name, error: error.message });
-      results.push({ source: source.name, error: error.message });
-    }
-  }
-  return results;
+  return collectSources(sources, { includeId: false });
 }
 
 /** Collect every active RSS/API source on demand (dashboard "collect now"). */
 export async function runAllCollections() {
   const sources = await repo.listPollableSources();
-  const results = [];
-  for (const source of sources) {
-    try {
-      results.push({ id: source.id, source: source.name, ...(await runSourceCollection(source)) });
-    } catch (error) {
-      await repo.recordSourceFetch(source.id, { status: "error", error: error.message });
-      console.error("[news-collection] Feed fetch failed.", { source: source.name, error: error.message });
-      results.push({ id: source.id, source: source.name, error: error.message });
+  return collectSources(sources, { includeId: true });
+}
+
+const FEED_FETCH_CONCURRENCY = 4;
+
+/**
+ * Collect several sources with bounded parallelism (feeds are network-bound,
+ * so one slow feed no longer delays every other source). Results keep the
+ * input order. Never throws for a single failing source.
+ */
+async function collectSources(sources, { includeId }) {
+  const results = new Array(sources.length);
+  let next = 0;
+  async function worker() {
+    while (next < sources.length) {
+      const index = next;
+      next += 1;
+      const source = sources[index];
+      const base = includeId ? { id: source.id, source: source.name } : { source: source.name };
+      try {
+        results[index] = { ...base, ...(await runSourceCollection(source)) };
+      } catch (error) {
+        await repo.recordSourceFetch(source.id, { status: "error", error: error.message }).catch(() => {});
+        console.error("[news-collection] Feed fetch failed.", { source: source.name, error: error.message });
+        results[index] = { ...base, error: error.message };
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(FEED_FETCH_CONCURRENCY, sources.length) }, worker));
   return results;
 }
 
@@ -161,13 +273,15 @@ export async function collectSourceById(id) {
 }
 
 /**
- * Run AI analysis for one staging row and persist the draft fields. When the
- * source opts into auto-publish, the item is converted to a published article.
+ * Run AI analysis for one staging row and persist the draft fields. Only the
+ * background pipeline passes `autoPublish`; an editor's manual re-analysis must
+ * never publish (e.g. an item the desk already rejected or is revising).
+ * When the source opts into auto-publish, the item is converted to a published article.
  */
-export async function analyzeIngestion(rowOrId) {
+export async function analyzeIngestion(rowOrId, { autoPublish = false } = {}) {
   const ingestion = typeof rowOrId === "string" ? await repo.findIngestion(rowOrId) : rowOrId;
   if (!ingestion) return null;
-  await repo.updateIngestion(ingestion.id, { status: "analyzing" });
+  if (ingestion.status !== "analyzing") await repo.updateIngestion(ingestion.id, { status: "analyzing" });
   const source = ingestion.source_id ? await repo.findSource(ingestion.source_id) : null;
   const analysis = await analyzeNews({
     title: ingestion.original_title,
@@ -193,30 +307,25 @@ export async function analyzeIngestion(rowOrId) {
     analyzed_at: new Date(),
     error: null,
   });
-  if (source?.auto_publish && updated) {
-    await convertIngestionToArticle(updated, { status: "published" });
+  if (autoPublish && source?.auto_publish && source.is_active && updated) {
+    await convertIngestionToArticle(updated, { status: "published", onlyIfUnreviewed: true });
   }
   return updated;
 }
 
-/** Analyze queued items in the background. Returns how many were processed. */
+/**
+ * Analyze queued items in the background. Returns how many were processed.
+ * (The former "publish every analyzed+unreviewed row" sweep was removed: it
+ * republished items an editor had manually re-analyzed, and mass-published the
+ * backlog whenever auto-publish was switched on for a source.)
+ */
 export async function processQueuedIngestions(max = 3) {
   let processed = 0;
-  const ready = await repo.listReadyAutoPublishIngestions(max);
-  for (const row of ready) {
-    try {
-      await convertIngestionToArticle(row, { status: "published" });
-      processed += 1;
-    } catch (error) {
-      await repo.updateIngestion(row.id, { status: "failed", error: error.message });
-      console.error("[news-collection] Auto-publish failed.", { id: row.id, error: error.message });
-    }
-  }
   for (let index = 0; index < max; index += 1) {
     const row = await repo.claimNextNewIngestion();
     if (!row) break;
     try {
-      await analyzeIngestion(row);
+      await analyzeIngestion(row, { autoPublish: true });
     } catch (error) {
       await repo.updateIngestion(row.id, { status: "failed", error: error.message });
       console.error("[news-collection] Analysis failed.", { id: row.id, error: error.message });
@@ -226,8 +335,25 @@ export async function processQueuedIngestions(max = 3) {
   return processed;
 }
 
-/** Convert a reviewed staging row into a real `articles` record. */
-export async function convertIngestionToArticle(ingestion, { status = "pending", overrides = {}, actor = null } = {}) {
+/**
+ * Convert a reviewed staging row into a real `articles` record. The row is
+ * locked and re-read first so concurrent conversions (double click, editor vs
+ * pipeline) produce exactly one article; a second caller gets 409.
+ */
+export async function convertIngestionToArticle(ingestion, { status = "pending", overrides = {}, actor = null, onlyIfUnreviewed = false } = {}) {
+  return repo.withLockedIngestion(ingestion.id, async (current, client) => {
+    if (!current) throw Object.assign(new Error("Ingestion not found"), { status: 404 });
+    if (current.article_id || current.status === "converted") {
+      throw Object.assign(new Error("Already converted to an article"), { status: 409 });
+    }
+    if (onlyIfUnreviewed && (current.ai_review_status !== "unreviewed" || current.status !== "analyzed")) {
+      return null;
+    }
+    return createArticleFromIngestion(current, { status, overrides, actor, client });
+  });
+}
+
+async function createArticleFromIngestion(ingestion, { status, overrides, client }) {
   const source = ingestion.source_id ? await repo.findSource(ingestion.source_id) : null;
   const title = clean(overrides.title || ingestion.ai_title || ingestion.original_title || "समाचार", 300);
   const summary = clean(overrides.summary ?? ingestion.ai_summary ?? "", 1000);
@@ -264,7 +390,7 @@ export async function convertIngestionToArticle(ingestion, { status = "pending",
     status: "converted",
     article_id: article.id,
     ai_review_status: "approved",
-  });
+  }, client);
   return article;
 }
 

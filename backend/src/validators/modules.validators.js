@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalPhoneNumberSchema } from "./phone.validators.js";
 
 export const validate = (schema) => (req, res, next) => {
   const result = schema.safeParse(req.body);
@@ -14,6 +15,10 @@ export const validate = (schema) => (req, res, next) => {
   req.body = result.data;
   next();
 };
+
+// z.string().url() also accepts javascript:/data: URLs, which become stored XSS
+// once rendered as links; only web URLs are valid here.
+const httpUrlString = z.string().trim().url().max(2000).refine((value) => /^https?:\/\//iu.test(value), { message: "URL must use HTTP or HTTPS" });
 
 const optionalText = (max) => z.preprocess(
   (value) => value === "" ? undefined : value,
@@ -31,7 +36,7 @@ export const candidateProfileSchema = z.object({
   certifications: z.array(z.string().trim().min(1).max(160)).max(30).optional(),
   portfolio_url: z.preprocess(
     (value) => value === "" ? undefined : value,
-    z.string().trim().url().max(2000).optional(),
+    httpUrlString.optional(),
   ),
 }).strict();
 
@@ -41,9 +46,9 @@ export const companySchema = z.object({
   industry: optionalText(120),
   website: z.preprocess(
     (value) => value === "" ? undefined : value,
-    z.string().trim().url().max(2000).optional(),
+    httpUrlString.optional(),
   ),
-  phone: optionalText(30),
+  phone: optionalPhoneNumberSchema,
   email: z.preprocess(
     (value) => value === "" ? undefined : value,
     z.string().trim().email().max(254).optional(),
@@ -54,7 +59,7 @@ export const companySchema = z.object({
   city: optionalText(160),
 }).strict();
 
-export const jobCreateSchema = z.object({
+const jobFields = z.object({
   title: z.string().trim().min(2).max(240),
   company_name: z.string().trim().min(2).max(240),
   category: z.string().trim().min(1).max(120),
@@ -74,7 +79,7 @@ export const jobCreateSchema = z.object({
   benefits: optionalText(10000),
   application_url: z.preprocess(
     (value) => value === "" ? undefined : value,
-    z.string().trim().url().max(2000).optional(),
+    httpUrlString.optional(),
   ),
   application_instructions: optionalText(5000),
   closes_at: z.preprocess(
@@ -82,12 +87,17 @@ export const jobCreateSchema = z.object({
     z.string().date().optional(),
   ),
   screening_questions: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
-}).strict().refine(
+}).strict();
+const salaryOrder = [
   (data) => data.salary_min === undefined || data.salary_max === undefined || data.salary_min <= data.salary_max,
   { message: "salary_min must not exceed salary_max", path: ["salary_min"] },
-);
+];
+export const jobCreateSchema = jobFields.refine(...salaryOrder);
+// Owner edits: same field rules as creation, every field optional, nothing else accepted.
+export const jobUpdateSchema = jobFields.omit({ company_name: true, screening_questions: true })
+  .partial().refine(...salaryOrder);
 
-export const listingCreateSchema = z.object({
+const listingFields = z.object({
   title: z.string().trim().min(3).max(240),
   category: z.string().trim().min(1).max(120),
   subcategory: optionalText(120),
@@ -101,8 +111,12 @@ export const listingCreateSchema = z.object({
   province: optionalText(120),
   district: optionalText(120),
   seller_name: z.string().trim().min(2).max(200),
-  seller_phone: z.string().trim().min(7).max(30).optional(),
+  seller_phone: optionalPhoneNumberSchema,
 }).strict();
+export const listingCreateSchema = listingFields;
+export const listingUpdateSchema = listingFields.extend({
+  whatsapp: optionalPhoneNumberSchema,
+}).partial();
 
 export const inquirySchema = z.object({
   name: z.string().trim().min(2).max(200),
@@ -110,7 +124,7 @@ export const inquirySchema = z.object({
     (value) => value === "" ? undefined : value,
     z.string().trim().email().max(254).optional(),
   ),
-  phone: z.string().trim().min(7).max(30).optional(),
+  phone: optionalPhoneNumberSchema,
   message: z.string().trim().min(5).max(5000),
   consent: z.literal("true"),
 }).strict().refine((data) => data.email || data.phone, {

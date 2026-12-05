@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { query } from "../config/db.js";
+import { premiumDirectoryFee } from "../config/env.js";
 import { contentTypes } from "../validators/content.validators.js";
 
 /** Public reference for business listings: LST-XXXXXXXX (see 0026). */
@@ -19,16 +20,17 @@ export async function listContent(type, { status, page, limit }) {
   const conditions = [];
   if (config.discriminator) {
     values.push(config.discriminator);
-    conditions.push(`content_type = $${values.length}`);
+    conditions.push(`${config.table}.content_type = $${values.length}`);
   }
   if (status) {
     values.push(status);
-    conditions.push(`status = $${values.length}`);
+    // Qualified: the directory LATERAL join also exposes a "status" column, so a
+    // bare reference is ambiguous and made ?status= filters on directory fail.
+    conditions.push(`${config.table}.status = $${values.length}`);
   }
   values.push(limit, (page - 1) * limit);
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const table = config.table;
-  const count = await query(`SELECT COUNT(*)::int AS total FROM ${table} ${where}`, values.slice(0, conditions.length));
   const directoryPaymentFields = type === "directory"
     ? `, latest_payment.status AS payment_status,
          latest_payment.amount AS payment_amount,
@@ -45,12 +47,16 @@ export async function listContent(type, { status, page, limit }) {
          LIMIT 1
        ) latest_payment ON TRUE`
     : "";
-  const rows = await query(
-    `SELECT ${table}.*${directoryPaymentFields}
-     FROM ${table} ${directoryJoin} ${where} ORDER BY created_at DESC, id DESC
-     LIMIT $${values.length - 1} OFFSET $${values.length}`,
-    values,
-  );
+  // Count and page are independent, so run them concurrently.
+  const [count, rows] = await Promise.all([
+    query(`SELECT COUNT(*)::int AS total FROM ${table} ${where}`, values.slice(0, conditions.length)),
+    query(
+      `SELECT ${table}.*${directoryPaymentFields}
+       FROM ${table} ${directoryJoin} ${where} ORDER BY ${table}.created_at DESC, ${table}.id DESC
+       LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      values,
+    ),
+  ]);
   return {
     items: rows.rows,
     pagination: { page, limit, total: count.rows[0].total, pages: Math.ceil(count.rows[0].total / limit) },
@@ -123,16 +129,19 @@ export async function updateContent(type, id, payload) {
                 SELECT 1 FROM payment_transactions
                 WHERE directory_listing_id = directory_listings.id
                   AND status = 'success' AND amount > 0
+                  AND amount >= $2
               ) AS payment_verified,
               (SELECT premium_subscriptions.expires_at
                FROM payment_transactions
                JOIN premium_subscriptions ON premium_subscriptions.id = payment_transactions.subscription_id
                WHERE payment_transactions.directory_listing_id = directory_listings.id
                  AND payment_transactions.status = 'success' AND payment_transactions.amount > 0
+                 AND payment_transactions.amount >= $2
                ORDER BY payment_transactions.created_at DESC
                LIMIT 1) AS premium_expires_at
        FROM directory_listings WHERE id = $1`,
-      [id],
+      // A premium listing is approved only after a payment covering the full fee.
+      [id, premiumDirectoryFee()],
     );
     if (!eligibility.rows[0]) return null;
     isPremiumDirectory = eligibility.rows[0].is_premium_listing;
@@ -145,13 +154,20 @@ export async function updateContent(type, id, payload) {
       record.premium_expires_at = premiumExpiry;
     }
   }
-  if (record.status === "published") record.published_at = new Date();
   if (Object.keys(record).length === 0) {
     return findContent(type, id);
   }
   const columns = Object.keys(record);
   const values = columns.map((column) => record[column] ?? null);
   const assignments = columns.map((column, index) => `${column} = $${index + 1}`);
+  // Re-saving an already-published item (the admin edit form always sends
+  // status) must keep its original publication time instead of bumping it to
+  // the top of every "latest" list. The CASE reads the row's pre-update values.
+  if (record.status === "published" && !Object.hasOwn(record, "published_at")) {
+    assignments.push(
+      "published_at = CASE WHEN status = 'published' AND published_at IS NOT NULL THEN published_at ELSE now() END",
+    );
+  }
   values.push(id);
   let condition = `id = $${values.length}`;
   if (config.discriminator) {
@@ -179,4 +195,40 @@ export async function deleteContent(type, id) {
     values,
   );
   return result.rows[0] || null;
+}
+
+export function buildDeleteNewsQuery(ids) {
+  return {
+    text: `DELETE FROM articles
+           WHERE content_type = 'news' AND id = ANY($1::uuid[])
+           RETURNING id, title, image_url, video_url`,
+    values: [ids],
+  };
+}
+
+export async function deleteNewsByIds(ids) {
+  const statement = buildDeleteNewsQuery(ids);
+  const result = await query(statement.text, statement.values);
+  return result.rows;
+}
+
+export function buildBulkNewsStatusQuery(ids, status) {
+  return {
+    text: `UPDATE articles
+           SET status = $2,
+               published_at = CASE
+                 WHEN $2 = 'published'
+                   THEN CASE WHEN status = 'published' AND published_at IS NOT NULL THEN published_at ELSE now() END
+                 ELSE published_at
+               END
+           WHERE content_type = 'news' AND id = ANY($1::uuid[])
+           RETURNING id, title, status`,
+    values: [ids, status],
+  };
+}
+
+export async function updateNewsStatusByIds(ids, status) {
+  const statement = buildBulkNewsStatusQuery(ids, status);
+  const result = await query(statement.text, statement.values);
+  return result.rows;
 }

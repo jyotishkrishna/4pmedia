@@ -26,6 +26,7 @@ test("service enquiry accepts each supported 4P service", () => {
     "business_story",
     "4p_tv",
     "social_media_promotion",
+    "fact_check",
     "research",
     "website_digital_services",
     "brand_solutions",

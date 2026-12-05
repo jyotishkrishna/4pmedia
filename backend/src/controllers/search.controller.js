@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { searchContent } from "../services/search.service.js";
+import { getPublishedNews, searchContent } from "../services/search.service.js";
 
 const searchParams = z.object({
   type: z.enum(["all", "news", "business", "directory", "jobs", "marketplace"]).default("all"),
@@ -41,6 +41,21 @@ export async function search(req, res, next) {
   try {
     const result = await searchContent(parsed.data);
     res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+const newsIdSchema = z.string().uuid();
+
+/** GET /search/news/:id — one published news story for the public article page. */
+export async function getNewsArticle(req, res, next) {
+  const id = newsIdSchema.safeParse(req.params.id);
+  if (!id.success) return res.status(404).json({ error: "News article not found" });
+  try {
+    const item = await getPublishedNews(id.data);
+    if (!item) return res.status(404).json({ error: "News article not found" });
+    res.json({ item });
   } catch (error) {
     next(error);
   }

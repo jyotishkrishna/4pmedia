@@ -26,6 +26,7 @@ import trackRoutes from "./routes/track.routes.js";
 import securityRoutes from "./routes/security.routes.js";
 import newsPipelineRoutes from "./routes/newsPipeline.routes.js";
 import modulesRoutes from "./routes/modules.routes.js";
+import callCenterRoutes from "./routes/callCenter.routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, "..", "..", "frontend");
@@ -159,6 +160,14 @@ export function createApp() {
   app.get("/health", (_req, res) => res.json({ status: "ok", service: "4p-backend" }));
 
   const api = express.Router();
+  // Token-bearing and per-user responses must never be stored by browsers or
+  // shared proxies. Public, anonymous API reads keep their default caching.
+  api.use((req, res, next) => {
+    if (req.headers.authorization || req.path.startsWith("/auth/")) {
+      res.setHeader("Cache-Control", "no-store");
+    }
+    next();
+  });
   api.use("/auth", authRoutes);
   api.use("/users", usersRoutes);
   api.use("/files", filesRoutes);
@@ -167,6 +176,7 @@ export function createApp() {
   api.use("/ads", adsRoutes);
   api.use("/content", contentRoutes);
   api.use("/submissions", submissionsRoutes);
+  api.use("/call-center", callCenterRoutes);
   api.use("/notifications", notificationsRoutes);
   api.use("/track", trackRoutes);
   api.use("/", commercialRoutes);
@@ -261,7 +271,13 @@ export function createApp() {
       || path.extname(req.path)) {
       return next();
     }
-    sendPage(res, "index.html");
+    const section = req.path.replace(/^\/+|\/+$/gu, "");
+    if (sectionSlugs.includes(section)) {
+      sendPage(res, "index.html");
+      return;
+    }
+    res.status(404);
+    sendPage(res, "404.html");
   });
 
   app.use(notFoundHandler);

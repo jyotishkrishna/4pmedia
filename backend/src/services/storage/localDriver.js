@@ -4,16 +4,24 @@
 import { mkdir, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { env } from "../../config/env.js";
 
-const ROOT = path.resolve(process.cwd(), env.storageLocalRoot);
+// A relative STORAGE_LOCAL_ROOT is relative to backend/, whichever folder the
+// server was started from (an absolute path is used as-is).
+const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const ROOT = path.resolve(BACKEND_DIR, env.storageLocalRoot);
+const SAFE_SEGMENT = /^[a-z0-9_-]+$/i;
 
-export async function save({ module, buffer, originalName, mimeType }) {
+export async function save({ module, buffer, extension = "", mimeType }) {
+  if (!SAFE_SEGMENT.test(String(module))) throw new Error(`Invalid storage module: ${module}`);
+  // The extension comes from the validated MIME type (see storage/index.js),
+  // never from the client-supplied file name.
+  const ext = /^\.[a-z0-9]{1,8}$/.test(extension) ? extension : "";
   const dir = path.join(ROOT, module);
   await mkdir(dir, { recursive: true });
-  const ext = path.extname(originalName || "") || "";
   const key = `${module}/${randomUUID()}${ext}`;
-  await writeFile(path.join(ROOT, key), buffer);
+  await writeFile(absolutePathFor(key), buffer);
   return {
     driver: "local",
     storageKey: key,
@@ -24,11 +32,16 @@ export async function save({ module, buffer, originalName, mimeType }) {
 }
 
 export async function remove(storageKey) {
-  await unlink(path.join(ROOT, storageKey)).catch(() => {
+  await unlink(absolutePathFor(storageKey)).catch(() => {
     // Already gone — fine, deletion is idempotent.
   });
 }
 
+/** Resolve a storage key inside ROOT; throws for keys that would escape it. */
 export function absolutePathFor(storageKey) {
-  return path.join(ROOT, storageKey);
+  const abs = path.resolve(ROOT, String(storageKey));
+  if (!abs.startsWith(ROOT + path.sep)) {
+    throw Object.assign(new Error("Invalid storage key"), { status: 400 });
+  }
+  return abs;
 }

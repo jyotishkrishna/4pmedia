@@ -22,7 +22,7 @@ test("searches published content while hiding expired directory premium benefits
   assert.match(count.text, /FROM job_posts/);
   assert.match(count.text, /FROM marketplace_listings/);
   assert.equal((count.text.match(/status = 'published'/g) || []).length, 5);
-  assert.equal((count.text.match(/search_text/g) || []).length, 5);
+  assert.equal((count.text.match(/\bsearch_text\b/g) || []).length, 5);
   assert.match(count.text, /closes_at IS NULL OR closes_at >= CURRENT_DATE/);
   assert.match(count.text, /expires_at IS NULL OR expires_at >= CURRENT_DATE/);
   assert.deepEqual(results.values, [12, 0]);

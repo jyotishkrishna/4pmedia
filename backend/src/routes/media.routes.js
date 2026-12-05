@@ -3,21 +3,16 @@ import multer from "multer";
 import { authRequired } from "../middleware/auth.middleware.js";
 import { requirePermission } from "../middleware/requireRole.middleware.js";
 import * as mediaController from "../controllers/media.controller.js";
+import { maxUploadBytes } from "../services/storage/index.js";
+import { handleUpload } from "./files.routes.js";
 
 const router = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  limits: { fileSize: maxUploadBytes("media"), files: 1 },
 }).single("file");
 
-function receiveMedia(req, res, next) {
-  upload(req, res, (error) => {
-    if (!error) return next();
-    if (error.code === "LIMIT_FILE_SIZE") error.status = 413;
-    else if (!error.status) error.status = 400;
-    next(error);
-  });
-}
+const receiveMedia = handleUpload(upload);
 
 const canManageMedia = [authRequired, requirePermission("media.manage")];
 router.get("/", ...canManageMedia, mediaController.list);

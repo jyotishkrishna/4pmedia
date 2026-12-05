@@ -1,13 +1,18 @@
 // backend/src/validators/auth.validators.js
 import { z } from "zod";
+import { optionalPhoneNumberSchema } from "./phone.validators.js";
 
 export const registerSchema = z.object({
   accountType: z.enum(["public", "business"]).default("public"),
   businessType: z.enum(["employer", "seller", "business_owner"]).optional(),
-  fullName: z.string().min(2).max(200),
-  email: z.string().email().optional(),
-  phone: z.string().min(7).max(20).optional(),
-  password: z.string().min(8).max(72),
+  fullName: z.string().trim().min(2).max(200),
+  email: z.string().trim().max(254).email().optional(),
+  phone: optionalPhoneNumberSchema,
+  // bcrypt silently ignores bytes past 72, so cap the UTF-8 byte length too.
+  password: z.string().min(8).max(72)
+    .refine((password) => Buffer.byteLength(password, "utf8") <= 72, {
+      message: "Password must be at most 72 bytes",
+    }),
 }).refine((data) => data.email || data.phone, {
   message: "Either email or phone is required",
 }).refine((data) => data.accountType === "business" || !data.businessType, {
@@ -16,9 +21,9 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().email().optional(),
-  phone: z.string().optional(),
-  password: z.string().min(1),
+  email: z.string().trim().max(254).email().optional(),
+  phone: optionalPhoneNumberSchema,
+  password: z.string().min(1).max(1024),
 }).refine((data) => data.email || data.phone, {
   message: "Either email or phone is required",
 });

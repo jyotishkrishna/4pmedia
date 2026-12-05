@@ -1,5 +1,5 @@
 // backend/src/db/users.repo.js
-import { query } from "../config/db.js";
+import { query, withTransaction } from "../config/db.js";
 
 export async function findByEmail(email) {
   const { rows } = await query("SELECT * FROM users WHERE email = $1", [email]);
@@ -31,6 +31,28 @@ export async function createUser({ accountType, businessType, email, phone, pass
     ]
   );
   return rows[0];
+}
+
+/** Creates a staff account and its first role atomically. */
+export async function createStaffUserWithRole({ email, passwordHash, fullName, roleKey }) {
+  return withTransaction(async (client) => {
+    const { rows } = await client.query(
+      `INSERT INTO users (account_type, email, password_hash, full_name)
+       VALUES ('staff', $1, $2, $3)
+       RETURNING *`,
+      [email, passwordHash, fullName],
+    );
+    const role = await client.query(
+      `INSERT INTO user_roles (user_id, role_id)
+       SELECT $1, id FROM roles WHERE key = $2
+       RETURNING user_id`,
+      [rows[0].id, roleKey],
+    );
+    if (!role.rowCount) {
+      throw Object.assign(new Error("Unknown staff role"), { status: 400 });
+    }
+    return rows[0];
+  });
 }
 
 export async function listUsers({ category, status, search, page, limit }) {
@@ -123,22 +145,26 @@ export async function updateBusinessType(userId, businessType) {
 }
 
 export async function isLastActiveSuperAdmin(userId) {
+  // True only when this user is an *active* Super Admin and no other active
+  // Super Admin exists. (Counting the target itself wrongly blocked removing
+  // the role from an inactive Super Admin while one active admin remained.)
   const { rows } = await query(
     `SELECT
        EXISTS (
-         SELECT 1 FROM user_roles ur
-         JOIN roles r ON r.id = ur.role_id
-         WHERE ur.user_id = $1 AND r.key = 'super_admin'
-       ) AS is_super_admin,
-       (
-         SELECT COUNT(*)::int FROM users u
+         SELECT 1 FROM users u
          JOIN user_roles ur ON ur.user_id = u.id
          JOIN roles r ON r.id = ur.role_id
-         WHERE u.is_active = TRUE AND r.key = 'super_admin'
-       ) AS active_super_admin_count`,
+         WHERE u.id = $1 AND u.is_active = TRUE AND r.key = 'super_admin'
+       ) AS is_active_super_admin,
+       (
+         SELECT COUNT(DISTINCT u.id)::int FROM users u
+         JOIN user_roles ur ON ur.user_id = u.id
+         JOIN roles r ON r.id = ur.role_id
+         WHERE u.is_active = TRUE AND r.key = 'super_admin' AND u.id <> $1
+       ) AS other_active_super_admin_count`,
     [userId]
   );
-  return rows[0].is_super_admin && rows[0].active_super_admin_count <= 1;
+  return rows[0].is_active_super_admin && rows[0].other_active_super_admin_count === 0;
 }
 
 /** Roles (keys) assigned to a staff user, e.g. ['editor', 'research_editor']. */
@@ -189,6 +215,12 @@ export async function getPermissionsForUser(userId) {
      WHERE ur.user_id = $1`,
     [userId]
   );
+  return rows.map((r) => r.key);
+}
+
+/** Every permission key that exists (Super Admins effectively hold all of them). */
+export async function listAllPermissionKeys() {
+  const { rows } = await query("SELECT key FROM permissions ORDER BY key");
   return rows.map((r) => r.key);
 }
 

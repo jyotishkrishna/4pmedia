@@ -19,3 +19,24 @@ export async function searchContent(filters) {
     },
   };
 }
+
+/**
+ * One public news story by id. Only published news whose publication time has
+ * been reached is returned; drafts, scheduled, rejected and business articles
+ * resolve to null so the controller answers 404 without revealing they exist.
+ */
+export const publishedNewsQuery = `
+  SELECT articles.id, articles.title, articles.summary, articles.body, articles.category,
+         articles.image_url,
+         articles.published_at
+  FROM articles
+  WHERE articles.id = $1
+    AND articles.content_type = 'news'
+    AND articles.status = 'published'
+    AND (articles.published_at IS NULL OR articles.published_at <= now())
+    AND (articles.scheduled_at IS NULL OR articles.scheduled_at <= now())`;
+
+export async function getPublishedNews(id) {
+  const { rows } = await query(publishedNewsQuery, [id]);
+  return rows[0] || null;
+}

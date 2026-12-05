@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phoneNumberSchema } from "./phone.validators.js";
 
 export const eventSchema = z.object({
   visitor_id: z.string().uuid(),
@@ -10,14 +11,15 @@ export const eventSchema = z.object({
   ]),
   target_type: z.enum(["news", "business", "job", "marketplace", "ad", "premium", "contact", "website", "other"]).default("other"),
   target_id: z.string().uuid().optional().nullable(),
-  page_path: z.string().trim().max(300).default("/"),
+  // Path only: query strings/fragments can carry emails, tokens or reference codes.
+  page_path: z.string().trim().max(300).default("/").transform((value) => value.split(/[?#]/u)[0] || "/"),
 }).strict();
 
 export const visitorProfileSchema = z.object({
   visitor_id: z.string().uuid().optional().nullable(),
   name: z.string().trim().min(2).max(200),
   email: z.string().trim().email().max(254),
-  phone: z.string().trim().min(7).max(20),
+  phone: phoneNumberSchema,
   interest: z.enum(["news", "business", "research", "jobs", "marketplace", "digital_media", "other"]),
   consent: z.literal("true"),
   behavior_tracking_consent: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),

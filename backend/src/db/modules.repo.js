@@ -1,7 +1,32 @@
 import { randomBytes } from "node:crypto";
 import { query, withTransaction } from "../config/db.js";
 
-export async function listJobs({ q, category, location, employmentType, experience, page, limit, sort }) {
+// Premium-only profile fields are public only while the premium period is
+// running (mirrors search/searchQueries.js); an expired or unpaid listing is
+// shown as a free listing even before the expiry sweep clears its flags.
+const PREMIUM_ACTIVE = "(is_premium_listing AND (premium_expires_at IS NULL OR premium_expires_at > now()))";
+const PUBLIC_DIRECTORY_COLUMNS = `id::text, reference_code, business_name AS title,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN tagline END AS tagline, description,
+  category, city, province, phone,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN secondary_phone END AS secondary_phone, email, website,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN physical_address END AS physical_address,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN working_hours END AS working_hours,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN established_year END AS established_year,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN highlights ELSE '[]'::jsonb END AS highlights,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN logo_url END AS logo_url,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN cover_image_url END AS cover_image_url,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN gallery_images ELSE '[]'::jsonb END AS gallery_images,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN promotional_video_url END AS promotional_video_url,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN products_services ELSE '[]'::jsonb END AS products_services,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN social_links ELSE '{}'::jsonb END AS social_links,
+  (is_featured AND (premium_expires_at IS NULL OR premium_expires_at > now())) AS is_featured,
+  published_at, ${PREMIUM_ACTIVE} AS is_premium_listing,
+  CASE WHEN ${PREMIUM_ACTIVE} THEN premium_expires_at END AS premium_expires_at`;
+const ACTIVE_FEATURED = "(is_featured AND (premium_expires_at IS NULL OR premium_expires_at > now()))";
+
+export async function listJobs({
+  q, category, location, employmentType, experience, minSalary, maxSalary, salary, page, limit, sort,
+}) {
   const values = [];
   const conditions = ["status = 'published'", "(closes_at IS NULL OR closes_at >= CURRENT_DATE)"];
   const add = (value) => {
@@ -13,25 +38,47 @@ export async function listJobs({ q, category, location, employmentType, experien
   if (location) conditions.push(`(lower(location) LIKE lower(${add(`%${location}%`)}) OR lower(province) LIKE lower(${add(`%${location}%`)}) OR lower(district) LIKE lower(${add(`%${location}%`)}) )`);
   if (employmentType) conditions.push(`lower(employment_type) = lower(${add(employmentType)})`);
   if (experience) conditions.push(`lower(experience_level) = lower(${add(experience)})`);
-  const where = `WHERE ${conditions.join(" AND ")}`;
-  const countParams = values;
-  const count = await query(`SELECT COUNT(*)::int AS total FROM job_posts ${where}`, countParams);
+  if (salary === "negotiable") conditions.push("salary_negotiable = TRUE");
+  if (minSalary !== undefined) conditions.push(`COALESCE(salary_max, salary_min) >= ${add(minSalary)}`);
+  if (maxSalary !== undefined) conditions.push(`salary_min <= ${add(maxSalary)}`);
   const order = sort === "deadline"
     ? "closes_at ASC NULLS LAST"
     : "is_featured DESC, published_at DESC NULLS LAST";
-  values.push(limit, (page - 1) * limit);
-  const rows = await query(
-    `SELECT id::text, title, company_name, description, requirements, category,
+  return paginatedList({
+    table: "job_posts",
+    columns: `id::text, title, company_name, description, requirements, category,
             subcategory, location, province, district, employment_type, experience_level,
             salary_min, salary_max, salary_negotiable, salary_text, vacancies,
             responsibilities, benefits, application_url, application_instructions,
-            closes_at, is_featured, published_at, view_count
-     FROM job_posts ${where}
-     ORDER BY ${order}
-     LIMIT $${values.length - 1} OFFSET $${values.length}`,
+            closes_at, is_featured, published_at, view_count`,
+    conditions,
     values,
-  );
-  return { items: rows.rows, pagination: { page, limit, total: count.rows[0].total, pages: Math.ceil(count.rows[0].total / limit) } };
+    order,
+    page,
+    limit,
+  });
+}
+
+/**
+ * Shared public list query: runs the page and its total count in parallel
+ * (they are independent) and returns the common { items, pagination } shape.
+ * `conditions`/`order`/`columns` are server-built SQL; user input is only in `values`.
+ */
+async function paginatedList({ table, columns, conditions, values, order, page, limit }) {
+  const where = `WHERE ${conditions.join(" AND ")}`;
+  const pageValues = [...values, limit, (page - 1) * limit];
+  const [count, rows] = await Promise.all([
+    query(`SELECT COUNT(*)::int AS total FROM ${table} ${where}`, values),
+    query(
+      `SELECT ${columns}
+       FROM ${table} ${where}
+       ORDER BY ${order}
+       LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+      pageValues,
+    ),
+  ]);
+  const total = count.rows[0].total;
+  return { items: rows.rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 }
 
 export async function getJob(id) {
@@ -49,11 +96,17 @@ export async function getJob(id) {
   return result.rows[0] || null;
 }
 
+/** Saves a published job; returns null when no such public job exists. Idempotent. */
 export async function saveJob(userId, jobId) {
   const result = await query(
-    `INSERT INTO saved_jobs (user_id, job_id)
-     VALUES ($1, $2) ON CONFLICT DO NOTHING
-     RETURNING job_id`,
+    `WITH job AS (SELECT id FROM job_posts WHERE id = $2 AND status = 'published'),
+     inserted AS (
+       INSERT INTO saved_jobs (user_id, job_id)
+       SELECT $1::uuid, id FROM job
+       ON CONFLICT DO NOTHING
+       RETURNING job_id
+     )
+     SELECT id AS job_id FROM job`,
     [userId, jobId],
   );
   return result.rows[0] || null;
@@ -70,7 +123,8 @@ export async function listSavedJobs(userId) {
      FROM saved_jobs s
      JOIN job_posts j ON j.id = s.job_id
      WHERE s.user_id = $1
-     ORDER BY s.created_at DESC`,
+     ORDER BY s.created_at DESC
+     LIMIT 500`,
     [userId],
   );
   return result.rows;
@@ -210,6 +264,40 @@ export async function listOwnerJobs(ownerUserId) {
   return result.rows;
 }
 
+/**
+ * Owner edit of a job/listing. Column names come only from the `allowed`
+ * whitelist. Edits to a live post send it back to moderation so approved
+ * content cannot be swapped for unreviewed content.
+ */
+async function updateOwnedRecord(table, allowed, ownerUserId, id, payload, extraAssignments = []) {
+  const columns = Object.keys(payload).filter((key) => allowed.includes(key));
+  if (!columns.length) return null;
+  const values = [];
+  const assignments = columns.map((column) => {
+    values.push(payload[column] ?? null);
+    return `${column} = $${values.length}`;
+  });
+  values.push(ownerUserId, id);
+  try {
+    const result = await query(
+      `UPDATE ${table}
+       SET ${[...assignments, ...extraAssignments].join(", ")},
+           status = CASE WHEN status = 'published' THEN 'pending' ELSE status END,
+           updated_at = now()
+       WHERE owner_user_id = $${values.length - 1} AND id = $${values.length}
+       RETURNING *`,
+      values,
+    );
+    return result.rows[0] || null;
+  } catch (error) {
+    // e.g. salary_min raised above the stored salary_max.
+    if (error.code === "23514") {
+      throw Object.assign(new Error("The updated values conflict with the existing record"), { status: 400 });
+    }
+    throw error;
+  }
+}
+
 export async function updateOwnerJob(ownerUserId, jobId, payload) {
   const allowed = [
     "title", "category", "subcategory", "location", "province", "district",
@@ -218,22 +306,10 @@ export async function updateOwnerJob(ownerUserId, jobId, payload) {
     "requirements", "benefits", "application_url", "application_instructions",
     "closes_at",
   ];
-  const columns = Object.keys(payload).filter((key) => allowed.includes(key));
-  if (!columns.length) return null;
-  const assignments = [];
-  const values = [];
-  columns.forEach((column) => {
-    values.push(payload[column]);
-    assignments.push(`${column} = $${values.length}`);
-  });
-  values.push(ownerUserId, jobId);
-  const result = await query(
-    `UPDATE job_posts SET ${assignments.join(", ")}, updated_at = now()
-     WHERE owner_user_id = $${values.length - 1} AND id = $${values.length}
-     RETURNING *`,
-    values,
-  );
-  return result.rows[0] || null;
+  const extra = payload.salary_negotiable === undefined
+    ? []
+    : [`salary_text = ${payload.salary_negotiable ? "'Negotiable'" : "NULL"}`];
+  return updateOwnedRecord("job_posts", allowed, ownerUserId, jobId, payload, extra);
 }
 
 export async function listMarketplaceCategories() {
@@ -259,42 +335,44 @@ export async function listListings({ q, category, location, condition, minPrice,
   if (condition) conditions.push(`lower(condition) = lower(${add(condition)})`);
   if (minPrice !== undefined) conditions.push(`price >= ${add(minPrice)}`);
   if (maxPrice !== undefined) conditions.push(`price <= ${add(maxPrice)}`);
-  const where = `WHERE ${conditions.join(" AND ")}`;
-  const count = await query(`SELECT COUNT(*)::int AS total FROM marketplace_listings ${where}`, values);
   const order = sort === "price_low"
     ? "price ASC NULLS LAST"
     : sort === "price_high"
       ? "price DESC NULLS LAST"
       : "is_featured DESC, published_at DESC NULLS LAST";
-  values.push(limit, (page - 1) * limit);
-  const rows = await query(
-    `SELECT id::text, title, description, category, subcategory, condition, price,
+  return paginatedList({
+    table: "marketplace_listings",
+    columns: `id::text, title, description, category, subcategory, condition, price,
             price_negotiable, location, province, district, brand, specifications,
-            seller_name, published_at, expires_at, is_featured, view_count
-     FROM marketplace_listings ${where}
-     ORDER BY ${order}
-     LIMIT $${values.length - 1} OFFSET $${values.length}`,
+            seller_name, published_at, expires_at, is_featured, view_count`,
+    conditions,
     values,
-  );
-  return { items: rows.rows, pagination: { page, limit, total: count.rows[0].total, pages: Math.ceil(count.rows[0].total / limit) } };
+    order,
+    page,
+    limit,
+  });
 }
 
 export async function getListing(id) {
-  const result = await query(
-    `UPDATE marketplace_listings SET view_count = view_count + 1
-     WHERE id = $1 AND status = 'published'
-     RETURNING id::text, title, description, category, subcategory, condition,
-               price, price_negotiable, location, province, district, brand,
-               specifications, seller_name, seller_phone, whatsapp,
-               published_at, expires_at, is_featured, view_count, owner_user_id`,
-    [id],
-  );
+  // Same visibility rule as the public list: expired listings are not public.
+  const [result, images] = await Promise.all([
+    query(
+      `UPDATE marketplace_listings SET view_count = view_count + 1
+       WHERE id = $1 AND status = 'published'
+         AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
+       RETURNING id::text, title, description, category, subcategory, condition,
+                 price, price_negotiable, location, province, district, brand,
+                 specifications, seller_name, seller_phone, whatsapp,
+                 published_at, expires_at, is_featured, view_count, owner_user_id`,
+      [id],
+    ),
+    query(
+      `SELECT id::text, file_id::text, public_url, sort_order
+       FROM listing_images WHERE listing_id = $1 ORDER BY sort_order, created_at`,
+      [id],
+    ),
+  ]);
   if (!result.rows[0]) return null;
-  const images = await query(
-    `SELECT id::text, file_id::text, public_url, sort_order
-     FROM listing_images WHERE listing_id = $1 ORDER BY sort_order, created_at`,
-    [id],
-  );
   return { ...result.rows[0], images: images.rows };
 }
 
@@ -337,22 +415,10 @@ export async function updateOwnerListing(ownerUserId, listingId, payload) {
     "price_negotiable", "location", "province", "district", "brand",
     "specifications", "seller_name", "seller_phone", "whatsapp",
   ];
-  const columns = Object.keys(payload).filter((key) => allowed.includes(key));
-  if (!columns.length) return null;
-  const assignments = [];
-  const values = [];
-  columns.forEach((column) => {
-    values.push(payload[column]);
-    assignments.push(`${column} = $${values.length}`);
-  });
-  values.push(ownerUserId, listingId);
-  const result = await query(
-    `UPDATE marketplace_listings SET ${assignments.join(", ")}, updated_at = now()
-     WHERE owner_user_id = $${values.length - 1} AND id = $${values.length}
-     RETURNING *`,
-    values,
-  );
-  return result.rows[0] || null;
+  const record = payload.specifications === undefined
+    ? payload
+    : { ...payload, specifications: JSON.stringify(payload.specifications) };
+  return updateOwnedRecord("marketplace_listings", allowed, ownerUserId, listingId, record);
 }
 
 export async function deactivateOwnerListing(ownerUserId, listingId) {
@@ -376,67 +442,54 @@ export async function listDirectory({ q, category, location, province, featured,
   if (category) conditions.push(`lower(category) = lower(${add(category)})`);
   if (location) conditions.push(`(lower(city) LIKE lower(${add(`%${location}%`)}) OR lower(province) LIKE lower(${add(`%${location}%`)}) OR lower(physical_address) LIKE lower(${add(`%${location}%`)}) )`);
   if (province) conditions.push(`lower(province) = lower(${add(province)})`);
-  if (featured) conditions.push("(is_featured = TRUE AND (premium_expires_at IS NULL OR premium_expires_at > now()))");
-  const where = `WHERE ${conditions.join(" AND ")}`;
-  const count = await query(`SELECT COUNT(*)::int AS total FROM directory_listings ${where}`, values);
+  if (featured) conditions.push(ACTIVE_FEATURED);
   const order = sort === "name"
     ? "business_name ASC"
     : sort === "oldest"
       ? "published_at ASC NULLS LAST"
-      : "is_featured DESC, published_at DESC NULLS LAST";
-  values.push(limit, (page - 1) * limit);
-  const rows = await query(
-    `SELECT id::text, reference_code, business_name AS title, tagline, description,
-            category, city, province, phone, secondary_phone, email, website,
-            physical_address, working_hours, established_year, highlights,
-            logo_url, cover_image_url, gallery_images, promotional_video_url,
-            products_services, social_links, is_featured, published_at,
-            is_premium_listing, premium_expires_at, profile_views, enquiry_count
-     FROM directory_listings ${where}
-     ORDER BY ${order}
-     LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      : `${ACTIVE_FEATURED} DESC, published_at DESC NULLS LAST`;
+  return paginatedList({
+    table: "directory_listings",
+    columns: `${PUBLIC_DIRECTORY_COLUMNS}, profile_views, enquiry_count`,
+    conditions,
     values,
-  );
-  return {
-    items: rows.rows,
-    pagination: {
-      page,
-      limit,
-      total: count.rows[0].total,
-      pages: Math.ceil(count.rows[0].total / limit),
-    },
-  };
+    order,
+    page,
+    limit,
+  });
 }
 
 export async function getDirectoryListing(id) {
   const result = await query(
     `UPDATE directory_listings SET profile_views = profile_views + 1
      WHERE id = $1 AND status = 'published'
-     RETURNING id::text, reference_code, business_name AS title, tagline, description,
-               category, city, province, phone, secondary_phone, email, website,
-               physical_address, working_hours, established_year, highlights,
-               logo_url, cover_image_url, gallery_images, promotional_video_url,
-               products_services, social_links, is_featured, published_at,
-               is_premium_listing, premium_expires_at`,
+     RETURNING ${PUBLIC_DIRECTORY_COLUMNS}`,
     [id],
   );
   return result.rows[0] || null;
 }
 
+/** Returns null when the listing is not public; otherwise toggles atomically. */
 export async function toggleFavorite(userId, listingId) {
-  const existing = await query(
-    "SELECT 1 FROM listing_favorites WHERE user_id = $1 AND listing_id = $2",
+  const removed = await query(
+    "DELETE FROM listing_favorites WHERE user_id = $1 AND listing_id = $2 RETURNING listing_id",
     [userId, listingId],
   );
-  if (existing.rows[0]) {
-    await query("DELETE FROM listing_favorites WHERE user_id = $1 AND listing_id = $2", [userId, listingId]);
-    return { saved: false };
-  }
-  await query(
-    "INSERT INTO listing_favorites (user_id, listing_id) VALUES ($1,$2)",
+  if (removed.rows[0]) return { saved: false };
+  const inserted = await query(
+    `INSERT INTO listing_favorites (user_id, listing_id)
+     SELECT $1::uuid, id FROM marketplace_listings WHERE id = $2 AND status = 'published'
+     ON CONFLICT DO NOTHING
+     RETURNING listing_id`,
     [userId, listingId],
   );
-  return { saved: true };
+  if (inserted.rows[0]) return { saved: true };
+  const listing = await query(
+    "SELECT 1 FROM marketplace_listings WHERE id = $1 AND status = 'published'",
+    [listingId],
+  );
+  // A concurrent request already inserted the favourite.
+  return listing.rows[0] ? { saved: true } : null;
 }
 
 export async function listFavorites(userId) {
@@ -446,7 +499,8 @@ export async function listFavorites(userId) {
      FROM listing_favorites f
      JOIN marketplace_listings l ON l.id = f.listing_id
      WHERE f.user_id = $1
-     ORDER BY f.created_at DESC`,
+     ORDER BY f.created_at DESC
+     LIMIT 500`,
     [userId],
   );
   return result.rows;
@@ -457,7 +511,9 @@ export async function createInquiry({ listingId, buyerUserId, payload }) {
   const result = await query(
     `INSERT INTO listing_inquiries
        (reference_code, listing_id, buyer_user_id, name, email, phone, message)
-     VALUES ($1,$2,$3,$4,$5,$6,$7)
+     SELECT $1::text, id, $3::uuid, $4::text, $5::text, $6::text, $7::text
+     FROM marketplace_listings
+     WHERE id = $2 AND status = 'published'
      RETURNING id::text, reference_code, status, created_at`,
     [
       referenceCode,
@@ -469,16 +525,19 @@ export async function createInquiry({ listingId, buyerUserId, payload }) {
       payload.message,
     ],
   );
-  return result.rows[0];
+  // null: the listing is not public, so it cannot receive buyer enquiries.
+  return result.rows[0] || null;
 }
 
 export async function createReport({ listingId, reporterUserId, payload }) {
   const result = await query(
     `INSERT INTO listing_reports
        (listing_id, reporter_user_id, reason, details)
-     VALUES ($1,$2,$3,$4)
+     SELECT id, $2::uuid, $3::text, $4::text
+     FROM marketplace_listings
+     WHERE id = $1 AND status IN ('published', 'sold')
      RETURNING id::text, status, created_at`,
     [listingId, reporterUserId || null, payload.reason, payload.details || null],
   );
-  return result.rows[0];
+  return result.rows[0] || null;
 }

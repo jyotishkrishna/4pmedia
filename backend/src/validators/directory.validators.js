@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalPhoneNumberSchema, phoneNumberSchema } from "./phone.validators.js";
 
 const optionalText = (max) => z.string().trim().max(max).optional().default("");
 const optionalUrl = z.preprocess(
@@ -8,7 +9,7 @@ const optionalUrl = z.preprocess(
 const httpUrl = optionalUrl.refine((value) => !value || /^https?:\/\//i.test(value), {
   message: "URL must use HTTP or HTTPS",
 });
-const phone = z.string().trim().min(7).max(30);
+const phone = phoneNumberSchema;
 
 /**
  * Free → Premium upgrade (or renewal) for an existing listing.
@@ -35,7 +36,7 @@ export const premiumDirectorySchema = z.object({
     z.coerce.number().int().min(1800).max(new Date().getFullYear()).optional(),
   ),
   phone,
-  secondary_phone: optionalText(30),
+  secondary_phone: optionalPhoneNumberSchema,
   email: z.string().trim().email().max(254),
   website: httpUrl,
   physical_address: z.string().trim().min(5).max(500),
@@ -49,7 +50,7 @@ export const premiumDirectorySchema = z.object({
   instagram_url: httpUrl,
   linkedin_url: httpUrl,
   tiktok_url: httpUrl,
-  whatsapp: optionalText(30),
+  whatsapp: optionalPhoneNumberSchema,
   contact_person: z.string().trim().min(2).max(200),
   products_services_json: z.string().max(30000),
   consent: z.literal("true"),

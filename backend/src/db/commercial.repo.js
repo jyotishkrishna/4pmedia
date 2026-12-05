@@ -1,4 +1,6 @@
 import { query, withTransaction } from "../config/db.js";
+import { premiumDirectoryFee } from "../config/env.js";
+import { assertNoOverlap, hasOverlappingBooking } from "./ads.repo.js";
 
 const listTables = Object.freeze({
   payments: {
@@ -28,18 +30,9 @@ const listTables = Object.freeze({
 export async function listRecords(type, { status, transaction_type, page, limit }) {
   const config = listTables[type];
   if (!config) throw Object.assign(new Error("Unknown record type"), { status: 404 });
-  if (type === "ads") {
-    await query(
-      `UPDATE ad_campaigns SET status = 'expired'
-       WHERE status IN ('active', 'pending') AND end_date < CURRENT_DATE`,
-    );
-  }
-  if (type === "subscriptions") {
-    await query(
-      `UPDATE premium_subscriptions SET status = 'expired'
-       WHERE status = 'active' AND expires_at <= now()`,
-    );
-  }
+  // Expiry is applied by the background jobs (adCampaigns.service every 30s,
+  // premiumExpiry.service every 60s); listing pages no longer issue table-wide
+  // UPDATEs on every read.
   const filters = [];
   const values = [];
   if (status) {
@@ -51,17 +44,16 @@ export async function listRecords(type, { status, transaction_type, page, limit 
     filters.push(`${config.extraFilter} = $${values.length}`);
   }
   const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
-  const count = await query(
-    `SELECT COUNT(*)::int AS total FROM ${config.table} ${where}`,
-    values,
-  );
-  values.push(limit, (page - 1) * limit);
-  const result = await query(
-    `SELECT ${config.select || "*"} FROM ${config.table} ${where}
-     ORDER BY created_at DESC, id DESC
-     LIMIT $${values.length - 1} OFFSET $${values.length}`,
-    values,
-  );
+  const pageValues = [...values, limit, (page - 1) * limit];
+  const [count, result] = await Promise.all([
+    query(`SELECT COUNT(*)::int AS total FROM ${config.table} ${where}`, values),
+    query(
+      `SELECT ${config.select || "*"} FROM ${config.table} ${where}
+       ORDER BY created_at DESC, id DESC
+       LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+      pageValues,
+    ),
+  ]);
   return {
     items: result.rows,
     pagination: { page, limit, total: count.rows[0].total, pages: Math.ceil(count.rows[0].total / limit) },
@@ -69,20 +61,59 @@ export async function listRecords(type, { status, transaction_type, page, limit 
 }
 
 export async function createPayment(data) {
-  const columns = Object.keys(data);
-  const values = columns.map((key) => data[key] ?? null);
-  const placeholders = columns.map((_, index) => `$${index + 1}`);
-  const { rows } = await query(
-    `INSERT INTO payment_transactions (${columns.join(", ")})
-     VALUES (${placeholders.join(", ")}) RETURNING *`,
-    values,
-  );
-  return rows[0];
+  return withTransaction(async (client) => {
+    const columns = Object.keys(data);
+    const values = columns.map((key) => data[key] ?? null);
+    const placeholders = columns.map((_, index) => `$${index + 1}`);
+    const { rows } = await client.query(
+      `INSERT INTO payment_transactions (${columns.join(", ")})
+       VALUES (${placeholders.join(", ")}) RETURNING *`,
+      values,
+    );
+    // A payment recorded directly as successful must have the same effect as
+    // confirming a pending one; otherwise the subscription stays unpaid.
+    if (rows[0].status === "success") await activateSubscription(client, rows[0]);
+    return rows[0];
+  });
+}
+
+function toCents(value) {
+  return Math.round(Number(value) * 100);
 }
 
 export async function findPayment(id, executor = { query }) {
   const result = await executor.query("SELECT * FROM payment_transactions WHERE id = $1", [id]);
   return result.rows[0] || null;
+}
+
+export async function findPaymentByRef(paymentRef, executor = { query }) {
+  const result = await executor.query(
+    "SELECT * FROM payment_transactions WHERE payment_ref = $1",
+    [paymentRef],
+  );
+  return result.rows[0] || null;
+}
+
+/**
+ * Public, non-personal payment status for the payment-result page: no names,
+ * emails, gateway payloads or internal IDs. `purpose` is "directory" for
+ * premium directory listings, "ad" for advertising, else the stored purpose.
+ */
+export async function findPublicPaymentStatus(paymentRef, executor = { query }) {
+  const result = await executor.query(
+    `SELECT p.payment_ref, p.status, p.amount::float8 AS amount, p.currency,
+            CASE
+              WHEN p.directory_listing_id IS NOT NULL THEN 'directory'
+              WHEN p.purpose = 'advertising'
+                OR EXISTS (SELECT 1 FROM ad_campaigns WHERE ad_campaigns.payment_id = p.id) THEN 'ad'
+              ELSE p.purpose
+            END AS purpose
+     FROM payment_transactions p
+     WHERE p.payment_ref = $1`,
+    [paymentRef],
+  );
+  const row = result.rows[0];
+  return row ? { payment_ref: row.payment_ref, status: row.status, amount: row.amount, currency: row.currency || "NPR", purpose: row.purpose } : null;
 }
 
 export async function findPaymentByGatewayReference(gatewayReference, executor = { query }) {
@@ -96,7 +127,9 @@ export async function findPaymentByGatewayReference(gatewayReference, executor =
 async function activateSubscription(client, payment) {
   if (!payment.subscription_id) return;
   const { rows } = await client.query(
-    "SELECT renewal_period, duration_months FROM premium_subscriptions WHERE id = $1 FOR UPDATE",
+    `SELECT renewal_period, duration_months,
+            (status = 'active' AND expires_at > now()) AS currently_active
+     FROM premium_subscriptions WHERE id = $1 FOR UPDATE`,
     [payment.subscription_id],
   );
   if (!rows[0]) return;
@@ -105,7 +138,9 @@ async function activateSubscription(client, payment) {
     quarterly: 3,
     yearly: 12,
   }[rows[0].renewal_period] || null;
-  if (payment.transaction_type === "renewal") {
+  // A further payment against a subscription that is still running extends it
+  // from its current expiry instead of silently shortening the paid period.
+  if (payment.transaction_type === "renewal" || rows[0].currently_active) {
     await client.query(
       `UPDATE premium_subscriptions
        SET status = 'active',
@@ -158,29 +193,29 @@ async function activateSubscription(client, payment) {
   }
 }
 
-async function activateAdCampaign(client, paymentId) {
+async function activateAdCampaign(client, paymentId, { paymentJustSettled = false } = {}) {
   const campaignResult = await client.query(
-    `SELECT id, ad_space, start_date, end_date, status
+    `SELECT id, ad_space, start_date, end_date, status, end_date < CURRENT_DATE AS ended
      FROM ad_campaigns WHERE payment_id = $1 FOR UPDATE`,
     [paymentId],
   );
   const campaign = campaignResult.rows[0];
-  if (!campaign || !["pending", "active"].includes(campaign.status)) return;
+  if (!campaign) return;
+  // A booking released as abandoned (status 'inactive') while the advertiser
+  // was still at the gateway must be reclaimed once the money arrives, or the
+  // advertiser pays for a campaign that never runs.
+  const reclaim = paymentJustSettled && campaign.status === "inactive" && !campaign.ended;
+  if (!reclaim && !["pending", "active"].includes(campaign.status)) return;
   await client.query(
     "SELECT placement_key FROM ad_spaces WHERE placement_key = $1 FOR UPDATE",
     [campaign.ad_space],
   );
-  const overlap = await client.query(
-    `SELECT id FROM ad_campaigns
-     WHERE ad_space = $1
-       AND EXISTS (SELECT 1 FROM ad_spaces WHERE placement_key = $1 AND exclusive_booking = TRUE)
-       AND status IN ('pending', 'active')
-       AND daterange(start_date, end_date, '[]') && daterange($2::date, $3::date, '[]')
-       AND id <> $4
-     LIMIT 1`,
-    [campaign.ad_space, campaign.start_date, campaign.end_date, campaign.id],
-  );
-  if (overlap.rows[0]) return;
+  if (await hasOverlappingBooking(client, campaign.ad_space, campaign.start_date, campaign.end_date, campaign.id)) {
+    return;
+  }
+  if (reclaim) {
+    await client.query("UPDATE ad_campaigns SET status = 'pending' WHERE id = $1", [campaign.id]);
+  }
   await client.query(
     `UPDATE ad_campaigns
      SET status = CASE
@@ -210,6 +245,19 @@ export async function updatePayment(id, patch) {
       && (!Number.isFinite(Number(patch.amount)) || Number(patch.amount) <= 0)) {
       throw Object.assign(new Error("Enter the verified wallet payment amount before confirming this premium listing payment"), { status: 400 });
     }
+    // A premium listing payment may only be confirmed when it covers the full fee.
+    const premiumFee = premiumDirectoryFee();
+    if (current.directory_listing_id && current.status !== "success" && patch.status === "success"
+      && premiumFee > 0 && toCents(patch.amount ?? current.amount) < toCents(premiumFee)) {
+      throw Object.assign(
+        new Error(`The verified amount is less than the premium listing fee (NPR ${premiumFee}). Confirm only a full payment.`),
+        { status: 400 },
+      );
+    }
+    if (patch.amount !== undefined && ["success", "refunded"].includes(current.status)
+      && toCents(patch.amount) !== toCents(current.amount)) {
+      throw Object.assign(new Error("The amount of a settled payment cannot be changed; record a refund instead"), { status: 409 });
+    }
     const entries = Object.entries(patch);
     if (!entries.length) return current;
     const assignments = entries.map(([key], index) => `${key} = $${index + 1}`);
@@ -226,7 +274,7 @@ export async function updatePayment(id, patch) {
     const updated = result.rows[0];
     if (current.status !== "success" && updated.status === "success") {
       await activateSubscription(client, updated);
-      await activateAdCampaign(client, updated.id);
+      await activateAdCampaign(client, updated.id, { paymentJustSettled: true });
     }
     return updated;
   });
@@ -260,7 +308,7 @@ export async function settleGatewayPayment(id, status, gatewayReference, gateway
     const updated = result.rows[0] || current;
     if (current.status !== "success" && updated.status === "success") {
       await activateSubscription(client, updated);
-      await activateAdCampaign(client, updated.id);
+      await activateAdCampaign(client, updated.id, { paymentJustSettled: true });
     }
     return updated;
   });
@@ -283,7 +331,9 @@ export async function createRefund(id, { payment_ref, amount, notes }) {
        WHERE refund_of = $1 AND status <> 'failed'`,
       [id],
     );
-    if (Number(refundedResult.rows[0].refunded) + amount > Number(original.amount)) {
+    // Compare in integer paisa: float sums such as 0.1 + 0.2 never equal 0.3.
+    const refundedCents = toCents(refundedResult.rows[0].refunded) + toCents(amount);
+    if (refundedCents > toCents(original.amount)) {
       throw Object.assign(new Error("Refund amount exceeds the remaining payment balance"), { status: 400 });
     }
     const refundResult = await client.query(
@@ -305,7 +355,7 @@ export async function createRefund(id, { payment_ref, amount, notes }) {
         notes || null,
       ],
     );
-    const fullyRefunded = Number(refundedResult.rows[0].refunded) + amount === Number(original.amount);
+    const fullyRefunded = refundedCents === toCents(original.amount);
     if (fullyRefunded) {
       await client.query("UPDATE payment_transactions SET status = 'refunded' WHERE id = $1", [id]);
     }
@@ -522,18 +572,7 @@ export async function createAd(data) {
       throw Object.assign(new Error("This ad placement is not currently available"), { status: 409 });
     }
     if (["pending", "active"].includes(data.status)) {
-      const overlap = await client.query(
-        `SELECT id FROM ad_campaigns
-         WHERE ad_space = $1
-           AND EXISTS (SELECT 1 FROM ad_spaces WHERE placement_key = $1 AND exclusive_booking = TRUE)
-           AND status IN ('pending', 'active')
-           AND daterange(start_date, end_date, '[]') && daterange($2::date, $3::date, '[]')
-         LIMIT 1`,
-        [data.ad_space, data.start_date, data.end_date],
-      );
-      if (overlap.rows[0]) {
-        throw Object.assign(new Error("The selected placement is already booked for part of these dates"), { status: 409 });
-      }
+      await assertNoOverlap(client, data.ad_space, data.start_date, data.end_date);
     }
     const columns = Object.keys(data);
     const values = columns.map((key) => data[key] ?? null);
@@ -561,9 +600,13 @@ export async function updateAd(id, patch) {
       throw Object.assign(new Error("This ad placement is not currently available"), { status: 409 });
     }
     const endDate = patch.end_date || current.end_date;
-    const normalizedEndDate = endDate instanceof Date ? endDate.toISOString().slice(0, 10) : String(endDate).slice(0, 10);
-    if (patch.status === "active" && normalizedEndDate < new Date().toISOString().slice(0, 10)) {
-      throw Object.assign(new Error("An expired campaign cannot be activated"), { status: 409 });
+    if (patch.status === "active") {
+      // Compare in the database: pg returns DATE columns as local-midnight Date
+      // objects, so toISOString() shifts them a day back east of UTC (Nepal).
+      const ended = await client.query("SELECT $1::date < CURRENT_DATE AS ended", [endDate]);
+      if (ended.rows[0].ended) {
+        throw Object.assign(new Error("An expired campaign cannot be activated"), { status: 409 });
+      }
     }
     if (patch.status === "active" && current.payment_id) {
       const payment = await client.query("SELECT status FROM payment_transactions WHERE id = $1", [current.payment_id]);
@@ -592,19 +635,7 @@ export async function updateAd(id, patch) {
     }
     const startDate = patch.start_date || current.start_date;
     if (["pending", "active"].includes(nextStatus)) {
-      const overlap = await client.query(
-        `SELECT id FROM ad_campaigns
-         WHERE ad_space = $1
-           AND EXISTS (SELECT 1 FROM ad_spaces WHERE placement_key = $1 AND exclusive_booking = TRUE)
-           AND status IN ('pending', 'active')
-           AND daterange(start_date, end_date, '[]') && daterange($2::date, $3::date, '[]')
-           AND id <> $4
-         LIMIT 1`,
-        [placement, startDate, endDate, id],
-      );
-      if (overlap.rows[0]) {
-        throw Object.assign(new Error("The selected placement is already booked for part of these dates"), { status: 409 });
-      }
+      await assertNoOverlap(client, placement, startDate, endDate, id);
     }
     const entries = Object.entries(patch);
     if (!entries.length) return current;

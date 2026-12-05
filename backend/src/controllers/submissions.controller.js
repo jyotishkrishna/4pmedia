@@ -6,6 +6,8 @@ import { withTransaction, query } from "../config/db.js";
 import * as storage from "../services/storage/index.js";
 import { notifyStaff, notifySubmitter } from "../services/notifications.service.js";
 import { recordActivity } from "../services/activityLog.service.js";
+import { businessToday, env } from "../config/env.js";
+import { isEmailConfigured } from "../services/email.service.js";
 import {
   buyRequestSchema,
   jobApplicationSchema,
@@ -81,6 +83,7 @@ const serviceLabels = {
   business_story: "Business Story",
   "4p_tv": "4P TV",
   social_media_promotion: "Social Media Promotion",
+  fact_check: "Fact-Check & Verification",
   research: "Research",
   website_digital_services: "Website/Digital Services",
   brand_solutions: "Brand Solutions",
@@ -111,6 +114,28 @@ async function announceNewSubmission({ type, title, body, entityId, reference, s
   }
 }
 
+/** Insert the metadata row for a private submission attachment and return its id. */
+async function insertPrivateFile(client, savedFile) {
+  if (!savedFile) return null;
+  const fileResult = await client.query(
+    `INSERT INTO files (module, driver, storage_key, public_url, mime_type, size_bytes)
+     VALUES ('submissions', $1, $2, NULL, $3, $4)
+     RETURNING id`,
+    [savedFile.driver, savedFile.storageKey, savedFile.mimeType, savedFile.sizeBytes],
+  );
+  return fileResult.rows[0].id;
+}
+
+/** Remove bytes saved for a submission whose database write failed. */
+async function discardSavedFile(savedFile, label) {
+  if (!savedFile) return;
+  try {
+    await storage.deleteFile(savedFile.storageKey);
+  } catch (cleanupError) {
+    console.error(`[${label}] Uploaded file cleanup failed.`, cleanupError);
+  }
+}
+
 function validationError(res, result) {
   return res.status(400).json({
     error: "Validation failed",
@@ -123,14 +148,14 @@ export async function create(req, res, next) {
   if (!schema) return res.status(404).json({ error: "Unknown submission type" });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
+  // "consent" is a form acknowledgement, not a column on any submission table
+  // (inserting it made every public contact submission fail with a 500).
+  const { consent, ...record } = parsed.data;
+  if (req.params.type === "newsletter") return subscribeNewsletter(record, res, next);
   try {
     const item = req.params.type === "jobs" || req.params.type === "marketplace" || req.params.type === "directory"
-      ? await contentRepo.createContent(
-        req.params.type,
-        Object.fromEntries(Object.entries(parsed.data).filter(([key]) => key !== "consent")),
-        { submissionConsent: parsed.data.consent === "true" },
-      )
-      : await submissionsRepo.createSubmission(req.params.type, parsed.data);
+      ? await contentRepo.createContent(req.params.type, record, { submissionConsent: consent === "true" })
+      : await submissionsRepo.createSubmission(req.params.type, record);
     if (notificationTypes[req.params.type]) {
       await announceNewSubmission({
         type: req.params.type,
@@ -157,6 +182,66 @@ export async function create(req, res, next) {
   }
 }
 
+export const NEWSLETTER_PENDING_RESPONSE = Object.freeze({
+  status: "pending_confirmation",
+  message: "कृपया आफ्नो इमेल जाँच्नुहोस् र सदस्यता पुष्टि गर्न लिङ्क खोल्नुहोस्। / Please check your email and open the link to confirm your subscription.",
+});
+
+export function newsletterConfirmationUrl(token) {
+  const url = new URL(`${env.publicApiBaseUrl.replace(/\/$/, "")}/submissions/newsletter/confirm`);
+  url.searchParams.set("token", token);
+  return url.toString();
+}
+
+/**
+ * Double opt-in subscribe. The response is identical whether the address is
+ * new, pending or already confirmed, so it never reveals list membership.
+ */
+async function subscribeNewsletter(record, res, next) {
+  try {
+    const result = await submissionsRepo.requestNewsletterSubscription(record);
+    if (result.token) {
+      const link = newsletterConfirmationUrl(result.token);
+      if (isEmailConfigured()) {
+        await notifySubmitter({
+          to: record.email,
+          subject: "4P Media: newsletter सदस्यता पुष्टि गर्नुहोस् / Confirm your subscription",
+          text: [
+            `Namaste ${record.name || ""},`.trim(),
+            "",
+            "4P Media newsletter सदस्यता पुष्टि गर्न तलको लिङ्क खोल्नुहोस् (४८ घण्टाभित्र):",
+            "Open the link below within 48 hours to confirm your 4P Media newsletter subscription:",
+            link,
+            "",
+            "तपाईंले यो अनुरोध गर्नुभएको होइन भने यो इमेल बेवास्ता गर्नुहोस्।",
+            "If you did not request this, simply ignore this email.",
+          ].join("\n"),
+        });
+      } else if (!env.isProduction) {
+        console.log(`[4p-backend] SMTP not configured — newsletter confirmation link for ${record.email}: ${link}`);
+      } else {
+        console.warn("[4p-backend] SMTP not configured — newsletter confirmation email could not be sent.");
+      }
+    }
+    res.status(202).json({ ...NEWSLETTER_PENDING_RESPONSE });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/** GET /submissions/newsletter/confirm?token=… — always redirects to the public site. */
+export async function confirmNewsletter(req, res) {
+  const target = new URL("/", env.frontendBaseUrl);
+  try {
+    const confirmed = await submissionsRepo.confirmNewsletterSubscription(req.query.token);
+    target.searchParams.set("newsletter", confirmed ? "confirmed" : "invalid");
+  } catch (error) {
+    console.error("[4p-backend] Newsletter confirmation failed.", error);
+    target.searchParams.set("newsletter", "invalid");
+  }
+  res.redirect(302, target.toString());
+}
+
 export async function createNewsTip(req, res, next) {
   const parsed = newsTipSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
@@ -165,16 +250,7 @@ export async function createNewsTip(req, res, next) {
   try {
     if (req.file) savedFile = await storage.saveFile("submissions", req.file);
     const item = await withTransaction(async (client) => {
-      let attachmentFileId = null;
-      if (savedFile) {
-        const fileResult = await client.query(
-          `INSERT INTO files (module, driver, storage_key, public_url, mime_type, size_bytes)
-           VALUES ('submissions', $1, $2, NULL, $3, $4)
-           RETURNING id`,
-          [savedFile.driver, savedFile.storageKey, savedFile.mimeType, savedFile.sizeBytes],
-        );
-        attachmentFileId = fileResult.rows[0].id;
-      }
+      const attachmentFileId = await insertPrivateFile(client, savedFile);
       const result = await client.query(
         `INSERT INTO contact_messages
            (name, email, phone, subject, message, attachment_file_id, reference_code)
@@ -204,26 +280,19 @@ export async function createNewsTip(req, res, next) {
       message: `समाचार/सुझाव समीक्षा लागि सुरक्षित गरियो। ${trackingNote(item.reference_code)}`,
     });
   } catch (error) {
-    if (savedFile) {
-      try {
-        await storage.deleteFile(savedFile.storageKey);
-      } catch (cleanupError) {
-        console.error("[news-tip] Uploaded file cleanup failed.", cleanupError);
-      }
-    }
+    await discardSavedFile(savedFile, "news-tip");
     next(error);
   }
 }
 
 function hasValidEnquiryAttachment(file) {
-  const buffer = file?.buffer;
-  if (!buffer) return false;
-  if (file.mimetype === "image/jpeg") return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-  if (file.mimetype === "image/png") return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  if (file.mimetype === "image/webp") {
-    return buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
+  // Same MIME allow-list + magic-byte check the storage layer applies on save.
+  try {
+    storage.assertAllowed("submissions", file);
+    return true;
+  } catch {
+    return false;
   }
-  return file.mimetype === "application/pdf" && buffer.subarray(0, 5).toString("ascii") === "%PDF-";
 }
 
 export async function createServiceEnquiry(req, res, next) {
@@ -237,16 +306,7 @@ export async function createServiceEnquiry(req, res, next) {
   try {
     if (req.file) savedFile = await storage.saveFile("submissions", req.file);
     const item = await withTransaction(async (client) => {
-      let attachmentFileId = null;
-      if (savedFile) {
-        const fileResult = await client.query(
-          `INSERT INTO files (module, driver, storage_key, public_url, mime_type, size_bytes)
-           VALUES ('submissions', $1, $2, NULL, $3, $4)
-           RETURNING id`,
-          [savedFile.driver, savedFile.storageKey, savedFile.mimeType, savedFile.sizeBytes],
-        );
-        attachmentFileId = fileResult.rows[0].id;
-      }
+      const attachmentFileId = await insertPrivateFile(client, savedFile);
       const result = await client.query(
         `INSERT INTO contact_messages
            (name, organization, email, phone, subject, message, service_key,
@@ -282,13 +342,7 @@ export async function createServiceEnquiry(req, res, next) {
       message: `तपाईंको सेवा सम्बन्धी enquiry 4P मा पठाइयो। हाम्रो टोलीले follow-up गर्नेछ। ${trackingNote(item.reference_code)}`,
     });
   } catch (error) {
-    if (savedFile) {
-      try {
-        await storage.deleteFile(savedFile.storageKey);
-      } catch (cleanupError) {
-        console.error("[service-enquiry] Uploaded file cleanup failed.", cleanupError);
-      }
-    }
+    await discardSavedFile(savedFile, "service-enquiry");
     next(error);
   }
 }
@@ -310,21 +364,12 @@ export async function createJobApplication(req, res, next) {
     const closesAt = job.closes_at instanceof Date
       ? job.closes_at.toISOString().slice(0, 10)
       : String(job.closes_at || "").slice(0, 10);
-    if (closesAt && closesAt < new Date().toISOString().slice(0, 10)) {
+    if (closesAt && closesAt < businessToday()) {
       return res.status(410).json({ error: "यो पदको आवेदन म्याद सकिएको छ।" });
     }
     if (req.file) savedFile = await storage.saveFile("submissions", req.file);
     const item = await withTransaction(async (client) => {
-      let cvFileId = null;
-      if (savedFile) {
-        const fileResult = await client.query(
-          `INSERT INTO files (module, driver, storage_key, public_url, mime_type, size_bytes)
-           VALUES ('submissions', $1, $2, NULL, $3, $4)
-           RETURNING id`,
-          [savedFile.driver, savedFile.storageKey, savedFile.mimeType, savedFile.sizeBytes],
-        );
-        cvFileId = fileResult.rows[0].id;
-      }
+      const cvFileId = await insertPrivateFile(client, savedFile);
       const result = await client.query(
         `INSERT INTO job_applications
            (reference_code, job_id, job_title, company_name, name, email, phone,
@@ -360,13 +405,7 @@ export async function createJobApplication(req, res, next) {
       message: `आवेदन पठाइयो। ${trackingNote(item.reference_code)}`,
     });
   } catch (error) {
-    if (savedFile) {
-      try {
-        await storage.deleteFile(savedFile.storageKey);
-      } catch (cleanupError) {
-        console.error("[job-application] Uploaded file cleanup failed.", cleanupError);
-      }
-    }
+    await discardSavedFile(savedFile, "job-application");
     next(error);
   }
 }
@@ -429,8 +468,8 @@ export async function list(req, res, next) {
   const parsed = listSchema.safeParse(req.query);
   if (!parsed.success) return validationError(res, parsed);
   if (req.params.type === "newsletter" && parsed.data.status
-    && !["active", "unsubscribed"].includes(parsed.data.status)) {
-    return res.status(400).json({ error: "Newsletter status must be active or unsubscribed" });
+    && !["active", "pending", "unsubscribed"].includes(parsed.data.status)) {
+    return res.status(400).json({ error: "Newsletter status must be active, pending or unsubscribed" });
   }
   try {
     res.json(await submissionsRepo.listSubmissions(req.params.type, parsed.data));
@@ -464,23 +503,25 @@ export async function update(req, res, next) {
       });
     }
     if (parsed.data.status) {
-      await notifyStaff({
-        type: "status_change",
-        title: `${typeLabels[req.params.type] || req.params.type} ${statusLabels[parsed.data.status] || parsed.data.status}: ${item.reference_code}`,
-        body: `${item.name || ""}${item.email ? ` · ${item.email}` : ""}`,
-        entityType: "submission",
-        entityId: item.id,
-        referenceCode: item.reference_code,
-      });
-    }
-    if (parsed.data.status) {
-      await recordActivity(req, {
-        action: "submission.status_change",
-        entityType: "submission",
-        entityId: item.id,
-        summary: `${typeLabels[req.params.type] || req.params.type} ${item.reference_code} → ${parsed.data.status}`,
-        details: parsed.data,
-      });
+      // Both are independent best-effort writes; run them concurrently.
+      const reference = item.reference_code || item.title || item.id;
+      await Promise.all([
+        notifyStaff({
+          type: "status_change",
+          title: `${typeLabels[req.params.type] || req.params.type} ${statusLabels[parsed.data.status] || parsed.data.status}: ${reference}`,
+          body: `${item.name || ""}${item.email ? ` · ${item.email}` : ""}`,
+          entityType: "submission",
+          entityId: item.id,
+          referenceCode: item.reference_code || null,
+        }),
+        recordActivity(req, {
+          action: "submission.status_change",
+          entityType: "submission",
+          entityId: item.id,
+          summary: `${typeLabels[req.params.type] || req.params.type} ${reference} → ${parsed.data.status}`,
+          details: parsed.data,
+        }),
+      ]);
     }
     res.json({ item });
   } catch (error) {

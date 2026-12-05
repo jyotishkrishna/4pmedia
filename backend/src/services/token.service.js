@@ -5,6 +5,9 @@ import { env } from "../config/env.js";
 
 const ACCESS_TTL = "15m";
 const REFRESH_TTL_DAYS = 30;
+// Pin the algorithm on both sign and verify so a token can never choose how it
+// is verified (e.g. "none" or an algorithm-confusion attack).
+const JWT_ALGORITHM = "HS256";
 
 /** Short-lived JWT carried in the Authorization header on every API request. */
 export function signAccessToken(user) {
@@ -17,12 +20,13 @@ export function signAccessToken(user) {
       tokenVersion: user.token_version,
     },
     env.jwtAccessSecret,
-    { expiresIn: ACCESS_TTL }
+    { expiresIn: ACCESS_TTL, algorithm: JWT_ALGORITHM }
   );
 }
 
 export function verifyAccessToken(token) {
-  return jwt.verify(token, env.jwtAccessSecret); // throws if invalid/expired
+  // throws if invalid/expired
+  return jwt.verify(token, env.jwtAccessSecret, { algorithms: [JWT_ALGORITHM] });
 }
 
 /** Opaque refresh token: random bytes, only the SHA-256 hash is stored in `sessions`. */

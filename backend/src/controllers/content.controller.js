@@ -1,9 +1,14 @@
 import { z } from "zod";
 import { query } from "../config/db.js";
 import * as contentRepo from "../db/content.repo.js";
-import { validateContentPayload } from "../validators/content.validators.js";
+import {
+  bulkDeleteNewsSchema,
+  bulkNewsStatusSchema,
+  validateContentPayload,
+} from "../validators/content.validators.js";
 import { recordActivity } from "../services/activityLog.service.js";
 import { notifySubmitter } from "../services/notifications.service.js";
+import { cleanupOrphanedArticleFiles } from "../services/scheduledPublishing.service.js";
 
 const idSchema = z.string().uuid();
 const listSchema = z.object({
@@ -123,6 +128,44 @@ export async function remove(req, res, next) {
       summary: `Deleted ${req.params.type} "${item.title || item.id}"`,
     });
     res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function removeBulkNews(req, res, next) {
+  const parsed = bulkDeleteNewsSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed);
+  try {
+    const deleted = await contentRepo.deleteNewsByIds(parsed.data.ids);
+    if (!deleted.length) return res.status(404).json({ error: "No matching news articles found" });
+    await cleanupOrphanedArticleFiles(deleted.flatMap((item) => [item.image_url, item.video_url]).filter(Boolean));
+    await recordActivity(req, {
+      action: "content.bulk_delete",
+      entityType: "news",
+      summary: `Bulk deleted ${deleted.length} news article(s)`,
+      details: deleted.map(({ id, title }) => ({ id, title })),
+    });
+    res.json({ deletedCount: deleted.length });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateBulkNewsStatus(req, res, next) {
+  const parsed = bulkNewsStatusSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed);
+  try {
+    const updated = await contentRepo.updateNewsStatusByIds(parsed.data.ids, parsed.data.status);
+    if (!updated.length) return res.status(404).json({ error: "No matching news articles found" });
+    const action = parsed.data.status === "published" ? "content.bulk_publish" : "content.bulk_unpublish";
+    await recordActivity(req, {
+      action,
+      entityType: "news",
+      summary: `${parsed.data.status === "published" ? "Published" : "Unpublished"} ${updated.length} news article(s)`,
+      details: updated.map(({ id, title }) => ({ id, title })),
+    });
+    res.json({ updatedCount: updated.length, status: parsed.data.status });
   } catch (error) {
     next(error);
   }

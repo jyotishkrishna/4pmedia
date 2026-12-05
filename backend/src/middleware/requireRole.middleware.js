@@ -2,26 +2,29 @@
 import { getPermissionsForUser, getRolesForUser } from "../db/users.repo.js";
 
 /**
- * requirePermission('news.review') — 403s unless the authenticated staff user
- * holds a role granting that permission (see 0002_create_roles_permissions.sql).
- * Must run after authRequired.
+ * Permission keys of the authenticated user, loaded once per request. Several
+ * guards (and some controllers) ask for them; this avoids repeat queries.
  */
-export function requirePermission(permissionKey) {
-  return async function (req, res, next) {
-    if (!req.user) return res.status(401).json({ error: "Authentication required" });
-    if (req.user.accountType !== "staff") {
-      return res.status(403).json({ error: "Staff access required" });
-    }
-    try {
-      const permissions = await getPermissionsForUser(req.user.id);
-      if (!permissions.includes(permissionKey)) {
-        return res.status(403).json({ error: `Missing permission: ${permissionKey}` });
-      }
-      next();
-    } catch (err) {
-      next(err);
-    }
-  };
+export function loadPermissions(req) {
+  if (!req.permissionsPromise) {
+    req.permissionsPromise = getPermissionsForUser(req.user.id);
+    // Do not cache a failure: let a later caller retry.
+    req.permissionsPromise.catch(() => { req.permissionsPromise = null; });
+  }
+  return req.permissionsPromise;
+}
+
+/** Sends 401/403 and returns false unless req.user is an authenticated staff account. */
+export function ensureStaff(req, res) {
+  if (!req.user) {
+    res.status(401).json({ error: "Authentication required" });
+    return false;
+  }
+  if (req.user.accountType !== "staff") {
+    res.status(403).json({ error: "Staff access required" });
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -32,12 +35,9 @@ export function requirePermission(permissionKey) {
  */
 export function requireAnyPermission(permissionKeys) {
   return async function (req, res, next) {
-    if (!req.user) return res.status(401).json({ error: "Authentication required" });
-    if (req.user.accountType !== "staff") {
-      return res.status(403).json({ error: "Staff access required" });
-    }
+    if (!ensureStaff(req, res)) return;
     try {
-      const permissions = await getPermissionsForUser(req.user.id);
+      const permissions = await loadPermissions(req);
       if (!permissionKeys.some((key) => permissions.includes(key))) {
         return res.status(403).json({ error: `Missing permission: ${permissionKeys.join(" or ")}` });
       }
@@ -48,12 +48,18 @@ export function requireAnyPermission(permissionKeys) {
   };
 }
 
+/**
+ * requirePermission('news.review') — 403s unless the authenticated staff user
+ * holds a role granting that permission (see 0002_create_roles_permissions.sql).
+ * Must run after authRequired.
+ */
+export function requirePermission(permissionKey) {
+  return requireAnyPermission([permissionKey]);
+}
+
 /** Requires a current Super Admin role assignment, rather than a token-only role claim. */
 export function requireSuperAdmin(req, res, next) {
-  if (!req.user) return res.status(401).json({ error: "Authentication required" });
-  if (req.user.accountType !== "staff") {
-    return res.status(403).json({ error: "Staff access required" });
-  }
+  if (!ensureStaff(req, res)) return;
   getRolesForUser(req.user.id)
     .then((roles) => {
       if (!roles.includes("super_admin")) {

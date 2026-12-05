@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { query } from "../config/db.js";
+import { query, withTransaction } from "../config/db.js";
 
 const SOURCE_COLUMNS = [
   "name", "source_type", "url", "category_hint", "language",
@@ -104,17 +104,28 @@ export async function deleteSource(id) {
   return result.rows[0] || null;
 }
 
-/** Active RSS/API sources whose polling interval has elapsed. */
+/**
+ * Atomically claim active RSS/API sources whose polling interval has elapsed.
+ * Stamping last_fetched_at in the same statement means overlapping runs (a
+ * second app instance, or a slow run overlapping the next tick) never fetch
+ * the same source twice; recordSourceFetch stamps it again when done.
+ */
 export async function listDueSources(limit = 5) {
   const result = await query(
-    `SELECT * FROM news_sources
-     WHERE is_active = TRUE
-       AND source_type IN ('rss', 'api')
-       AND url IS NOT NULL
-       AND (last_fetched_at IS NULL
-            OR last_fetched_at <= now() - (fetch_interval_minutes * interval '1 minute'))
-     ORDER BY COALESCE(last_fetched_at, 'epoch'::timestamptz) ASC
-     LIMIT $1`,
+    `UPDATE news_sources
+     SET last_fetched_at = now()
+     WHERE id IN (
+       SELECT id FROM news_sources
+       WHERE is_active = TRUE
+         AND source_type IN ('rss', 'api')
+         AND url IS NOT NULL
+         AND (last_fetched_at IS NULL
+              OR last_fetched_at <= now() - (fetch_interval_minutes * interval '1 minute'))
+       ORDER BY COALESCE(last_fetched_at, 'epoch'::timestamptz) ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED
+     )
+     RETURNING *`,
     [limit],
   );
   return result.rows;
@@ -205,18 +216,30 @@ export async function findIngestion(id) {
   return result.rows[0] || null;
 }
 
-export async function updateIngestion(id, patch) {
+export async function updateIngestion(id, patch, executor = { query }) {
   const columns = INGESTION_COLUMNS.filter((column) => patch[column] !== undefined);
   if (!columns.length) return findIngestion(id);
   const values = columns.map((column) => patch[column] ?? null);
   const assignments = columns.map((column, index) => `${column} = $${index + 1}`);
   values.push(id);
-  const result = await query(
+  const result = await executor.query(
     `UPDATE news_ingestions SET ${assignments.join(", ")}
      WHERE id = $${values.length} RETURNING *`,
     values,
   );
   return result.rows[0] || null;
+}
+
+/**
+ * Run `work` while holding a row lock on the ingestion, so two converters
+ * (editor + auto-publish, or a double click) cannot both create an article.
+ * `work(row, client)` receives the locked, freshly read row.
+ */
+export async function withLockedIngestion(id, work) {
+  return withTransaction(async (client) => {
+    const result = await client.query("SELECT * FROM news_ingestions WHERE id = $1 FOR UPDATE", [id]);
+    return work(result.rows[0] || null, client);
+  });
 }
 
 /** Atomically claim the oldest queued item for AI analysis. */
@@ -226,6 +249,8 @@ export async function claimNextNewIngestion() {
      WHERE id = (
        SELECT id FROM news_ingestions
        WHERE status = 'new'
+          -- Recover rows orphaned in 'analyzing' by a crash/restart mid-analysis.
+          OR (status = 'analyzing' AND updated_at < now() - interval '15 minutes')
        ORDER BY created_at ASC
        LIMIT 1
        FOR UPDATE SKIP LOCKED
@@ -233,23 +258,6 @@ export async function claimNextNewIngestion() {
      RETURNING *`,
   );
   return result.rows[0] || null;
-}
-
-/** Find analyzed rows from sources that opted into automatic publication. */
-export async function listReadyAutoPublishIngestions(limit = 3) {
-  const result = await query(
-    `SELECT i.*
-     FROM news_ingestions i
-     JOIN news_sources s ON s.id = i.source_id
-     WHERE i.status = 'analyzed'
-       AND i.ai_review_status = 'unreviewed'
-       AND s.auto_publish = TRUE
-       AND s.is_active = TRUE
-     ORDER BY i.created_at ASC
-     LIMIT $1`,
-    [limit],
-  );
-  return result.rows;
 }
 
 export async function countByStatus() {

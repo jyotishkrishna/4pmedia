@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateContentPayload } from "../src/validators/content.validators.js";
+import { buildBulkNewsStatusQuery, buildDeleteNewsQuery } from "../src/db/content.repo.js";
+import {
+  bulkDeleteNewsSchema,
+  bulkNewsStatusSchema,
+  validateContentPayload,
+} from "../src/validators/content.validators.js";
 import { newsTipSchema, submissionSchemas } from "../src/validators/submission.validators.js";
 import { eventSchema, visitorProfileSchema } from "../src/validators/analytics.validators.js";
 
@@ -124,6 +129,46 @@ test("content update schemas reject database columns and invalid salary bounds",
     title: "A valid title",
   }, true);
   assert.equal(forged.success, false);
+});
+
+test("manual directory content accepts an optional contact email", () => {
+  const listing = {
+    business_name: "Example Business",
+    category: "Food",
+    email: "owner@example.com",
+    status: "pending",
+  };
+  assert.equal(validateContentPayload("directory", listing).success, true);
+  assert.equal(validateContentPayload("directory", { ...listing, email: "invalid" }).success, false);
+});
+
+test("bulk news deletion requires a unique bounded list of UUIDs", () => {
+  const first = "d811a9ca-0ff6-4f5c-bf10-a6ac1cd8920d";
+  const second = "a41b1eb2-9780-4dc9-b86c-fbdc1ca4f620";
+  assert.deepEqual(bulkDeleteNewsSchema.parse({ ids: [first, second] }), { ids: [first, second] });
+  assert.equal(bulkDeleteNewsSchema.safeParse({ ids: [] }).success, false);
+  assert.equal(bulkDeleteNewsSchema.safeParse({ ids: [first, first] }).success, false);
+  assert.equal(bulkDeleteNewsSchema.safeParse({ ids: ["not-a-uuid"] }).success, false);
+  assert.equal(bulkDeleteNewsSchema.safeParse({ ids: Array(101).fill(first) }).success, false);
+});
+
+test("bulk news deletion is parameterized and cannot remove business articles", () => {
+  const ids = ["d811a9ca-0ff6-4f5c-bf10-a6ac1cd8920d"];
+  const statement = buildDeleteNewsQuery(ids);
+  assert.match(statement.text, /content_type = 'news'/);
+  assert.match(statement.text, /id = ANY\(\$1::uuid\[\]\)/);
+  assert.deepEqual(statement.values, [ids]);
+});
+
+test("bulk news status changes accept only publish or unpublish and target news rows", () => {
+  const ids = ["d811a9ca-0ff6-4f5c-bf10-a6ac1cd8920d"];
+  assert.equal(bulkNewsStatusSchema.safeParse({ ids, status: "published" }).success, true);
+  assert.equal(bulkNewsStatusSchema.safeParse({ ids, status: "draft" }).success, true);
+  assert.equal(bulkNewsStatusSchema.safeParse({ ids, status: "scheduled" }).success, false);
+  const statement = buildBulkNewsStatusQuery(ids, "published");
+  assert.match(statement.text, /content_type = 'news'/);
+  assert.match(statement.text, /id = ANY\(\$1::uuid\[\]\)/);
+  assert.deepEqual(statement.values, [ids, "published"]);
 });
 
 test("optional blank form fields do not turn into zero dates or amounts", () => {

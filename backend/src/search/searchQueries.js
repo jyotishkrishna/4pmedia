@@ -9,7 +9,7 @@ const CONTENT_QUERIES = {
            NULL::text AS experience_level, NULL::numeric AS salary_min,
            NULL::numeric AS salary_max, NULL::boolean AS salary_negotiable,
            FALSE AS is_featured, NULL::jsonb AS profile,
-           search_text
+           public_search_text AS search_text
     FROM articles
     WHERE content_type = 'news' AND status = 'published'
   `,
@@ -22,7 +22,7 @@ const CONTENT_QUERIES = {
            NULL::text AS experience_level, NULL::numeric AS salary_min,
            NULL::numeric AS salary_max, NULL::boolean AS salary_negotiable,
            FALSE AS is_featured, NULL::jsonb AS profile,
-           search_text
+           public_search_text AS search_text
     FROM articles
     WHERE content_type = 'business' AND status = 'published'
   `,
