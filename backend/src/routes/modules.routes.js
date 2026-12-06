@@ -27,6 +27,7 @@ function requireBusinessType(type) {
 }
 
 router.get("/jobs", controller.listJobs);
+router.get("/filter-options", controller.listPublicFilterOptions);
 router.get("/jobs/saved", authRequired, controller.listSavedJobs);
 router.get("/jobs/:id", controller.getJob);
 router.post("/jobs/:id/save", authRequired, controller.saveJob);

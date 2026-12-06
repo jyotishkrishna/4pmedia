@@ -47,6 +47,14 @@ export async function listJobs(req, res, next) {
   }
 }
 
+export async function listPublicFilterOptions(req, res, next) {
+  try {
+    res.json({ items: await repo.listPublicFilterOptions() });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getJob(req, res, next) {
   try {
     const id = routeId(req, res, "job");

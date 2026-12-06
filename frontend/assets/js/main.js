@@ -1546,9 +1546,140 @@
   // id, title, description (article summary), category, image_url, published_at.
   // There is no public source/body/detail endpoint, so cards show exactly these.
   const newsCategoryKeys = {};
+  const newsCategoryEnglishLabels = new Map();
+  let newsCategoryItems = [];
   document.querySelectorAll('[data-search-filter="news"][data-category]').forEach((chip) => {
     if (chip.dataset.category) newsCategoryKeys[chip.dataset.category.toLowerCase()] = chip.dataset.i18n;
   });
+  const newsCategoryContainer = document.querySelector('.news-chips[data-i18n-aria-label="newsCategoryFilterAria"]');
+  function renderFilterCategoryChips(type, categories) {
+    const container = document.querySelector(`[data-filter-options="${type}Categories"]`);
+    const allChip = container?.querySelector(`[data-search-filter="${type}"][data-category=""]`);
+    if (!container || !allChip) return;
+    const form = document.querySelector(`[data-search-form="${type}"]`);
+    const selected = form?.querySelector('[data-search-category-input]')?.value || '';
+    allChip.setAttribute('aria-pressed', String(!selected));
+    container.replaceChildren(allChip);
+    categories.forEach(({ value, label }) => {
+      const chip = document.createElement('button');
+      chip.className = 'chip';
+      chip.type = 'button';
+      chip.dataset.searchFilter = type;
+      chip.dataset.category = value;
+      chip.setAttribute('aria-pressed', String(value === selected));
+      chip.textContent = label;
+      container.append(chip);
+    });
+  }
+  function renderBusinessCategoryChips() {
+    renderFilterCategoryChips('business', newsCategoryItems.map((category) => ({
+      value: category.name,
+      label: currentLanguage === 'en' && category.name_en ? category.name_en : category.name,
+    })));
+  }
+  function updateNewsCategoryChipLabels() {
+    newsCategoryItems.forEach((category) => {
+      const chip = [...(newsCategoryContainer?.querySelectorAll('[data-search-filter="news"][data-category]') || [])]
+        .find((candidate) => candidate.dataset.category === category.name);
+      if (chip) chip.textContent = currentLanguage === 'en' && category.name_en
+        ? category.name_en
+        : category.name;
+    });
+    renderBusinessCategoryChips();
+  }
+  async function loadNewsCategories() {
+    if (!newsCategoryContainer) return;
+    try {
+      const response = await fetch(`${apiBase}/search/news/categories`);
+      const result = await parseJsonResponse(response);
+      if (!Array.isArray(result.items)) throw new Error('News categories response is invalid');
+      newsCategoryItems = result.items.filter((category) => category && typeof category.name === 'string');
+      newsCategoryEnglishLabels.clear();
+      newsCategoryItems.forEach((category) => {
+        if (category.name_en) newsCategoryEnglishLabels.set(category.name.toLowerCase(), category.name_en);
+      });
+      renderBusinessCategoryChips();
+      const allChip = newsCategoryContainer.querySelector('[data-category=""]');
+      newsCategoryContainer.replaceChildren(allChip);
+      newsCategoryItems.forEach((category) => {
+        const chip = document.createElement('button');
+        chip.className = 'chip';
+        chip.type = 'button';
+        chip.dataset.searchFilter = 'news';
+        chip.dataset.category = category.name;
+        chip.setAttribute('aria-pressed', 'false');
+        chip.textContent = currentLanguage === 'en' && category.name_en ? category.name_en : category.name;
+        newsCategoryContainer.append(chip);
+      });
+      if (newsFeedState.items.length) renderNewsFeed();
+    } catch (error) {
+      console.error('[news] Could not load news categories', error);
+    }
+  }
+  document.addEventListener('fourp:languagechange', updateNewsCategoryChipLabels);
+  async function loadPublicFilterOptions() {
+    try {
+      const response = await fetch(`${apiBase}/modules/filter-options`);
+      const result = await parseJsonResponse(response);
+      if (!response.ok) throw new Error(result.error || `Filter options failed (${response.status})`);
+      const filters = result.items;
+      const optionNames = [
+        'directoryCategories',
+        'directoryProvinces',
+        'jobCategories',
+        'jobLocations',
+        'jobExperienceLevels',
+        'jobEmploymentTypes',
+        'marketplaceCategories',
+        'marketplaceLocations',
+      ];
+      if (!filters || optionNames.some((name) => !Array.isArray(filters[name])
+        || filters[name].some((value) => typeof value !== 'string'))) {
+        throw new Error('Filter options response is invalid');
+      }
+
+      const fillDatalist = (id, values) => {
+        const datalist = document.getElementById(id);
+        if (!datalist) return;
+        datalist.replaceChildren(...values.map((value) => {
+          const option = document.createElement('option');
+          option.value = value;
+          return option;
+        }));
+      };
+      const fillSelect = (select, values) => {
+        if (!select) return;
+        const placeholder = [...select.options].find((option) => option.value === '');
+        if (!placeholder) throw new Error(`Filter select is missing its empty option: ${select.name}`);
+        select.replaceChildren(placeholder);
+        values.forEach((value) => {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = value;
+          select.append(option);
+        });
+      };
+
+      renderFilterCategoryChips('directory', filters.directoryCategories.map((value) => ({ value, label: value })));
+      renderFilterCategoryChips('marketplace', filters.marketplaceCategories.map((value) => ({ value, label: value })));
+      fillSelect(document.querySelector('#directory [name="province"]'), filters.directoryProvinces);
+      fillSelect(document.querySelector('[name="category"][form="jobs-search-form"]'), filters.jobCategories);
+      fillSelect(document.querySelector('[name="location"][form="jobs-search-form"]'), filters.jobLocations);
+      fillSelect(document.querySelector('[name="experience"][form="jobs-search-form"]'), filters.jobExperienceLevels);
+      fillSelect(document.querySelector('[name="employmentType"][form="jobs-search-form"]'), filters.jobEmploymentTypes);
+
+      fillDatalist('directory-category-options', filters.directoryCategories);
+      fillDatalist('directory-province-options', filters.directoryProvinces);
+      fillDatalist('job-category-options', filters.jobCategories);
+      fillDatalist('job-location-options', filters.jobLocations);
+      fillDatalist('job-experience-options', filters.jobExperienceLevels);
+      fillDatalist('job-employment-options', filters.jobEmploymentTypes);
+      fillDatalist('marketplace-category-options', filters.marketplaceCategories);
+      fillDatalist('marketplace-location-options', filters.marketplaceLocations);
+    } catch (error) {
+      console.error('[filters] Could not load public filter options', error);
+    }
+  }
   // English aliases accepted by the backend category filter.
   const newsCategoryAliases = {
     national: 'राष्ट्रिय', politics: 'राजनीति तथा शासन', 'politics and governance': 'राजनीति तथा शासन',
@@ -1561,6 +1692,8 @@
     const raw = String(category || '').trim();
     if (!raw) return t('newsCategoryDefault', 'समाचार');
     const canonical = newsCategoryAliases[raw.toLowerCase()] || raw;
+    const englishLabel = newsCategoryEnglishLabels.get(canonical.toLowerCase());
+    if (currentLanguage === 'en' && englishLabel) return englishLabel;
     const key = newsCategoryKeys[canonical.toLowerCase()];
     return key ? t(key, canonical) : raw;
   };
@@ -2551,6 +2684,8 @@
 
   // The script is deferred, so the DOM is ready: start the news request now
   // instead of waiting for every image/font to finish loading.
+  loadNewsCategories();
+  loadPublicFilterOptions();
   loadNews(1);
 
   // Pause/resume control for the auto-scrolling "breaking" ticker (WCAG 2.2.2).
@@ -2573,7 +2708,10 @@
   }
   document.querySelectorAll('[data-search-filter]').forEach((filter) => {
     filter.setAttribute('aria-pressed', String(filter.dataset.category === ''));
-    filter.addEventListener('click', () => {
+  });
+  document.addEventListener('click', (event) => {
+    const filter = event.target.closest('[data-search-filter]');
+    if (filter) {
       const type = filter.dataset.searchFilter;
       const form = document.querySelector(`[data-search-form="${type}"]`);
       if (!form) return;
@@ -2587,7 +2725,7 @@
       }
       syncFilterChips(type, value);
       runSearch(form, 1);
-    });
+    }
   });
 
   const featuredDirectory = document.querySelector('[data-featured-directory]');

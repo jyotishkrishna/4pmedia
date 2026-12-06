@@ -131,6 +131,14 @@ test("content update schemas reject database columns and invalid salary bounds",
   assert.equal(forged.success, false);
 });
 
+test("partial job updates preserve omitted long-description fields", () => {
+  const statusOnly = validateContentPayload("jobs", { status: "published" }, true);
+  assert.deepEqual(statusOnly.data, { status: "published" });
+
+  const clearDescription = validateContentPayload("jobs", { description: "" }, true);
+  assert.deepEqual(clearDescription.data, { description: "" });
+});
+
 test("manual directory content accepts an optional contact email", () => {
   const listing = {
     business_name: "Example Business",

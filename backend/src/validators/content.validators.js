@@ -136,5 +136,13 @@ export function validateContentPayload(type, payload, partial = false) {
       }]),
     };
   }
+  if (result.success && partial && payload !== null && typeof payload === "object" && !Array.isArray(payload)) {
+    return {
+      ...result,
+      data: Object.fromEntries(
+        Object.entries(result.data).filter(([key]) => Object.hasOwn(payload, key)),
+      ),
+    };
+  }
   return result;
 }

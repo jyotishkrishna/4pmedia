@@ -224,11 +224,7 @@
           <button type="submit" data-i18n="searchButton">खोज्नुहोस्</button>
         </form>
         <div class="chip-row news-chips" role="group" aria-label="श्रेणी अनुसार समाचार" data-i18n-aria-label="newsCategoryFilterAria">
-          <button class="chip" type="button" data-search-filter="news" data-category="" data-i18n="chipAllNews">सबै</button><button class="chip" type="button" data-search-filter="news" data-category="राष्ट्रिय" data-i18n="chipNational">राष्ट्रिय</button><button class="chip" type="button" data-search-filter="news" data-category="राजनीति तथा शासन" data-i18n="chipPolitics">राजनीति तथा शासन</button><button class="chip" type="button" data-search-filter="news" data-category="अर्थ/व्यापार" data-i18n="chipEconomy">अर्थ/व्यापार</button>
-          <button class="chip" type="button" data-search-filter="news" data-category="प्रविधि" data-i18n="chipTechnology">प्रविधि</button><button class="chip" type="button" data-search-filter="news" data-category="समाज" data-i18n="chipSociety">समाज</button><button class="chip" type="button" data-search-filter="news" data-category="शिक्षा" data-i18n="chipEducation">शिक्षा</button>
-          <button class="chip" type="button" data-search-filter="news" data-category="स्वास्थ्य" data-i18n="chipHealth">स्वास्थ्य</button><button class="chip" type="button" data-search-filter="news" data-category="पर्यटन" data-i18n="chipTourism">पर्यटन</button><button class="chip" type="button" data-search-filter="news" data-category="कृषि" data-i18n="chipAgriculture">कृषि</button>
-          <button class="chip" type="button" data-search-filter="news" data-category="विश्व" data-i18n="chipWorld">विश्व</button><button class="chip" type="button" data-search-filter="news" data-category="खेलकुद" data-i18n="chipSports">खेलकुद</button><button class="chip" type="button" data-search-filter="news" data-category="मनोरञ्जन" data-i18n="chipEntertainment">मनोरञ्जन</button>
-          <button class="chip" type="button" data-search-filter="news" data-category="स्थानीय तथा समुदाय" data-i18n="chipLocal">स्थानीय तथा समुदाय</button>
+          <button class="chip" type="button" data-search-filter="news" data-category="" data-i18n="chipAllNews">सबै</button>
         </div>
       </div>
       <p class="search-status news-status" data-search-status="news" role="status" aria-live="polite"></p>
@@ -294,10 +290,8 @@
         </div>
         <a class="more" href="#business-search-form" data-i18n="businessMore">सबै Business Stories हेर्नुहोस् →</a>
       </div>
-      <div class="chip-row">
-        <button class="chip" type="button" data-search-filter="business" data-category="Business Story" data-i18n="bizChipBusinessStory">Business Story</button><button class="chip" type="button" data-search-filter="business" data-category="Entrepreneur Stories" data-i18n="bizChipEntrepreneur">Entrepreneur Stories</button><button class="chip" type="button" data-search-filter="business" data-category="Startup & Innovation" data-i18n="bizChipStartup">Startup & Innovation</button>
-        <button class="chip" type="button" data-search-filter="business" data-category="Made in Nepal" data-i18n="bizChipMadeInNepal">Made in Nepal</button><button class="chip" type="button" data-search-filter="business" data-category="Industry" data-i18n="bizChipIndustry">Industry</button><button class="chip" type="button" data-search-filter="business" data-category="Business Explained" data-i18n="bizChipExplained">Business Explained</button>
-        <button class="chip" type="button" data-search-filter="business" data-category="Business Trends" data-i18n="bizChipTrends">Business Trends</button><button class="chip" type="button" data-search-filter="business" data-category="Corporate Stories" data-i18n="bizChipCorporate">Corporate Stories</button>
+      <div class="chip-row" data-filter-options="businessCategories">
+        <button class="chip" type="button" data-search-filter="business" data-category="" data-i18n="chipAllNews">सबै</button>
       </div>
       <form id="business-search-form" class="directory-search" data-search-form="business" role="search">
         <label class="visually-hidden" for="business-search-query" data-i18n="businessSearchLabel">व्यवसाय कथा खोज्नुहोस्</label>
@@ -537,13 +531,6 @@
           <label class="filter-field"><span data-i18n="provinceLabel">प्रदेश</span>
           <select class="filter-select" name="province">
             <option value="" data-i18n="allProvincesOption">सबै प्रदेश</option>
-            <option value="कोशी प्रदेश" data-i18n="provinceKoshi">कोशी प्रदेश</option>
-            <option value="मधेश प्रदेश" data-i18n="provinceMadhesh">मधेश प्रदेश</option>
-            <option value="बागमती प्रदेश" data-i18n="provinceBagmati">बागमती प्रदेश</option>
-            <option value="गण्डकी प्रदेश" data-i18n="provinceGandaki">गण्डकी प्रदेश</option>
-            <option value="लुम्बिनी प्रदेश" data-i18n="provinceLumbini">लुम्बिनी प्रदेश</option>
-            <option value="कर्णाली प्रदेश" data-i18n="provinceKarnali">कर्णाली प्रदेश</option>
-            <option value="सुदूरपश्चिम प्रदेश" data-i18n="provinceSudurpaschim">सुदूरपश्चिम प्रदेश</option>
           </select></label>
           <label class="filter-field"><span data-i18n="sortLabel">क्रम</span>
           <select class="filter-select" name="sort">
@@ -556,15 +543,8 @@
         <div class="search-status" data-search-status="directory" role="status" aria-live="polite"></div>
         <div id="directory-results" class="search-results" data-search-results="directory" aria-live="polite"></div>
 
-        <div class="chip-row" style="margin-top:18px;">
-          <button class="chip" type="button" data-search-filter="directory" data-category="Restaurant & Food" data-i18n="dirChipRestaurant">Restaurant & Food</button>
-          <button class="chip" type="button" data-search-filter="directory" data-category="Hotel" data-i18n="dirChipHotel">Hotel</button>
-          <button class="chip" type="button" data-search-filter="directory" data-category="Education" data-i18n="dirChipEducation">Education</button>
-          <button class="chip" type="button" data-search-filter="directory" data-category="Healthcare" data-i18n="dirChipHealthcare">Healthcare</button>
-          <button class="chip" type="button" data-search-filter="directory" data-category="IT & Technology" data-i18n="dirChipIT">IT & Technology</button>
-          <button class="chip" type="button" data-search-filter="directory" data-category="Travel" data-i18n="dirChipTravel">Travel</button>
-          <button class="chip" type="button" data-search-filter="directory" data-category="Construction" data-i18n="dirChipConstruction">Construction</button>
-          <button class="chip" type="button" data-search-filter="directory" data-category="Other" data-i18n="dirChipOther">Other</button>
+        <div class="chip-row" style="margin-top:18px;" data-filter-options="directoryCategories">
+          <button class="chip" type="button" data-search-filter="directory" data-category="" data-i18n="chipAllNews">सबै</button>
         </div>
 
         <div class="featured-directory-head">
@@ -627,13 +607,15 @@
           <div class="profile-form directory-registration-form">
             <div class="directory-form-section-heading"><span data-i18n="directoryBasicInfoHeading">व्यवसायको आधारभूत जानकारी</span><small data-i18n="directoryRequiredHint">* चिन्ह भएका फाँट अनिवार्य छन्</small></div>
             <label><span data-i18n="businessNameLabel">व्यवसायको नाम</span><input type="text" name="business_name" required minlength="2" maxlength="240"></label>
-            <label><span data-i18n="businessCategoryLabel">व्यवसायको प्रकार / Category</span><input type="text" name="category" required maxlength="120"></label>
+            <label><span data-i18n="businessCategoryLabel">व्यवसायको प्रकार / Category</span><input type="text" name="category" list="directory-category-options" required maxlength="120"></label>
+            <datalist id="directory-category-options"></datalist>
             <div class="directory-form-section-heading"><span data-i18n="directoryContactHeading">सम्पर्क र स्थान</span><small data-i18n="directoryContactHint">कम्तीमा एउटा सम्पर्क विकल्प भर्नुहोस्</small></div>
             <label><span data-i18n="labelPhone">फोन नम्बर</span><input type="tel" name="phone" required minlength="7" maxlength="20"></label>
             <label><span data-i18n="emailOptionalLabel">इमेल (वैकल्पिक)</span><input type="email" name="email" autocomplete="email" maxlength="254"></label>
             <label><span data-i18n="websiteOptionalLabel">वेबसाइट (वैकल्पिक)</span><input type="url" name="website" maxlength="2000"></label>
             <label><span data-i18n="cityLabel">शहर</span><input type="text" name="city" maxlength="120"></label>
-            <label><span data-i18n="provinceLabel">प्रदेश</span><input type="text" name="province" maxlength="120"></label>
+            <label><span data-i18n="provinceLabel">प्रदेश</span><input type="text" name="province" list="directory-province-options" maxlength="120"></label>
+            <datalist id="directory-province-options"></datalist>
             <div class="directory-form-section-heading"><span data-i18n="directoryDescriptionHeading">व्यवसायको वर्णन</span><small data-i18n="directoryDescriptionHint">सीप, सेवा वा उत्पादन छोटकरीमा लेख्नुहोस्</small></div>
             <label class="directory-description"><span data-i18n="shortDescriptionLabel">छोटो विवरण</span><textarea name="description" maxlength="10000" rows="4"></textarea></label>
             <label class="profile-consent"><input type="checkbox" name="consent" value="true" required> <span data-i18n="freeListingConsent">मेरो व्यवसायको विवरण लिस्टिङ र समीक्षा प्रयोजनका लागि सुरक्षित गर्न सहमत छु।</span></label>
@@ -678,7 +660,7 @@
             <div class="premium-form-grid">
               <label><span data-i18n="businessNameRequiredLabel">व्यवसायको नाम *</span><input name="business_name" required minlength="2" maxlength="240"></label>
               <label><span data-i18n="taglineLabel">ट्यागलाइन</span><input name="tagline" maxlength="240"></label>
-              <label><span data-i18n="businessCategoryRequiredLabel">व्यवसायको प्रकार / श्रेणी *</span><input name="category" required maxlength="120"></label>
+              <label><span data-i18n="businessCategoryRequiredLabel">व्यवसायको प्रकार / श्रेणी *</span><input name="category" list="directory-category-options" required maxlength="120"></label>
               <label><span data-i18n="registrationNumberLabel">दर्ता नम्बर (PAN/VAT आदि)</span><input name="registration_number" maxlength="100"></label>
               <label><span data-i18n="establishedYearLabel">स्थापना वर्ष</span><input name="established_year" type="number" min="1800"></label>
               <label><span data-i18n="officialPhoneLabel">आधिकारिक फोन नम्बर *</span><input name="phone" type="tel" required minlength="7" maxlength="30"></label>
@@ -686,7 +668,7 @@
               <label><span data-i18n="officialEmailLabel">आधिकारिक इमेल *</span><input name="email" type="email" required maxlength="254"></label>
               <label><span data-i18n="websiteLabel">वेबसाइट</span><input name="website" type="url" maxlength="2000"></label>
               <label><span data-i18n="cityLabel">शहर</span><input name="city" maxlength="120"></label>
-              <label><span data-i18n="provinceLabel">प्रदेश</span><input name="province" maxlength="120"></label>
+              <label><span data-i18n="provinceLabel">प्रदेश</span><input name="province" list="directory-province-options" maxlength="120"></label>
               <label class="premium-form-wide"><span data-i18n="fullAddressLabel">पूर्ण ठेगाना *</span><input name="physical_address" required minlength="5" maxlength="500"></label>
               <label class="premium-form-wide"><span data-i18n="aboutBusinessLabel">व्यवसायको बारेमा (वैकल्पिक)</span>
                 <textarea name="description" maxlength="5000" rows="10" aria-describedby="premium-description-help"></textarea>
@@ -818,38 +800,14 @@
           <label class="filter-field"><span data-i18n="jobCategoryAria">Job category</span>
           <select class="filter-select" name="category" form="jobs-search-form">
             <option value="" data-i18n="jobCategoryPlaceholder">श्रेणी</option>
-            <option value="सूचना प्रविधि" data-i18n="jobCatIT">सूचना प्रविधि</option>
-            <option value="बिक्री तथा मार्केटिङ" data-i18n="jobCatSales">बिक्री तथा मार्केटिङ</option>
-            <option value="वित्त तथा लेखा" data-i18n="jobCatFinance">वित्त तथा लेखा</option>
-            <option value="शिक्षा तथा तालिम" data-i18n="jobCatEducation">शिक्षा तथा तालिम</option>
-            <option value="स्वास्थ्य" data-i18n="jobCatHealth">स्वास्थ्य</option>
-            <option value="होटल तथा हस्पिटालिटी" data-i18n="jobCatHospitality">होटल तथा हस्पिटालिटी</option>
-            <option value="निर्माण तथा इन्जिनियरिङ" data-i18n="jobCatEngineering">निर्माण तथा इन्जिनियरिङ</option>
-            <option value="ग्राहक सेवा" data-i18n="jobCatCustomer">ग्राहक सेवा</option>
-            <option value="चालक / लजिस्टिक्स" data-i18n="jobCatLogistics">चालक / लजिस्टिक्स</option>
-            <option value="इन्टर्नशिप" data-i18n="jobCatInternship">इन्टर्नशिप</option>
-            <option value="अन्य" data-i18n="jobCatOther">अन्य</option>
           </select></label>
           <label class="filter-field"><span data-i18n="locationAria">Location</span>
           <select class="filter-select" name="location" form="jobs-search-form">
             <option value="" data-i18n="locationPlaceholder">Location</option>
-            <option value="कोशी प्रदेश" data-i18n="provinceKoshi">कोशी प्रदेश</option>
-            <option value="मधेश प्रदेश" data-i18n="provinceMadhesh">मधेश प्रदेश</option>
-            <option value="बागमती प्रदेश" data-i18n="provinceBagmati">बागमती प्रदेश</option>
-            <option value="गण्डकी प्रदेश" data-i18n="provinceGandaki">गण्डकी प्रदेश</option>
-            <option value="लुम्बिनी प्रदेश" data-i18n="provinceLumbini">लुम्बिनी प्रदेश</option>
-            <option value="कर्णाली प्रदेश" data-i18n="provinceKarnali">कर्णाली प्रदेश</option>
-            <option value="सुदूरपश्चिम प्रदेश" data-i18n="provinceSudurpaschim">सुदूरपश्चिम प्रदेश</option>
-            <option value="Remote / टेलिकम्युट" data-i18n="jobLocationRemote">Remote / टेलिकम्युट</option>
           </select></label>
           <label class="filter-field"><span data-i18n="experienceAria">Experience</span>
           <select class="filter-select" name="experience" form="jobs-search-form">
             <option value="" data-i18n="experiencePlaceholder">अनुभव</option>
-            <option value="फ्रेसर" data-i18n="experienceFresher">फ्रेसर (अनुभव आवश्यक छैन)</option>
-            <option value="०-१ वर्ष" data-i18n="experience0to1">०-१ वर्ष</option>
-            <option value="१-३ वर्ष" data-i18n="experience1to3">१-३ वर्ष</option>
-            <option value="३-५ वर्ष" data-i18n="experience3to5">३-५ वर्ष</option>
-            <option value="५+ वर्ष" data-i18n="experience5plus">५+ वर्ष</option>
           </select></label>
           <label class="filter-field"><span data-i18n="salaryAria">Salary</span>
           <select class="filter-select" name="salary" form="jobs-search-form">
@@ -863,11 +821,6 @@
           <label class="filter-field"><span data-i18n="employmentTypeAria">Employment type</span>
           <select class="filter-select" name="employmentType" form="jobs-search-form">
             <option value="" data-i18n="employmentTypePlaceholder">Employment type</option>
-            <option value="पूर्णकालीन" data-i18n="employmentFullTime">पूर्णकालीन</option>
-            <option value="आंशिक समय" data-i18n="employmentPartTime">आंशिक समय</option>
-            <option value="करार" data-i18n="employmentContract">करार</option>
-            <option value="इन्टर्नशिप" data-i18n="employmentInternship">इन्टर्नशिप</option>
-            <option value="Remote" data-i18n="employmentRemote">Remote</option>
           </select></label>
         </div>
 
@@ -911,14 +864,11 @@
             <div><label for="jt" data-i18n="jobTitleLabel">Job Title</label><input id="jt" name="title" type="text" required></div>
             <div>
               <label for="jcat" data-i18n="categoryLabel">Category</label>
-              <select id="jcat" name="category">
-                <option value="सूचना प्रविधि" data-i18n="jobCatIT">सूचना प्रविधि</option><option value="बिक्री तथा मार्केटिङ" data-i18n="jobCatSales">बिक्री तथा मार्केटिङ</option><option value="वित्त तथा लेखा" data-i18n="jobCatFinance">वित्त तथा लेखा</option>
-                <option value="शिक्षा तथा तालिम" data-i18n="jobCatEducation">शिक्षा तथा तालिम</option><option value="स्वास्थ्य" data-i18n="jobCatHealth">स्वास्थ्य</option><option value="होटल तथा हस्पिटालिटी" data-i18n="jobCatHospitality">होटल तथा हस्पिटालिटी</option>
-                <option value="निर्माण तथा इन्जिनियरिङ" data-i18n="jobCatEngineering">निर्माण तथा इन्जिनियरिङ</option><option value="ग्राहक सेवा" data-i18n="jobCatCustomer">ग्राहक सेवा</option><option value="चालक / लजिस्टिक्स" data-i18n="jobCatLogistics">चालक / लजिस्टिक्स</option>
-                <option value="इन्टर्नशिप" data-i18n="jobCatInternship">इन्टर्नशिप</option><option value="अन्य" data-i18n="jobCatOther">अन्य</option>
-              </select>
+              <input id="jcat" name="category" type="text" list="job-category-options" required maxlength="120">
             </div>
-            <div><label for="jloc" data-i18n="locationPlaceholder">Location</label><input id="jloc" name="location" type="text"></div>
+            <datalist id="job-category-options"></datalist>
+            <div><label for="jloc" data-i18n="locationPlaceholder">Location</label><input id="jloc" name="location" type="text" list="job-location-options"></div>
+            <datalist id="job-location-options"></datalist>
             <div><label for="jsal" data-i18n="salaryPlaceholder">Salary</label><input id="jsal" name="salary_text" type="text" placeholder="वार्ता योग्य / रकम" data-i18n-placeholder="salaryAmountPlaceholder"></div>
             <div>
               <label for="jsalneg" data-i18n="salaryNegotiableLabel">Salary Negotiable?</label>
@@ -928,13 +878,15 @@
             </div>
             <div>
               <label for="jexp" data-i18n="experiencePlaceholder">Experience</label>
-              <select id="jexp" name="experience_level"><option value="फ्रेसर" data-i18n="experienceFresherShort">फ्रेसर</option><option value="०-१ वर्ष" data-i18n="experience0to1">०-१ वर्ष</option><option value="१-३ वर्ष" data-i18n="experience1to3">१-३ वर्ष</option><option value="३-५ वर्ष" data-i18n="experience3to5">३-५ वर्ष</option><option value="५+ वर्ष" data-i18n="experience5plus">५+ वर्ष</option></select>
+              <input id="jexp" name="experience_level" type="text" list="job-experience-options" maxlength="60">
             </div>
+            <datalist id="job-experience-options"></datalist>
             <div><label for="jedu" data-i18n="educationLabel">Education</label><input id="jedu" name="education" type="text"></div>
             <div>
               <label for="jtype" data-i18n="employmentTypePlaceholder">Employment Type</label>
-              <select id="jtype" name="employment_type"><option value="पूर्णकालीन" data-i18n="employmentFullTime">पूर्णकालीन</option><option value="आंशिक समय" data-i18n="employmentPartTime">आंशिक समय</option><option value="करार" data-i18n="employmentContract">करार</option><option value="इन्टर्नशिप" data-i18n="employmentInternship">इन्टर्नशिप</option><option value="Remote" data-i18n="employmentRemote">Remote</option></select>
+              <input id="jtype" name="employment_type" type="text" list="job-employment-options" maxlength="60">
             </div>
+            <datalist id="job-employment-options"></datalist>
             <div class="form-full"><label for="jdesc" data-i18n="jobDescriptionLabel">Job Description</label><textarea id="jdesc" name="description" rows="3"></textarea></div>
             <div class="form-full"><label for="jreq" data-i18n="requirementsLabel">Requirements</label><textarea id="jreq" name="requirements" rows="3"></textarea></div>
             <div><label for="jdead" data-i18n="applicationDeadlineLabel">Application Deadline</label><input id="jdead" name="closes_at" type="date"></div>
@@ -1004,18 +956,8 @@
         </form>
         <div class="search-status" data-search-status="marketplace" role="status" aria-live="polite"></div>
         <div id="marketplace-results" class="search-results" data-search-results="marketplace" aria-live="polite"></div>
-        <div class="chip-row" style="margin-top:18px;">
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="मोबाइल तथा इलेक्ट्रोनिक्स" data-i18n="marketChipMobile">मोबाइल तथा इलेक्ट्रोनिक्स</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="सवारी साधन" data-i18n="marketChipVehicles">सवारी साधन</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="घर तथा जग्गा" data-i18n="marketChipProperty">घर तथा जग्गा</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="फर्निचर" data-i18n="marketChipFurniture">फर्निचर</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="मेसिनरी तथा उपकरण" data-i18n="marketChipMachinery">मेसिनरी तथा उपकरण</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="कृषि सामग्री" data-i18n="marketChipAgriculture">कृषि सामग्री</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="व्यवसाय बिक्री" data-i18n="marketChipBusiness">व्यवसाय बिक्री</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="सेवा" data-i18n="marketChipServices">सेवा</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="नयाँ सामान" data-i18n="marketChipNew">नयाँ सामान</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="प्रयोग भएका सामान" data-i18n="marketChipUsed">प्रयोग भएका सामान</button>
-          <button class="chip" type="button" data-search-filter="marketplace" data-category="अन्य" data-i18n="marketChipOther">अन्य</button>
+        <div class="chip-row" style="margin-top:18px;" data-filter-options="marketplaceCategories">
+          <button class="chip" type="button" data-search-filter="marketplace" data-category="" data-i18n="chipAllNews">सबै</button>
         </div>
 
         <div style="text-align:center; margin:22px 0 6px;">
@@ -1056,13 +998,9 @@
             <div class="form-full"><label for="mt" data-i18n="titleLabel">Title</label><input id="mt" name="title" type="text" required></div>
             <div>
               <label for="mcat" data-i18n="categoryLabel">Category</label>
-              <select id="mcat" name="category">
-                <option value="मोबाइल तथा इलेक्ट्रोनिक्स" data-i18n="marketChipMobile">मोबाइल तथा इलेक्ट्रोनिक्स</option><option value="सवारी साधन" data-i18n="marketChipVehicles">सवारी साधन</option><option value="घर तथा जग्गा" data-i18n="marketChipProperty">घर तथा जग्गा</option>
-                <option value="फर्निचर" data-i18n="marketChipFurniture">फर्निचर</option><option value="मेसिनरी तथा उपकरण" data-i18n="marketChipMachinery">मेसिनरी तथा उपकरण</option><option value="कृषि सामग्री" data-i18n="marketChipAgriculture">कृषि सामग्री</option>
-                <option value="व्यवसाय बिक्री" data-i18n="marketChipBusiness">व्यवसाय बिक्री</option><option value="सेवा" data-i18n="marketChipServices">सेवा</option><option value="नयाँ सामान" data-i18n="marketChipNew">नयाँ सामान</option>
-                <option value="प्रयोग भएका सामान" data-i18n="marketChipUsed">प्रयोग भएका सामान</option><option value="अन्य" data-i18n="marketChipOther">अन्य</option>
-              </select>
+              <input id="mcat" name="category" type="text" list="marketplace-category-options" required maxlength="120">
             </div>
+            <datalist id="marketplace-category-options"></datalist>
             <div>
               <label for="mcond" data-i18n="conditionLabel">Condition</label>
               <select id="mcond" name="condition"><option value="नयाँ" data-i18n="conditionNew">नयाँ</option><option value="प्रयोग भएको (उत्कृष्ट)" data-i18n="conditionUsedExcellent">प्रयोग भएको (उत्कृष्ट)</option><option value="प्रयोग भएको (राम्रो)" data-i18n="conditionUsedGood">प्रयोग भएको (राम्रो)</option><option value="प्रयोग भएको (सामान्य)" data-i18n="conditionUsedFair">प्रयोग भएको (सामान्य)</option></select>
@@ -1074,7 +1012,8 @@
                 <option value="true" data-i18n="yesOption">Yes</option><option value="false" data-i18n="noOption">No</option>
               </select>
             </div>
-            <div><label for="mloc" data-i18n="locationPlaceholder">Location</label><input id="mloc" name="location" type="text"></div>
+            <div><label for="mloc" data-i18n="locationPlaceholder">Location</label><input id="mloc" name="location" type="text" list="marketplace-location-options"></div>
+            <datalist id="marketplace-location-options"></datalist>
             <div><label for="msn" data-i18n="sellerNameLabel">Seller Name</label><input id="msn" name="seller_name" type="text" required></div>
             <div><label for="mph" data-i18n="phoneLabelEn">Phone</label><input id="mph" name="seller_phone" type="tel" required></div>
             <div><label for="mem" data-i18n="emailLabelEn">Email</label><input id="mem" name="seller_email" type="email"></div>

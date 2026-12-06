@@ -70,6 +70,13 @@ permissions are added by `0006`, with public submission fields added by `0007`.
 Submitted content is pending review and only appears in search after staff
 publishes it.
 
+`GET /api/v1/modules/filter-options` returns the category, location, experience,
+and employment-type values present in currently published, unexpired directory,
+job, and marketplace records. The public filters and posting forms use these
+values as suggestions; free-text entry remains available for new values.
+Business-story categories use the active news categories returned by
+`GET /api/v1/search/news/categories`.
+
 ## Submission and CRUD API
 
 Public forms submit pending records:

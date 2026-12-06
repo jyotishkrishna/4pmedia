@@ -322,6 +322,104 @@ export async function listMarketplaceCategories() {
   return result.rows;
 }
 
+export function buildPublicFilterOptions(directoryRows, jobRows, marketplaceRows) {
+  const groupedJobs = { category: [], location: [], experience: [], employmentType: [] };
+  jobRows.forEach(({ option_type: type, value }) => groupedJobs[type].push(value));
+  const groupedMarketplace = { category: [], location: [] };
+  marketplaceRows.forEach(({ option_type: type, value }) => groupedMarketplace[type].push(value));
+  const valuesFor = (rows, type) => rows
+    .filter((row) => row.option_type === type)
+    .map((row) => row.value);
+  return {
+    directoryCategories: valuesFor(directoryRows, "category"),
+    directoryProvinces: valuesFor(directoryRows, "province"),
+    jobCategories: groupedJobs.category,
+    jobLocations: groupedJobs.location,
+    jobExperienceLevels: groupedJobs.experience,
+    jobEmploymentTypes: groupedJobs.employmentType,
+    marketplaceCategories: groupedMarketplace.category,
+    marketplaceLocations: groupedMarketplace.location,
+  };
+}
+
+export async function listPublicFilterOptions() {
+  const [directory, jobs, marketplace] = await Promise.all([
+    query(
+      `SELECT option_type, value FROM (
+         SELECT DISTINCT option_type, BTRIM(option_value) AS value
+         FROM (
+           SELECT 'category' AS option_type, category AS option_value
+           FROM directory_listings
+           WHERE status = 'published'
+           UNION ALL
+           SELECT 'province', province
+           FROM directory_listings
+           WHERE status = 'published'
+         ) values_by_type
+         WHERE NULLIF(BTRIM(option_value), '') IS NOT NULL
+       ) options
+       ORDER BY option_type, LOWER(value), value`,
+    ),
+    query(
+      `SELECT option_type, value FROM (
+         SELECT DISTINCT option_type, BTRIM(option_value) AS value
+         FROM (
+           SELECT 'category' AS option_type, category AS option_value
+           FROM job_posts
+           WHERE status = 'published' AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
+           UNION ALL
+           SELECT 'location', location
+           FROM job_posts
+           WHERE status = 'published' AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
+           UNION ALL
+           SELECT 'location', province
+           FROM job_posts
+           WHERE status = 'published' AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
+           UNION ALL
+           SELECT 'location', district
+           FROM job_posts
+           WHERE status = 'published' AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
+           UNION ALL
+           SELECT 'experience', experience_level
+           FROM job_posts
+           WHERE status = 'published' AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
+           UNION ALL
+           SELECT 'employmentType', employment_type
+           FROM job_posts
+           WHERE status = 'published' AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
+         ) values_by_type
+         WHERE NULLIF(BTRIM(option_value), '') IS NOT NULL
+       ) options
+       ORDER BY option_type, LOWER(value), value`,
+    ),
+    query(
+      `SELECT option_type, value FROM (
+         SELECT DISTINCT option_type, BTRIM(option_value) AS value
+         FROM (
+           SELECT 'category' AS option_type, category AS option_value
+           FROM marketplace_listings
+           WHERE status = 'published' AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
+           UNION ALL
+           SELECT 'location', location
+           FROM marketplace_listings
+           WHERE status = 'published' AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
+           UNION ALL
+           SELECT 'location', province
+           FROM marketplace_listings
+           WHERE status = 'published' AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
+           UNION ALL
+           SELECT 'location', district
+           FROM marketplace_listings
+           WHERE status = 'published' AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
+         ) values_by_type
+         WHERE NULLIF(BTRIM(option_value), '') IS NOT NULL
+       ) options
+       ORDER BY option_type, LOWER(value), value`,
+    ),
+  ]);
+  return buildPublicFilterOptions(directory.rows, jobs.rows, marketplace.rows);
+}
+
 export async function listListings({ q, category, location, condition, minPrice, maxPrice, page, limit, sort }) {
   const values = [];
   const conditions = ["status = 'published'", "(expires_at IS NULL OR expires_at >= CURRENT_DATE)"];
