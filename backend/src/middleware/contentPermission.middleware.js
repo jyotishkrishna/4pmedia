@@ -10,7 +10,7 @@ export function requireContentPermission() {
     try {
       const permissions = await loadPermissions(req);
       if (!permissions.includes(content.permission)) {
-        return res.status(403).json({ error: `Missing permission: ${content.permission}` });
+        return res.status(403).json({ error: "You do not have permission to manage this content." });
       }
       // Editors may save drafts and submit for review; any status that puts an
       // article live (or decides its fate) needs news.publish.
@@ -19,12 +19,12 @@ export function requireContentPermission() {
         && !editorStatuses.includes(req.body.status)
         && content.discriminator
         && !permissions.includes("news.publish")) {
-        return res.status(403).json({ error: "Missing permission: news.publish" });
+        return res.status(403).json({ error: "You do not have permission to publish news." });
       }
       if (["approved", "needs_revision"].includes(req.body?.ai_review_status)
         && content.discriminator
         && !permissions.includes("news.review")) {
-        return res.status(403).json({ error: "Missing permission: news.review" });
+        return res.status(403).json({ error: "You do not have permission to review AI news." });
       }
       req.contentConfig = content;
       next();

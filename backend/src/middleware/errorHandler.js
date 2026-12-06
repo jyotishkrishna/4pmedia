@@ -1,13 +1,13 @@
 // backend/src/middleware/errorHandler.js
-export function notFoundHandler(req, res) {
-  res.status(404).json({ error: `No route for ${req.method} ${req.originalUrl}` });
+export function notFoundHandler(_req, res) {
+  res.status(404).json({ error: "The requested endpoint was not found." });
 }
 
 // Postgres errors caused by malformed client input rather than a server fault.
 const clientInputPgErrors = {
-  "22P02": "Invalid identifier or value format", // invalid_text_representation (e.g. bad UUID)
-  "22007": "Invalid date/time value", // invalid_datetime_format
-  "22008": "Date/time value out of range", // datetime_field_overflow
+  "22P02": "Please check the provided identifier or value.", // invalid_text_representation (e.g. bad UUID)
+  "22007": "Please enter a valid date and time.", // invalid_datetime_format
+  "22008": "Please enter a date and time within the supported range.", // datetime_field_overflow
 };
 
 export function errorHandler(err, req, res, next) {
@@ -17,6 +17,10 @@ export function errorHandler(err, req, res, next) {
   let status = Number(err?.status || err?.statusCode) || 500;
   if (status < 400 || status > 599) status = 500;
   let message = err?.message;
+  if (err?.type === "entity.parse.failed") {
+    status = 400;
+    message = "Request body must contain valid JSON.";
+  }
   if (status === 500 && typeof err?.code === "string" && clientInputPgErrors[err.code]) {
     status = 400;
     message = clientInputPgErrors[err.code];

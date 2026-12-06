@@ -80,7 +80,15 @@
     if (!message || isNetworkError(error) || /failed to fetch|network ?error|load failed/i.test(message)) {
       return networkErrorMessage;
     }
-    if (/^(request failed|unknown|internal|unexpected|json)/i.test(message) || /\(HTTP \d+\)/.test(message)) {
+    if (/please sign in to continue|authentication required/i.test(message)) {
+      return "कृपया जारी राख्न लगइन गर्नुहोस्।";
+    }
+    if (/permission|staff access required|staff accounts only|super admin access/i.test(message)) {
+      return "तपाईंको खातालाई यो काम गर्ने अनुमति छैन।";
+    }
+    if (/requested endpoint was not found|no route for/i.test(message)
+      || /^(request failed|unknown|internal|unexpected|json)/i.test(message)
+      || /\(HTTP \d+\)/.test(message)) {
       return fallback;
     }
     return message;
@@ -631,6 +639,8 @@
     premiumExpiryNotificationItems = []; adItems = []; mediaItems = []; roleItems = [];
     staffItems = []; accountItems = [];
     editingNewsId = null; editingRecord = null; editingAdId = null;
+    activeNewsCategories = []; managedNewsCategories = []; editingNewsCategoryId = null;
+    populateNewsCategorySelects();
     refundPaymentId = null; renewalSubscriptionId = null; replacingMediaId = null;
   }
 
@@ -694,6 +704,8 @@
     const canUseCallCenter = isSuperAdmin() && can("call_center.manage");
     setHidden("#call-center-management", !canUseCallCenter);
     document.querySelectorAll('.side-link[href="#call-center-management"]').forEach((link) => { link.hidden = !canUseCallCenter; });
+    setHidden("#news-categories-management", !isSuperAdmin());
+    setHidden("#news-categories-nav", !isSuperAdmin());
     setHidden("#new-directory-button", !isSuperAdmin() || !can("directory.moderate"));
     setHidden("#new-job-button", !isSuperAdmin() || !can("jobs.moderate"));
     setHidden("#new-marketplace-button", !isSuperAdmin() || !can("buysell.moderate"));
@@ -864,7 +876,7 @@
 
   const metricTargets = {
     users: "#users-management",
-    businesses: "#jobs-management",
+    businesses: "#directory-management",
     jobs: "#jobs-management",
     applications: "#enquiries-management",
     listings: "#marketplace-management",
@@ -1910,11 +1922,105 @@
       select.append(group);
     }
     select.value = selectedPlacement;
+    renderAdSpacePicker(selectedPlacement);
     const activeCount = adSpaceItems.filter((space) => space.is_active).length;
     help.textContent = adSpaceItems.length
       ? `${adSpaceItems.length} placements across ${adPlacementGroups.length} formats; ${activeCount} currently active. Inactive placements remain listed but cannot be selected for a new campaign.`
       : "Ad-space categories are not available. Refresh the placement settings and try again.";
     syncAdFormContext();
+  }
+
+  function renderAdSpacePicker(selectedPlacement = $("#ad-space-select").value) {
+    const picker = $("#ad-space-picker");
+    const search = $("#ad-space-picker-search");
+    const query = (search?.value || "").trim().toLowerCase();
+    picker.replaceChildren();
+    let visibleCount = 0;
+
+    adPlacementGroups.forEach(({ label, keys }) => {
+      const matchingItems = keys
+        .map((key) => adSpaceItems.find((item) => item.placement_key === key))
+        .filter((space) => {
+          if (!space) return false;
+          const name = adPlacementLabels[space.placement_key] || space.label;
+          return !query || `${name} ${space.width_px} ${space.height_px} ${label}`.toLowerCase().includes(query);
+        });
+      if (!matchingItems.length) return;
+
+      matchingItems.forEach((space) => {
+        const name = adPlacementLabels[space.placement_key] || space.label;
+        const option = document.createElement("button");
+        const disabled = !space.is_active && !(editingAdId && selectedPlacement === space.placement_key);
+        option.type = "button";
+        option.className = "ad-space-option";
+        option.disabled = disabled;
+        option.setAttribute("role", "radio");
+        option.setAttribute("aria-checked", selectedPlacement === space.placement_key ? "true" : "false");
+        if (selectedPlacement === space.placement_key) option.classList.add("is-selected");
+
+        const title = document.createElement("span");
+        title.className = "ad-space-option-title";
+        title.textContent = name;
+        const meta = document.createElement("span");
+        meta.className = "ad-space-option-meta";
+        meta.textContent = space.responsive
+          ? `${label} · Responsive`
+          : `${label} · ${space.width_px} × ${space.height_px} px`;
+        const status = document.createElement("span");
+        status.className = `ad-space-option-status${space.is_active ? "" : " inactive"}`;
+        status.textContent = space.is_active ? "Available" : "Inactive";
+        option.append(title, meta, status);
+        option.addEventListener("click", () => {
+          $("#ad-space-select").value = space.placement_key;
+          renderAdSpacePicker(space.placement_key);
+          syncAdFormContext();
+          updateAdBannerPreview();
+        });
+        picker.append(option);
+        visibleCount++;
+      });
+    });
+
+    const knownKeys = new Set(adPlacementGroups.flatMap((group) => group.keys));
+    adSpaceItems
+      .filter((space) => !knownKeys.has(space.placement_key))
+      .forEach((space) => {
+        const name = adPlacementLabels[space.placement_key] || space.label;
+        if (query && !`${name} ${space.label || ""}`.toLowerCase().includes(query)) return;
+        const option = document.createElement("button");
+        const disabled = !space.is_active && !(editingAdId && selectedPlacement === space.placement_key);
+        option.type = "button";
+        option.className = "ad-space-option";
+        option.disabled = disabled;
+        option.setAttribute("role", "radio");
+        option.setAttribute("aria-checked", selectedPlacement === space.placement_key ? "true" : "false");
+        if (selectedPlacement === space.placement_key) option.classList.add("is-selected");
+        const title = document.createElement("span");
+        title.className = "ad-space-option-title";
+        title.textContent = name;
+        const meta = document.createElement("span");
+        meta.className = "ad-space-option-meta";
+        meta.textContent = space.responsive ? "Other · Responsive" : `Other · ${space.width_px} × ${space.height_px} px`;
+        const status = document.createElement("span");
+        status.className = `ad-space-option-status${space.is_active ? "" : " inactive"}`;
+        status.textContent = space.is_active ? "Available" : "Inactive";
+        option.append(title, meta, status);
+        option.addEventListener("click", () => {
+          $("#ad-space-select").value = space.placement_key;
+          renderAdSpacePicker(space.placement_key);
+          syncAdFormContext();
+          updateAdBannerPreview();
+        });
+        picker.append(option);
+        visibleCount++;
+      });
+
+    if (!visibleCount) {
+      const empty = document.createElement("p");
+      empty.className = "ad-space-picker-empty";
+      empty.textContent = "No placements match this search.";
+      picker.append(empty);
+    }
   }
 
   function syncAdFormContext() {
@@ -1926,6 +2032,11 @@
     const space = adSpaceItems.find((item) => item.placement_key === placement);
     const details = $("#ad-space-details");
     const contentOnlyAllowed = adContentPlacements.has(placement);
+    const selectedCount = $("#ad-space-selected-count");
+
+    selectedCount.textContent = placement
+      ? adPlacementLabels[placement] || adSpaceItems.find((item) => item.placement_key === placement)?.label || "Placement selected"
+      : "Choose a placement";
 
     contentField.hidden = !contentOnlyAllowed;
     form.elements.sponsored_content.required = placement === "sponsored_business_article";
@@ -2017,7 +2128,11 @@
   };
   $("#ad-form").elements.banner_file.addEventListener("change", updateAdBannerPreview);
   $("#ad-form").elements.banner_url.addEventListener("input", updateAdBannerPreview);
+  $("#ad-space-picker-search").addEventListener("input", () => {
+    renderAdSpacePicker($("#ad-space-select").value);
+  });
   $("#ad-form").elements.ad_space.addEventListener("change", () => {
+    renderAdSpacePicker($("#ad-space-select").value);
     syncAdFormContext();
     updateAdBannerPreview();
   });
@@ -3381,6 +3496,46 @@
 
   const newsForm = $("#article-form");
   const newsDialog = $("#article-dialog");
+  let activeNewsCategories = [];
+  let managedNewsCategories = [];
+  let editingNewsCategoryId = null;
+  function populateNewsCategorySelects() {
+    document.querySelectorAll(
+      '#article-form select[name="category"], #ai-ingest-form select[name="ai_category"]',
+    ).forEach((select) => {
+      const selected = select.value;
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "श्रेणी छान्नुहोस्";
+      select.replaceChildren(placeholder);
+      activeNewsCategories.forEach((category) => {
+        const option = document.createElement("option");
+        option.value = category.name;
+        option.textContent = category.name;
+        select.append(option);
+      });
+      select.value = activeNewsCategories.some((category) => category.name === selected) ? selected : "";
+    });
+    const categoryList = $("#news-categories");
+    categoryList.replaceChildren();
+    activeNewsCategories.forEach((category) => {
+      const option = document.createElement("option");
+      option.value = category.name;
+      categoryList.append(option);
+    });
+  }
+  async function loadNewsCategories() {
+    try {
+      const result = await apiRequest("/search/news/categories");
+      activeNewsCategories = Array.isArray(result.items) ? result.items : [];
+      populateNewsCategorySelects();
+    } catch (error) {
+      showNotice(
+        isSuperAdmin() ? $("#news-categories-message") : $("#news-message"),
+        `समाचार श्रेणीहरू लोड भएनन्: ${readableError(error)}`,
+      );
+    }
+  }
   const newsImageFile = newsForm.elements.image_file;
   const newsImageUrl = newsForm.elements.image_url;
   const newsImagePreview = $("#news-image-preview");
@@ -3412,6 +3567,12 @@
     clearNewsForm();
     editingNewsId = item?.id || null;
     $("#article-dialog-title").textContent = item ? "समाचार सम्पादन" : "नयाँ समाचार";
+    if (item?.category && !activeNewsCategories.some((category) => category.name === item.category)) {
+      const inactiveOption = document.createElement("option");
+      inactiveOption.value = item.category;
+      inactiveOption.textContent = `${item.category} (inactive)`;
+      newsForm.elements.category.append(inactiveOption);
+    }
     Object.entries({
       title: item?.title,
       category: item?.category,
@@ -3540,6 +3701,111 @@
         showNotice($("#article-form-message"), readableError(error));
       }
     });
+  });
+
+  const newsCategoryDialog = $("#news-category-dialog");
+  const newsCategoryForm = $("#news-category-form");
+  const newsCategoriesBody = $("#news-categories-table-body");
+  function renderNewsCategories() {
+    newsCategoriesBody.replaceChildren();
+    if (!managedNewsCategories.length) {
+      renderEmptyRow(newsCategoriesBody, "कुनै category छैन। नयाँ Category बाट थप्नुहोस्।", 5);
+      return;
+    }
+    managedNewsCategories.forEach((category) => {
+      const row = document.createElement("tr");
+      addCell(row, category.name);
+      addCell(row, category.name_en || "—");
+      addCell(row, String(category.sort_order));
+      const status = document.createElement("span");
+      status.className = `status-badge ${category.is_active ? "published" : "rejected"}`;
+      status.textContent = category.is_active ? "सक्रिय" : "निष्क्रिय";
+      addCell(row, status);
+      const actions = document.createElement("div");
+      actions.className = "row-actions";
+      actions.append(
+        actionButton("Edit", "edit-news-category", category.id),
+        actionButton(category.is_active ? "Deactivate" : "Activate", "toggle-news-category", category.id),
+      );
+      addCell(row, actions);
+      newsCategoriesBody.append(row);
+    });
+  }
+  async function loadManagedNewsCategories() {
+    if (!isSuperAdmin()) return;
+    showNotice($("#news-categories-message"), "श्रेणीहरू लोड हुँदैछन्…");
+    try {
+      const result = await apiRequest("/news-pipeline/categories");
+      managedNewsCategories = Array.isArray(result.items) ? result.items : [];
+      renderNewsCategories();
+      showNotice($("#news-categories-message"), `${managedNewsCategories.length} वटा category`, true);
+    } catch (error) {
+      managedNewsCategories = [];
+      renderNewsCategories();
+      showNotice($("#news-categories-message"), `श्रेणीहरू लोड भएनन्: ${readableError(error)}`);
+    }
+  }
+  function setNewsCategoryForm(category = null) {
+    newsCategoryForm.reset();
+    editingNewsCategoryId = category?.id || null;
+    $("#news-category-dialog-title").textContent = category ? "Category सम्पादन" : "नयाँ Category";
+    newsCategoryForm.elements.name.value = category?.name || "";
+    newsCategoryForm.elements.name_en.value = category?.name_en || "";
+    newsCategoryForm.elements.sort_order.value = String(category?.sort_order ?? managedNewsCategories.length + 1);
+    showNotice($("#news-category-form-message"), "");
+    newsCategoryDialog.showModal();
+  }
+  $("#new-news-category").addEventListener("click", () => setNewsCategoryForm());
+  newsCategoriesBody.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const category = managedNewsCategories.find((item) => item.id === button.dataset.id);
+    if (!category) return;
+    if (button.dataset.action === "edit-news-category") {
+      setNewsCategoryForm(category);
+      return;
+    }
+    if (button.dataset.action === "toggle-news-category") {
+      const isActive = !category.is_active;
+      if (!await confirmAction({
+        title: isActive ? "Activate category" : "Deactivate category",
+        message: `${isActive ? "Activate" : "Deactivate"} "${category.name}"?`,
+        confirmLabel: isActive ? "Activate" : "Deactivate",
+        tone: isActive ? "default" : "danger",
+      })) return;
+      try {
+        await apiRequest(`/news-pipeline/categories/${category.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_active: isActive }),
+        });
+        await Promise.all([loadNewsCategories(), loadManagedNewsCategories()]);
+      } catch (error) {
+        showNotice($("#news-categories-message"), readableError(error));
+      }
+    }
+  });
+  newsCategoryForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const payload = {
+      name: newsCategoryForm.elements.name.value.trim(),
+      name_en: newsCategoryForm.elements.name_en.value.trim() || null,
+      sort_order: Number(newsCategoryForm.elements.sort_order.value),
+    };
+    try {
+      showNotice($("#news-category-form-message"), "सेभ हुँदैछ…");
+      await apiRequest(
+        editingNewsCategoryId ? `/news-pipeline/categories/${editingNewsCategoryId}` : "/news-pipeline/categories",
+        {
+          method: editingNewsCategoryId ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        },
+      );
+      newsCategoryDialog.close();
+      notify("समाचार category सेभ भयो।");
+      await Promise.all([loadNewsCategories(), loadManagedNewsCategories()]);
+    } catch (error) {
+      showNotice($("#news-category-form-message"), readableError(error));
+    }
   });
 
   $("#news-table-body").addEventListener("click", async (event) => {
@@ -3727,6 +3993,7 @@
     recordFields.replaceChildren();
     recordFieldDefinitions[module].forEach(([name, label, type, required, options]) => {
       const wrapper = document.createElement("label");
+      if (type === "checkbox") wrapper.classList.add("form-checkbox-field");
       wrapper.textContent = required ? `${label} *` : label;
       let input;
       if (type === "textarea") {
@@ -5788,6 +6055,12 @@
     event.preventDefault();
     if (!reviewingIngestId) return;
     const status = aiIngestForm.elements.status.value;
+    const category = aiIngestForm.elements.ai_category.value.trim();
+    if (!activeNewsCategories.some((item) => item.name === category)) {
+      showNotice($("#ai-ingest-form-message"), "प्रकाशन अघि सक्रिय समाचार श्रेणी छान्नुहोस्।");
+      aiIngestForm.elements.ai_category.focus();
+      return;
+    }
     const scheduledLocal = String(aiIngestForm.elements.scheduled_at.value || "");
     if (status === "scheduled" && !scheduledLocal) {
       showNotice($("#ai-ingest-form-message"), "Scheduled का लागि प्रकाशन समय छान्नुहोस्।");
@@ -5799,7 +6072,7 @@
       title: aiIngestForm.elements.ai_title.value.trim() || null,
       summary: aiIngestForm.elements.ai_summary.value.trim(),
       body: aiIngestForm.elements.ai_body.value.trim() || null,
-      category: aiIngestForm.elements.ai_category.value.trim() || null,
+      category,
       tags: readIngestTags(),
       seo_title: aiIngestForm.elements.ai_seo_title.value.trim() || null,
       seo_description: aiIngestForm.elements.ai_seo_description.value.trim() || null,
@@ -5868,6 +6141,8 @@
     await Promise.all([
       loadOverview(),
       loadNews(),
+      loadNewsCategories(),
+      loadManagedNewsCategories(),
       sectionAvailable("ai-news-desk") ? loadAiStatus() : null,
       loadAiSources(),
       loadAiIngestions(),

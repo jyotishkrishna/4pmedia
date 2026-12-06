@@ -83,8 +83,9 @@
   const has = (key) => Object.prototype.hasOwnProperty.call(dictionary.np, key);
 
   const params = new URLSearchParams(window.location.search);
-  // Query values are untrusted: keep the reference short and plain.
-  const reference = (params.get('ref') || '').replace(/[^\w-]/g, '').slice(0, 64);
+  const paymentRefPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/;
+  const rawReference = params.get('ref') || '';
+  const reference = paymentRefPattern.test(rawReference) ? rawReference : '';
   const apiBase = String(window.FOURP_API_BASE || '/api/v1').replace(/\/$/, '');
 
   const card = document.querySelector('.result-card');
@@ -134,7 +135,8 @@
     message.textContent = t(textKey);
     document.title = `${view === 'loading' ? t('pageTitle') : t(titleKey)} — 4P Media`;
 
-    const shownReference = payment?.payment_ref ? String(payment.payment_ref).replace(/[^\w-]/g, '').slice(0, 64) : reference;
+    const paymentReference = payment?.payment_ref ? String(payment.payment_ref) : '';
+    const shownReference = paymentRefPattern.test(paymentReference) ? paymentReference : reference;
     details.hidden = !shownReference;
     referenceOutput.textContent = shownReference || '—';
     const amount = payment ? formatAmount(payment.amount, payment.currency) : '';

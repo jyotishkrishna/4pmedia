@@ -19,6 +19,11 @@ import { analyzeNews } from "./ai.service.js";
 import { notifyStaff } from "./notifications.service.js";
 
 const USER_AGENT = "4P-NewsBot/1.0 (+https://4pmedia.example.com; news-desk)";
+const AUTO_PUBLISH_CATEGORY_ALIASES = {
+  राजनीति: "राजनीति तथा शासन",
+  अर्थतन्त्र: "अर्थ/व्यापार",
+  व्यवसाय: "अर्थ/व्यापार",
+};
 
 function clean(value, max = 100000) {
   return String(value ?? "").replace(/\u0000/g, "").replace(/[ \t]+/g, " ").trim().slice(0, max);
@@ -308,7 +313,16 @@ export async function analyzeIngestion(rowOrId, { autoPublish = false } = {}) {
     error: null,
   });
   if (autoPublish && source?.auto_publish && source.is_active && updated) {
-    await convertIngestionToArticle(updated, { status: "published", onlyIfUnreviewed: true });
+    const suggestedCategory = updated.ai_category || source.category_hint || "समाज";
+    const categoryName = AUTO_PUBLISH_CATEGORY_ALIASES[suggestedCategory] || suggestedCategory;
+    const activeCategory = await repo.findActiveNewsCategory(categoryName);
+    if (activeCategory) {
+      await convertIngestionToArticle(updated, {
+        status: "published",
+        overrides: { category: activeCategory.name },
+        onlyIfUnreviewed: true,
+      });
+    }
   }
   return updated;
 }
@@ -359,6 +373,9 @@ async function createArticleFromIngestion(ingestion, { status, overrides, client
   const summary = clean(overrides.summary ?? ingestion.ai_summary ?? "", 1000);
   const body = clean(overrides.body || ingestion.ai_body || ingestion.original_content || title, 100000);
   const category = clean(overrides.category || ingestion.ai_category || source?.category_hint || "समाज", 120);
+  if (!await repo.isActiveNewsCategory(category)) {
+    throw Object.assign(new Error("Select an active news category before publishing this article"), { status: 400 });
+  }
   const sourceLabel = clean([
     ingestion.source_name || source?.name,
     ingestion.source_url || source?.url,

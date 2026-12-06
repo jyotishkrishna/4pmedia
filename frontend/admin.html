@@ -90,6 +90,7 @@
       <nav class="side-nav" aria-label="Admin navigation">
         <a class="side-link active" href="#overview"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-dashboard"/></svg> Dashboard Overview</a>
         <a class="side-link" href="#news-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-newspaper"/></svg> Content</a>
+        <a id="news-categories-nav" class="side-link" href="#news-categories-management" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg> News Categories</a>
         <a class="side-link" href="#ai-news-desk"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg> AI News Desk</a>
         <a class="side-link" href="#users-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-users"/></svg> Users & Accounts</a>
         <a class="side-link" href="#roles-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-key"/></svg> Roles & Permissions</a>
@@ -210,6 +211,19 @@
               </table>
             </div>
           </div>
+        </section>
+
+        <section id="news-categories-management" class="dashboard-section news-section" hidden>
+          <div class="section-heading">
+            <div><p class="eyebrow">SUPER ADMIN</p><h2>समाचार श्रेणीहरू</h2><p class="muted">Manage the categories shown on the public news page and used when editors publish news.</p></div>
+            <button id="new-news-category" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> नयाँ Category</button>
+          </div>
+          <p id="news-categories-message" class="notice" role="status" aria-live="polite"></p>
+          <div class="panel table-panel"><div class="table-scroll"><table>
+            <thead><tr><th>नेपाली नाम</th><th>English name</th><th>क्रम</th><th>स्थिति</th><th>कार्य</th></tr></thead>
+            <tbody id="news-categories-table-body"><tr><td colspan="5" class="empty-cell">Categories लोड हुँदैछन्…</td></tr></tbody>
+          </table></div></div>
+          <p class="module-note">Inactive categories are hidden from new articles and public filters. Existing articles keep their category; renaming a category updates its existing news and source hints.</p>
         </section>
 
         <section id="ai-news-desk" class="dashboard-section news-section">
@@ -727,10 +741,7 @@
           <input name="title" required minlength="3" maxlength="300">
         </label>
         <label>Category *
-          <input name="category" list="news-categories" required maxlength="120">
-          <datalist id="news-categories">
-            <option value="राजनीति"><option value="अर्थतन्त्र"><option value="समाज"><option value="प्रविधि"><option value="शिक्षा"><option value="स्वास्थ्य"><option value="खेलकुद">
-          </datalist>
+          <select name="category" required><option value="">श्रेणी छान्नुहोस्</option></select>
         </label>
         <label>लेखक
           <input name="author" maxlength="200">
@@ -825,9 +836,7 @@
             <option value="webhook">Webhook (inbound)</option>
           </select>
         </label>
-        <label>Category hint
-          <input name="category_hint" list="news-categories" maxlength="120">
-        </label>
+        <label>Category hint<input name="category_hint" list="news-categories" maxlength="120"></label>
         <label class="span-2">Feed URL
           <input name="url" type="url" placeholder="https://example.com/rss.xml">
           <small>Webhook स्रोतका लागि खाली छोड्नुहोस् — token स्वतः बन्छ।</small>
@@ -884,7 +893,7 @@
         <label class="span-2">AI शीर्षक<input name="ai_title" maxlength="300"></label>
         <label class="span-2">AI सारांश<textarea name="ai_summary" rows="2" maxlength="1000"></textarea></label>
         <label class="span-2">AI मुख्य सामग्री<textarea name="ai_body" rows="8"></textarea></label>
-        <label>Category<input name="ai_category" list="news-categories" maxlength="120"></label>
+        <label>Category *<select name="ai_category" required><option value="">श्रेणी छान्नुहोस्</option></select></label>
         <label>Tags (comma separated)<input name="ai_tags" maxlength="400"></label>
         <label>SEO title<input name="ai_seo_title" maxlength="300"></label>
         <label>SEO description<input name="ai_seo_description" maxlength="1000"></label>
@@ -911,6 +920,25 @@
         <button id="ai-ingest-save" class="button secondary" type="button" data-form-action>सेभ</button>
         <button id="ai-ingest-approve" class="button secondary" type="button" data-form-action>स्वीकृत</button>
         <button class="button primary" type="submit">Article मा Convert</button>
+      </div>
+    </form>
+  </dialog>
+  <datalist id="news-categories"></datalist>
+  <dialog id="news-category-dialog" class="article-dialog">
+    <form id="news-category-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">NEWS CATEGORIES</p><h2 id="news-category-dialog-title">नयाँ Category</h2></div>
+        <button class="icon-button" data-close-dialog="news-category-dialog" type="button" aria-label="बन्द"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="form-grid">
+        <label>नेपाली नाम *<input name="name" required minlength="1" maxlength="120"></label>
+        <label>English name<input name="name_en" maxlength="120"></label>
+        <label>क्रम<input name="sort_order" type="number" min="0" max="10000" value="0" required></label>
+      </div>
+      <div class="dialog-actions">
+        <p id="news-category-form-message" class="notice" role="status" aria-live="polite"></p>
+        <button class="button secondary" data-close-dialog="news-category-dialog" type="button">रद्द गर्नुहोस्</button>
+        <button class="button primary" type="submit">सेभ गर्नुहोस्</button>
       </div>
     </form>
   </dialog>
@@ -994,12 +1022,18 @@
         <label>Advertiser *<input name="advertiser_name" required minlength="2" maxlength="200"></label>
         <label>Advertiser email<input name="advertiser_email" type="email"></label>
         <label>Advertiser phone<input name="advertiser_phone" type="tel" maxlength="30" autocomplete="tel"></label>
-        <label class="span-2">Ad space *
-          <select id="ad-space-select" name="ad_space" required aria-describedby="ad-space-help ad-space-details">
+        <div class="ad-space-field span-2">
+          <div class="ad-space-field-heading">
+            <label for="ad-space-picker-search">Ad space *</label>
+            <span id="ad-space-selected-count" class="ad-space-selected-count">Choose a placement</span>
+          </div>
+          <select id="ad-space-select" class="ad-space-native-select" name="ad_space" required aria-label="Ad space" aria-describedby="ad-space-help ad-space-details" tabindex="-1">
             <option value="">Ad-space list loading…</option>
           </select>
+          <input id="ad-space-picker-search" class="ad-space-picker-search" type="search" placeholder="Search ad placements" autocomplete="off">
+          <div id="ad-space-picker" class="ad-space-picker" role="radiogroup" aria-label="Choose an ad space"></div>
           <small id="ad-space-help" class="form-help">All placements are listed by format. Inactive placements stay visible but cannot be selected for a new campaign.</small>
-        </label>
+        </div>
         <div id="ad-space-details" class="ad-space-details span-2" role="status" aria-live="polite" hidden></div>
         <label>Start date *<input name="start_date" type="date" required></label>
         <label>End date *<input name="end_date" type="date" required></label>
@@ -1147,6 +1181,6 @@
     </form>
   </dialog>
   <script defer src="assets/js/config.js?v=20261205"></script>
-  <script defer src="assets/js/admin.js?v=20261205-call-center-v2"></script>
+  <script defer src="assets/js/admin.js?v=20261205-news-categories-v1"></script>
 </body>
 </html>

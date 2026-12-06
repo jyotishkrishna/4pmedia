@@ -17,11 +17,11 @@ export function loadPermissions(req) {
 /** Sends 401/403 and returns false unless req.user is an authenticated staff account. */
 export function ensureStaff(req, res) {
   if (!req.user) {
-    res.status(401).json({ error: "Authentication required" });
+    res.status(401).json({ error: "Please sign in to continue." });
     return false;
   }
   if (req.user.accountType !== "staff") {
-    res.status(403).json({ error: "Staff access required" });
+    res.status(403).json({ error: "This action is available to staff accounts only." });
     return false;
   }
   return true;
@@ -39,7 +39,7 @@ export function requireAnyPermission(permissionKeys) {
     try {
       const permissions = await loadPermissions(req);
       if (!permissionKeys.some((key) => permissions.includes(key))) {
-        return res.status(403).json({ error: `Missing permission: ${permissionKeys.join(" or ")}` });
+        return res.status(403).json({ error: "You do not have permission to perform this action." });
       }
       next();
     } catch (err) {
@@ -63,7 +63,7 @@ export function requireSuperAdmin(req, res, next) {
   getRolesForUser(req.user.id)
     .then((roles) => {
       if (!roles.includes("super_admin")) {
-        return res.status(403).json({ error: "Super Admin access required" });
+        return res.status(403).json({ error: "This action requires Super Admin access." });
       }
       next();
     })
@@ -73,7 +73,7 @@ export function requireSuperAdmin(req, res, next) {
 /** requireAccountType('business') — for endpoints only business accounts may use. */
 export function requireAccountType(accountType) {
   return function (req, res, next) {
-    if (!req.user) return res.status(401).json({ error: "Authentication required" });
+    if (!req.user) return res.status(401).json({ error: "Please sign in to continue." });
     if (req.user.accountType !== accountType) {
       return res.status(403).json({ error: `${accountType} account required` });
     }

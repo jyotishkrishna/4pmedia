@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getPublishedNews, searchContent } from "../services/search.service.js";
+import * as newsPipelineRepo from "../db/newsPipeline.repo.js";
 
 const searchParams = z.object({
   type: z.enum(["all", "news", "business", "directory", "jobs", "marketplace"]).default("all"),
@@ -41,6 +42,14 @@ export async function search(req, res, next) {
   try {
     const result = await searchContent(parsed.data);
     res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listNewsCategories(_req, res, next) {
+  try {
+    res.json({ items: await newsPipelineRepo.listNewsCategories() });
   } catch (error) {
     next(error);
   }

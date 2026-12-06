@@ -255,6 +255,7 @@ All commands are run in PowerShell **inside the `backend` folder**.
 | Change my own password | Dashboard → **Your account** (every user, including the Super Admin) |
 | Work call leads | Dashboard → **Call Center** (Super Admin only): add categorized leads to Contact Enquiries, set status/source/owner/follow-up, and log calls |
 | Bulk manage news | Dashboard → **Content** (Super Admin only): select articles on the current page to publish, unpublish or permanently delete |
+| Manage news categories | Dashboard → **News Categories** (Super Admin only): add, rename, reorder or deactivate categories used on the public news page and publishing forms |
 | Add a business, vacancy, or Buy & Sell listing manually | Dashboard → **Business Directory**, **Jobs**, or **Buy & Sell** → **Add** (Super Admin only); records default to pending review |
 | Advertise a business | Website → **Advertising**: book online when placement rates and payment are available, or send a quote request to the 4P team |
 | Make a database backup | Dashboard → **Security** → Backups (needs PostgreSQL tools on PATH) |
@@ -419,6 +420,8 @@ server {
 
 Keep the server running after you log out with a process manager such as
 [PM2](https://pm2.keymetrics.io/) (`pm2 start src/server.js --name 4pmedia`).
+Unhandled promise rejections and uncaught exceptions are logged and trigger a
+graceful non-zero shutdown; PM2's default autorestart behavior restarts the server.
 
 <details>
 <summary>Alternative: host serves the <code>frontend</code> folder directly</summary>
@@ -581,6 +584,10 @@ Upload modules, allowed file types and size limits live in
 `backend/config/app.config.json`.
 
 ### AI News Desk flow
+
+News categories are managed in Dashboard → **News Categories**. Editors must
+choose an active category before saving or publishing an article; deactivated
+categories remain on existing articles but cannot be selected for new stories.
 
 ```text
 Sources (RSS / API / Webhook) → collection → duplicate removal → AI analysis

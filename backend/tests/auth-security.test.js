@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { env } from "../src/config/env.js";
 import { signAccessToken, verifyAccessToken } from "../src/services/token.service.js";
 import { verifyPassword, hashPassword } from "../src/services/password.service.js";
-import { errorHandler } from "../src/middleware/errorHandler.js";
+import { errorHandler, notFoundHandler } from "../src/middleware/errorHandler.js";
 import { ensureStaff, requireAccountType, requirePermission } from "../src/middleware/requireRole.middleware.js";
 import { authRequired } from "../src/middleware/auth.middleware.js";
 import { registerSchema, loginSchema } from "../src/validators/auth.validators.js";
@@ -63,6 +63,15 @@ test("error handler hides internal 500 messages and maps bad identifiers to 400"
     assert.equal(res400.statusCode, 400);
     assert.equal(res400.body.error, "Bad JSON");
 
+    const malformedJson = mockRes();
+    errorHandler(Object.assign(new Error("Unexpected token: sensitive body text"), {
+      status: 400,
+      type: "entity.parse.failed",
+    }), {}, malformedJson, () => {});
+    assert.equal(malformedJson.statusCode, 400);
+    assert.equal(malformedJson.body.error, "Request body must contain valid JSON.");
+    assert.doesNotMatch(malformedJson.body.error, /sensitive body text/);
+
     const sent = mockRes();
     sent.headersSent = true;
     let forwarded = null;
@@ -74,6 +83,14 @@ test("error handler hides internal 500 messages and maps bad identifiers to 400"
   }
 });
 
+test("unknown API routes return a clear 404 without exposing the request URL", () => {
+  const res = mockRes();
+  notFoundHandler({ method: "GET", originalUrl: "/api/v1/private?token=secret" }, res);
+  assert.equal(res.statusCode, 404);
+  assert.equal(res.body.error, "The requested endpoint was not found.");
+  assert.doesNotMatch(res.body.error, /private|secret/);
+});
+
 test("staff guards reject anonymous and non-staff users before touching the database", async () => {
   const anon = mockRes();
   assert.equal(ensureStaff({}, anon), false);
@@ -82,12 +99,22 @@ test("staff guards reject anonymous and non-staff users before touching the data
   const publicUser = mockRes();
   assert.equal(ensureStaff({ user: { id: "u", accountType: "public" } }, publicUser), false);
   assert.equal(publicUser.statusCode, 403);
+  assert.equal(publicUser.body.error, "This action is available to staff accounts only.");
 
   const res = mockRes();
   let called = false;
   await requirePermission("users.manage")({ user: { id: "u", accountType: "business" } }, res, () => { called = true; });
   assert.equal(called, false);
   assert.equal(res.statusCode, 403);
+
+  const denied = mockRes();
+  await requirePermission("users.manage")({
+    user: { id: "u", accountType: "staff" },
+    permissionsPromise: Promise.resolve([]),
+  }, denied, () => { called = true; });
+  assert.equal(called, false);
+  assert.equal(denied.statusCode, 403);
+  assert.equal(denied.body.error, "You do not have permission to perform this action.");
 
   const resType = mockRes();
   requireAccountType("business")({ user: { accountType: "public" } }, resType, () => { called = true; });

@@ -475,6 +475,11 @@
     if (!message || isNetworkError(error) || /failed to fetch|network ?error|load failed/i.test(message)) {
       return networkErrorMessage();
     }
+    if (/please sign in to continue|authentication required/i.test(message)) return t('msgSignInRequired');
+    if (/permission|staff access required|staff accounts only|super admin access/i.test(message)) {
+      return t('msgAccessDenied');
+    }
+    if (/requested endpoint was not found|no route for/i.test(message)) return t('msgNotFound');
     if (/^(request failed|unknown|internal|unexpected|json)/i.test(message) || /\(HTTP \d+\)/.test(message)) {
       return fallback;
     }
@@ -1221,7 +1226,7 @@
   };
   const applyPhoneConstraints = () => {
     document.querySelectorAll('input[type="tel"]').forEach((input) => {
-      input.pattern = "(?=.{7,30}$)(?=\\+?[0-9()\\s.-]+$)(?=(?:\\D*\\d){7,15}\\D*$)\\+?[0-9()\\s.-]+";
+      input.pattern = "(?=.{7,30}$)(?=\\+?[0-9\\(\\)\\s.\\-]+$)(?=(?:\\D*\\d){7,15}\\D*$)\\+?[0-9\\(\\)\\s.\\-]+";
       input.title = t('phoneFormatHint', 'Use 7 to 15 digits, with an optional +, spaces, parentheses, periods or hyphens.');
     });
   };
@@ -2249,12 +2254,15 @@
     if (!output || !status) return;
 
     output.replaceChildren();
-    const emptyState = form.closest('section')?.querySelector('.empty-state-block');
-    if (emptyState) emptyState.hidden = true;
+    const emptyState = type === 'directory'
+      ? null
+      : form.closest('section')?.querySelector('.empty-state-block');
+    if (emptyState) emptyState.hidden = data.items.length > 0;
 
     data.items.forEach((item) => {
       const card = document.createElement('article');
       card.className = 'search-result-card';
+      if (item.type === 'jobs') card.classList.add('job-result-card');
       card.dataset.resultType = item.type;
       card.dataset.resultId = item.id;
       addText(card, 'span', 'search-result-type', resourceLabelKeys[item.type] ? t(resourceLabelKeys[item.type]) : item.type);
@@ -2275,13 +2283,33 @@
       } else {
         addText(card, 'h3', '', item.title);
       }
-      if (item.description && item.type !== 'directory') addText(card, 'p', '', item.description);
+      if (item.description && item.type !== 'directory') {
+        const description = item.type === 'jobs' && item.description.length > 220
+          ? `${item.description.slice(0, 220).trimEnd()}…`
+          : item.description;
+        addText(card, 'p', item.type === 'jobs' ? 'job-result-description' : '', description);
+        if (item.type === 'jobs' && item.description.length > 220) {
+          const fullDescription = document.createElement('details');
+          fullDescription.className = 'job-result-details';
+          addText(fullDescription, 'summary', '', t('jobReadFullDescription'));
+          addText(fullDescription, 'p', 'job-result-full-description', item.description);
+          card.append(fullDescription);
+        }
+      }
       if (item.salary_text) addText(card, 'p', 'search-result-meta', item.salary_text);
       if (item.price_negotiable) addText(card, 'p', 'search-result-meta', t('priceNegotiable'));
-      const metadata = [item.category, item.location, item.type === 'news' ? null : item.organization]
-        .filter(Boolean)
-        .join(' · ');
-      if (metadata) addText(card, 'p', 'search-result-meta', metadata);
+      if (item.type === 'jobs') {
+        if (item.organization) addText(card, 'p', 'job-result-company', item.organization);
+        const jobMetadata = [item.category, item.location, item.employment_type, item.experience_level]
+          .filter(Boolean)
+          .join(' · ');
+        if (jobMetadata) addText(card, 'p', 'search-result-meta job-result-meta', jobMetadata);
+      } else {
+        const metadata = [item.category, item.location, item.type === 'news' ? null : item.organization]
+          .filter(Boolean)
+          .join(' · ');
+        if (metadata) addText(card, 'p', 'search-result-meta', metadata);
+      }
       if (item.type === 'directory' && item.profile) {
         const profile = item.profile;
         if (profile.tagline) addText(card, 'p', 'directory-result-tagline', profile.tagline);
@@ -2468,6 +2496,7 @@
         apply.textContent = t('applyNow');
         apply.dataset.applyJob = item.id;
         apply.dataset.jobContext = [item.title, item.organization].filter(Boolean).join(' · ');
+        apply.setAttribute('aria-label', [t('applyNow'), item.title, item.organization].filter(Boolean).join(' · '));
         card.append(apply);
       }
       if (item.type === 'marketplace') {
@@ -2806,6 +2835,10 @@
       select.addEventListener('change', () => runSearch(jobsSearchForm, 1));
     });
   }
+  ['business', 'directory', 'jobs', 'marketplace'].forEach((type) => {
+    const form = document.querySelector(`[data-search-form="${type}"]`);
+    if (form) runSearch(form, 1);
+  });
 
   const submissionMessageKeys = {
     jobs: 'subJobs',

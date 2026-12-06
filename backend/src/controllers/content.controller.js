@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { query } from "../config/db.js";
 import * as contentRepo from "../db/content.repo.js";
+import * as newsPipelineRepo from "../db/newsPipeline.repo.js";
 import {
   bulkDeleteNewsSchema,
   bulkNewsStatusSchema,
@@ -51,6 +52,9 @@ export async function create(req, res, next) {
   if (!parsed) return res.status(404).json({ error: "Unknown content type" });
   if (!parsed.success) return validationError(res, parsed);
   try {
+    if (req.params.type === "news" && !await newsPipelineRepo.isActiveNewsCategory(parsed.data.category)) {
+      return res.status(400).json({ error: "Select an active news category before saving the article" });
+    }
     const item = await contentRepo.createContent(req.params.type, parsed.data);
     await recordActivity(req, {
       action: "content.create",
@@ -74,6 +78,20 @@ export async function update(req, res, next) {
     return res.status(400).json({ error: "At least one content field is required" });
   }
   try {
+    if (req.params.type === "news") {
+      const current = await contentRepo.findContent("news", id.data);
+      if (!current) return res.status(404).json({ error: "Content not found" });
+      const categoryChanged = parsed.data.category
+        && parsed.data.category.toLowerCase() !== current.category.toLowerCase();
+      if (categoryChanged && !await newsPipelineRepo.isActiveNewsCategory(parsed.data.category)) {
+        return res.status(400).json({ error: "Select an active news category" });
+      }
+      if (["published", "scheduled"].includes(parsed.data.status)
+        && (parsed.data.status !== current.status || categoryChanged)
+        && !await newsPipelineRepo.isActiveNewsCategory(parsed.data.category || current.category)) {
+        return res.status(400).json({ error: "An active news category is required before publishing" });
+      }
+    }
     // Capture the listing's contact details before the update so publish /
     // reject decisions can notify the advertiser (free and premium listings).
     const before = req.params.type === "directory"
@@ -156,6 +174,15 @@ export async function updateBulkNewsStatus(req, res, next) {
   const parsed = bulkNewsStatusSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
   try {
+    if (parsed.data.status === "published") {
+      const inactiveCategories = await newsPipelineRepo.findInactiveNewsCategories(parsed.data.ids);
+      if (inactiveCategories.length) {
+        return res.status(400).json({
+          error: "Every selected article must have an active category before publishing",
+          articles: inactiveCategories,
+        });
+      }
+    }
     const updated = await contentRepo.updateNewsStatusByIds(parsed.data.ids, parsed.data.status);
     if (!updated.length) return res.status(404).json({ error: "No matching news articles found" });
     const action = parsed.data.status === "published" ? "content.bulk_publish" : "content.bulk_unpublish";

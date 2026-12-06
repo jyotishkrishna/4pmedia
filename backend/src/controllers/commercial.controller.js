@@ -272,6 +272,9 @@ export async function createCheckoutForPayment(payment) {
   if (!["esewa", "khalti"].includes(payment.gateway)) {
     throw Object.assign(new Error("Select eSewa or Khalti to start online checkout"), { status: 400 });
   }
+  if (!Number.isFinite(Number(payment.amount)) || Number(payment.amount) <= 0) {
+    throw Object.assign(new Error("Online checkout requires an amount greater than zero"), { status: 400 });
+  }
   const setting = await configuredGateway(payment.gateway);
   if (setting.environment !== env.payments[`${payment.gateway}Environment`]) {
     throw Object.assign(new Error("Gateway environment in settings does not match the server credentials environment"), { status: 409 });

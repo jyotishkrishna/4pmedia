@@ -122,8 +122,8 @@ function shutdown(signal, exitCode = 0) {
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("unhandledRejection", (reason) => {
-  // Log loudly but keep serving; every request path already reports its own errors.
   console.error("[4p-backend] unhandled promise rejection.", reason);
+  shutdown("unhandledRejection", 1);
 });
 process.on("uncaughtException", (error) => {
   // Process state is unknown after an uncaught exception; drain and restart.

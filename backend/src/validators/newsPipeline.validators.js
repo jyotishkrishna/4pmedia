@@ -16,6 +16,21 @@ const optionalBoolean = z.preprocess((value) => {
 
 export const SOURCE_TYPES = ["rss", "api", "webhook"];
 
+export const newsCategorySchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  name_en: z.preprocess(
+    (value) => value === "" ? null : value,
+    z.string().trim().max(120).nullable().optional(),
+  ),
+  sort_order: z.preprocess(
+    (value) => (value === "" || value === null ? undefined : value),
+    z.coerce.number().int().min(0).max(10000).optional(),
+  ),
+  is_active: optionalBoolean,
+}).strict();
+
+export const newsCategoryUpdateSchema = newsCategorySchema.partial();
+
 export const sourceSchema = z.object({
   name: z.string().trim().min(2).max(200),
   source_type: z.enum(SOURCE_TYPES),

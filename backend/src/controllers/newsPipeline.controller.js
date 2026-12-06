@@ -8,6 +8,8 @@ import { recordActivity } from "../services/activityLog.service.js";
 import {
   sourceSchema,
   sourceUpdateSchema,
+  newsCategorySchema,
+  newsCategoryUpdateSchema,
   sourceListQuerySchema,
   listQuerySchema,
   analysisFieldsSchema,
@@ -64,6 +66,57 @@ export async function status(req, res, next) {
       counts,
     });
   } catch (error) {
+    next(error);
+  }
+}
+
+export async function listNewsCategories(req, res, next) {
+  try {
+    res.json({ items: await repo.listNewsCategories({ includeInactive: true }) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createNewsCategory(req, res, next) {
+  const parsed = newsCategorySchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed);
+  try {
+    const category = await repo.createNewsCategory(parsed.data);
+    await recordActivity(req, {
+      action: "news_category.create",
+      entityType: "news_category",
+      entityId: category.id,
+      summary: `Created news category "${category.name}"`,
+    });
+    res.status(201).json({ item: category });
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "A category with this name already exists" });
+    next(error);
+  }
+}
+
+export async function updateNewsCategory(req, res, next) {
+  const id = idSchema.safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ error: "Invalid category ID" });
+  const parsed = newsCategoryUpdateSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed);
+  if (Object.keys(parsed.data).length === 0) {
+    return res.status(400).json({ error: "At least one category field is required" });
+  }
+  try {
+    const category = await repo.updateNewsCategory(id.data, parsed.data);
+    if (!category) return notFound(res, "Category");
+    await recordActivity(req, {
+      action: "news_category.update",
+      entityType: "news_category",
+      entityId: category.id,
+      summary: `Updated news category "${category.name}"`,
+      details: Object.keys(parsed.data),
+    });
+    res.json({ item: category });
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "A category with this name already exists" });
     next(error);
   }
 }
@@ -314,6 +367,11 @@ export async function convertIngestion(req, res, next) {
     if (ingestion.article_id) return res.status(409).json({ error: "Already converted to an article" });
     if (["published", "scheduled"].includes(parsed.data.status) && !await hasPublishPermission(req)) {
       return res.status(403).json({ error: "Missing permission: news.publish" });
+    }
+    const source = ingestion.source_id ? await repo.findSource(ingestion.source_id) : null;
+    const category = parsed.data.category || ingestion.ai_category || source?.category_hint || "समाज";
+    if (!await repo.isActiveNewsCategory(category)) {
+      return res.status(400).json({ error: "Select an active news category before converting this draft" });
     }
     const { status, ...overrides } = parsed.data;
     const article = await service.convertIngestionToArticle(ingestion, { status, overrides, actor: req.user });

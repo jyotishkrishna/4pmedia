@@ -44,7 +44,8 @@ const pageSchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
-const MAX_AD_AMOUNT = 9999999999.99;
+const MAX_PAYMENT_AMOUNT = 9999999999.99;
+const MAX_AD_AMOUNT = MAX_PAYMENT_AMOUNT;
 
 export const paymentListSchema = pageSchema.extend({
   status: z.enum(["pending", "success", "failed", "refunded"]).optional(),
@@ -57,13 +58,17 @@ export const paymentCreateSchema = z.object({
   customer_email: optionalEmail,
   purpose: z.enum(["premium", "advertising", "business", "jobs", "other"]).default("other"),
   subscription_id: z.string().uuid().optional().nullable(),
-  amount: z.coerce.number().finite().min(0).max(100000000000),
+  amount: z.coerce.number().finite().min(0).max(MAX_PAYMENT_AMOUNT),
   currency: z.string().trim().length(3).default("NPR"),
   gateway: z.enum(["manual", "esewa", "khalti", "stripe", "other", "esewa_wallet", "khalti_wallet"]).default("manual"),
   status: z.enum(["pending", "success", "failed"]).default("pending"),
   invoice_number: optionalText(100),
   notes: optionalText(5000),
 }).strict()
+  .refine((data) => !["esewa", "khalti"].includes(data.gateway) || data.amount > 0, {
+    message: "Online gateway payments require an amount greater than zero",
+    path: ["amount"],
+  })
   .refine((data) => !data.subscription_id || data.purpose === "premium", {
     message: "Subscription payments must use the premium purpose",
     path: ["purpose"],
@@ -75,13 +80,13 @@ export const paymentCreateSchema = z.object({
   });
 export const paymentUpdateSchema = z.object({
   status: z.enum(["pending", "success", "failed"]).optional(),
-  amount: z.coerce.number().finite().positive().max(100000000000).optional(),
+  amount: z.coerce.number().finite().positive().max(MAX_PAYMENT_AMOUNT).optional(),
   invoice_number: optionalText(100),
   notes: optionalText(5000),
 }).strict();
 export const refundSchema = z.object({
   payment_ref: z.string().trim().min(2).max(100).optional(),
-  amount: z.coerce.number().finite().positive().max(100000000000),
+  amount: z.coerce.number().finite().positive().max(MAX_PAYMENT_AMOUNT),
   notes: optionalText(5000),
 }).strict();
 
@@ -122,7 +127,7 @@ export const subscriptionUpdateSchema = z.object({
 });
 export const renewalSchema = z.object({
   payment_ref: z.string().trim().min(2).max(100).optional(),
-  amount: z.coerce.number().finite().min(0).max(100000000000),
+  amount: z.coerce.number().finite().min(0).max(MAX_PAYMENT_AMOUNT),
   currency: z.string().trim().length(3).default("NPR"),
   gateway: z.literal("manual").default("manual"),
   invoice_number: optionalText(100),

@@ -8,7 +8,7 @@ export async function requireSubmissionPermission(req, res, next) {
   try {
     const permissions = await loadPermissions(req);
     if (!permissions.includes(submission.permission)) {
-      return res.status(403).json({ error: `Missing permission: ${submission.permission}` });
+      return res.status(403).json({ error: "You do not have permission to manage this submission." });
     }
     next();
   } catch (error) {

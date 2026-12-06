@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   sourceSchema,
   sourceUpdateSchema,
+  newsCategorySchema,
+  newsCategoryUpdateSchema,
   manualDraftSchema,
   webhookIngestSchema,
   analysisFieldsSchema,
@@ -27,6 +29,14 @@ test("source updates accept partial fields and reject unknown columns", () => {
   assert.equal(sourceUpdateSchema.safeParse({ is_active: false }).success, true);
   assert.equal(sourceUpdateSchema.safeParse({ fetch_interval_minutes: 2 }).success, false);
   assert.equal(sourceUpdateSchema.safeParse({ webhook_token: "injected" }).success, false);
+});
+
+test("news categories require a name and support safe partial updates", () => {
+  assert.equal(newsCategorySchema.safeParse({ name: "राष्ट्रिय", name_en: "National" }).success, true);
+  assert.equal(newsCategorySchema.safeParse({ name: " " }).success, false);
+  assert.equal(newsCategorySchema.safeParse({ name: "समाज", sort_order: -1 }).success, false);
+  assert.equal(newsCategoryUpdateSchema.safeParse({ is_active: false }).success, true);
+  assert.equal(newsCategoryUpdateSchema.safeParse({ unsupported: true }).success, false);
 });
 
 test("manual AI drafts require real content", () => {

@@ -56,7 +56,7 @@ export async function authOptional(req, _res, next) {
 /** Requires a valid access token; 401s otherwise. */
 export async function authRequired(req, res, next) {
   const token = bearerToken(req);
-  if (!token) return res.status(401).json({ error: "Authentication required" });
+  if (!token) return res.status(401).json({ error: "Please sign in to continue." });
   try {
     const { user, account, error } = await resolveUser(token);
     if (!user) return res.status(401).json({ error });

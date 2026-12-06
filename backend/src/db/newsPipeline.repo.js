@@ -21,6 +21,91 @@ export function generateWebhookToken() {
   return `npw_${randomBytes(24).toString("hex")}`;
 }
 
+export async function listNewsCategories({ includeInactive = false } = {}) {
+  const result = await query(
+    `SELECT id, name, name_en, sort_order, is_active, created_at, updated_at
+     FROM news_categories
+     ${includeInactive ? "" : "WHERE is_active = TRUE"}
+     ORDER BY sort_order ASC, name ASC`,
+  );
+  return result.rows;
+}
+
+export async function isActiveNewsCategory(name) {
+  return Boolean(await findActiveNewsCategory(name));
+}
+
+export async function findActiveNewsCategory(name) {
+  const result = await query(
+    `SELECT id, name, name_en
+     FROM news_categories
+     WHERE is_active = TRUE AND lower(name) = lower($1)
+     LIMIT 1`,
+    [name],
+  );
+  return result.rows[0] || null;
+}
+
+export async function findInactiveNewsCategories(ids) {
+  const result = await query(
+    `SELECT articles.id, articles.category
+     FROM articles
+     WHERE articles.content_type = 'news'
+       AND articles.id = ANY($1::uuid[])
+       AND NOT EXISTS (
+         SELECT 1 FROM news_categories
+         WHERE is_active = TRUE AND lower(news_categories.name) = lower(articles.category)
+       )`,
+    [ids],
+  );
+  return result.rows;
+}
+
+export async function createNewsCategory(payload) {
+  const result = await query(
+    `INSERT INTO news_categories (name, name_en, sort_order, is_active)
+     VALUES ($1, $2, $3, $4) RETURNING *`,
+    [payload.name, payload.name_en ?? null, payload.sort_order ?? 0, payload.is_active ?? true],
+  );
+  return result.rows[0];
+}
+
+export async function updateNewsCategory(id, patch) {
+  return withTransaction(async (client) => {
+    const currentResult = await client.query("SELECT * FROM news_categories WHERE id = $1 FOR UPDATE", [id]);
+    const current = currentResult.rows[0];
+    if (!current) return null;
+
+    const next = {
+      name: patch.name ?? current.name,
+      name_en: patch.name_en === undefined ? current.name_en : patch.name_en,
+      sort_order: patch.sort_order ?? current.sort_order,
+      is_active: patch.is_active ?? current.is_active,
+    };
+    const updatedResult = await client.query(
+      `UPDATE news_categories
+       SET name = $1, name_en = $2, sort_order = $3, is_active = $4, updated_at = now()
+       WHERE id = $5 RETURNING *`,
+      [next.name, next.name_en, next.sort_order, next.is_active, id],
+    );
+    if (next.name !== current.name) {
+      await client.query(
+        "UPDATE articles SET category = $1 WHERE content_type = 'news' AND lower(category) = lower($2)",
+        [next.name, current.name],
+      );
+      await client.query(
+        "UPDATE news_sources SET category_hint = $1 WHERE lower(category_hint) = lower($2)",
+        [next.name, current.name],
+      );
+      await client.query(
+        "UPDATE news_ingestions SET ai_category = $1 WHERE lower(ai_category) = lower($2)",
+        [next.name, current.name],
+      );
+    }
+    return updatedResult.rows[0];
+  });
+}
+
 function pagination(page, limit, total) {
   return { page, limit, total, pages: Math.ceil(total / limit) };
 }
