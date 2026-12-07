@@ -81,10 +81,11 @@ async function paginatedList({ table, columns, conditions, values, order, page, 
   return { items: rows.rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 }
 
-export async function getJob(id) {
-  const result = await query(
+export async function getJob(id, { db = { query } } = {}) {
+  const result = await db.query(
     `UPDATE job_posts SET view_count = view_count + 1
      WHERE id = $1 AND status = 'published'
+       AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
      RETURNING id::text, title, company_name, description, requirements, category,
                subcategory, location, province, district, employment_type,
                experience_level, salary_min, salary_max, salary_negotiable,
@@ -97,9 +98,13 @@ export async function getJob(id) {
 }
 
 /** Saves a published job; returns null when no such public job exists. Idempotent. */
-export async function saveJob(userId, jobId) {
-  const result = await query(
-    `WITH job AS (SELECT id FROM job_posts WHERE id = $2 AND status = 'published'),
+export async function saveJob(userId, jobId, { db = { query } } = {}) {
+  const result = await db.query(
+    `WITH job AS (
+       SELECT id FROM job_posts
+       WHERE id = $2 AND status = 'published'
+         AND (closes_at IS NULL OR closes_at >= CURRENT_DATE)
+     ),
      inserted AS (
        INSERT INTO saved_jobs (user_id, job_id)
        SELECT $1::uuid, id FROM job
@@ -519,10 +524,12 @@ export async function updateOwnerListing(ownerUserId, listingId, payload) {
   return updateOwnedRecord("marketplace_listings", allowed, ownerUserId, listingId, record);
 }
 
-export async function deactivateOwnerListing(ownerUserId, listingId) {
-  const result = await query(
-    `UPDATE marketplace_listings SET status = 'rejected', updated_at = now()
-     WHERE owner_user_id = $1 AND id = $2
+export async function deactivateOwnerListing(ownerUserId, listingId, { db = { query } } = {}) {
+  const result = await db.query(
+    `UPDATE marketplace_listings
+     SET status = CASE WHEN status = 'published' THEN 'pending' ELSE status END,
+         updated_at = now()
+     WHERE owner_user_id = $1 AND id = $2 AND status IN ('published', 'pending')
      RETURNING id`,
     [ownerUserId, listingId],
   );

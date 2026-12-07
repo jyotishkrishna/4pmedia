@@ -2,7 +2,14 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { authRequired } from "../middleware/auth.middleware.js";
-import { validate, registerSchema, loginSchema, changePasswordSchema } from "../validators/auth.validators.js";
+import {
+  validate,
+  registerSchema,
+  loginSchema,
+  changePasswordSchema,
+  passwordResetRequestSchema,
+  passwordResetSchema,
+} from "../validators/auth.validators.js";
 import * as authController from "../controllers/auth.controller.js";
 
 const router = Router();
@@ -18,11 +25,25 @@ const limiterDefaults = {
 const loginLimiter = rateLimit({ ...limiterDefaults, max: 20 });
 const registerLimiter = rateLimit({ ...limiterDefaults, max: 20 });
 const passwordChangeLimiter = rateLimit({ ...limiterDefaults, max: 5 });
+const passwordResetRequestLimiter = rateLimit({ ...limiterDefaults, max: 5 });
+const passwordResetLimiter = rateLimit({ ...limiterDefaults, max: 10 });
 // Refresh is called on page load and access-token expiry; keep it generous but bounded.
 const refreshLimiter = rateLimit({ ...limiterDefaults, max: 300 });
 
 router.post("/register", registerLimiter, validate(registerSchema), authController.register);
 router.post("/login", loginLimiter, validate(loginSchema), authController.login);
+router.post(
+  "/forgot-password",
+  passwordResetRequestLimiter,
+  validate(passwordResetRequestSchema),
+  authController.requestPasswordReset,
+);
+router.post(
+  "/reset-password",
+  passwordResetLimiter,
+  validate(passwordResetSchema),
+  authController.resetPassword,
+);
 router.post("/refresh", refreshLimiter, authController.refresh);
 router.post("/logout", authController.logout);
 router.get("/me", authRequired, authController.me);

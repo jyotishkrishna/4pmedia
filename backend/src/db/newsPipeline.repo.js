@@ -327,19 +327,22 @@ export async function withLockedIngestion(id, work) {
   });
 }
 
-/** Atomically claim the oldest queued item for AI analysis. */
-export async function claimNextNewIngestion() {
-  const result = await query(
+/** Atomically claim the oldest queued item whose source permits AI analysis. */
+export async function claimNextNewIngestion({ db = { query } } = {}) {
+  const result = await db.query(
     `UPDATE news_ingestions SET status = 'analyzing'
      WHERE id = (
-       SELECT id FROM news_ingestions
-       WHERE status = 'new'
+       SELECT ingestion.id FROM news_ingestions AS ingestion
+       LEFT JOIN news_sources AS news_source ON news_source.id = ingestion.source_id
+       WHERE (ingestion.status = 'new'
           -- Recover rows orphaned in 'analyzing' by a crash/restart mid-analysis.
-          OR (status = 'analyzing' AND updated_at < now() - interval '15 minutes')
-       ORDER BY created_at ASC
+          OR (ingestion.status = 'analyzing' AND ingestion.updated_at < now() - interval '15 minutes'))
+         AND (news_source.id IS NULL OR news_source.auto_analyze = TRUE)
+       ORDER BY ingestion.created_at ASC
        LIMIT 1
-       FOR UPDATE SKIP LOCKED
+       FOR UPDATE OF ingestion SKIP LOCKED
      )
+       AND status IN ('new', 'analyzing')
      RETURNING *`,
   );
   return result.rows[0] || null;

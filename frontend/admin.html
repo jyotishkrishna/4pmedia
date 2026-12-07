@@ -77,7 +77,44 @@
       </div>
       <button class="button primary full-width" type="submit">लगइन गर्नुहोस्</button>
       <p id="login-message" class="notice" role="status" aria-live="polite"></p>
+      <button class="back-link auth-form-link" type="button" data-auth-form="password-reset-request-form">Forgot password?</button>
       <a class="back-link" href="index.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-left"/></svg> सार्वजनिक वेबसाइटमा फर्कनुहोस्</a>
+    </form>
+
+    <form id="password-reset-request-form" class="auth-card" hidden>
+      <a class="brand" href="index.html" aria-label="4P मुख्य पृष्ठ">
+        <img src="assets/images/4p-logo.png" alt="4P Media & Research Center" width="873" height="286" decoding="async">
+      </a>
+      <p class="eyebrow">4P MEDIA & RESEARCH CENTER</p>
+      <h1>Forgot password?</h1>
+      <p class="muted">Enter your account email. If it matches an active account, we will send a reset link.</p>
+      <label for="password-reset-email">इमेल</label>
+      <input id="password-reset-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      <button class="button primary full-width" type="submit">Send reset link</button>
+      <p id="password-reset-request-message" class="notice" role="status" aria-live="polite"></p>
+      <button class="back-link auth-form-link" type="button" data-auth-form="login-form">Back to sign in</button>
+    </form>
+
+    <form id="password-reset-form" class="auth-card" hidden>
+      <a class="brand" href="index.html" aria-label="4P मुख्य पृष्ठ">
+        <img src="assets/images/4p-logo.png" alt="4P Media & Research Center" width="873" height="286" decoding="async">
+      </a>
+      <p class="eyebrow">4P MEDIA & RESEARCH CENTER</p>
+      <h1>Set a new password</h1>
+      <p class="muted">Choose a password with at least 12 characters. Reset links expire after 30 minutes.</p>
+      <label for="password-reset-new">New password</label>
+      <div class="password-field">
+        <input id="password-reset-new" name="newPassword" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+        <button type="button" class="password-toggle" data-password-toggle="#password-reset-new" aria-pressed="false" aria-label="पासवर्ड देखाउनुहोस्">देखाउनुहोस्</button>
+      </div>
+      <label for="password-reset-confirm">Confirm new password</label>
+      <div class="password-field">
+        <input id="password-reset-confirm" name="confirmNewPassword" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+        <button type="button" class="password-toggle" data-password-toggle="#password-reset-confirm" aria-pressed="false" aria-label="पासवर्ड देखाउनुहोस्">देखाउनुहोस्</button>
+      </div>
+      <button class="button primary full-width" type="submit">Reset password</button>
+      <p id="password-reset-message" class="notice" role="status" aria-live="polite"></p>
+      <button class="back-link auth-form-link" type="button" data-auth-form="login-form">Back to sign in</button>
     </form>
   </div>
 
@@ -664,9 +701,9 @@
             </div>
             <p class="muted">Signed in as <strong id="superadmin-identity"></strong>. Your password is never displayed or retrievable. Changing it signs out all active sessions.</p>
             <form id="superadmin-password-form" class="credentials-form">
-              <label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label>
-              <label>New password<input name="newPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
-              <label>Confirm new password<input name="confirmNewPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+              <label>Current password<div class="password-field"><input name="currentPassword" type="password" required autocomplete="current-password"><button type="button" class="password-toggle" data-password-toggle='#superadmin-password-form [name="currentPassword"]' aria-pressed="false" aria-label="पासवर्ड देखाउनुहोस्">देखाउनुहोस्</button></div></label>
+              <label>New password<div class="password-field"><input name="newPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><button type="button" class="password-toggle" data-password-toggle='#superadmin-password-form [name="newPassword"]' aria-pressed="false" aria-label="पासवर्ड देखाउनुहोस्">देखाउनुहोस्</button></div></label>
+              <label>Confirm new password<div class="password-field"><input name="confirmNewPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><button type="button" class="password-toggle" data-password-toggle='#superadmin-password-form [name="confirmNewPassword"]' aria-pressed="false" aria-label="पासवर्ड देखाउनुहोस्">देखाउनुहोस्</button></div></label>
               <button class="button primary" type="submit">Change password</button>
             </form>
             <p id="superadmin-password-message" class="notice" role="status" aria-live="polite"></p>
@@ -677,7 +714,7 @@
             <form id="staff-invite-form" class="invite-form">
               <label>पूरा नाम<input name="fullName" required minlength="2" maxlength="200"></label>
               <label>इमेल<input name="email" type="email" required></label>
-              <label>अस्थायी पासवर्ड<input name="temporaryPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+              <label>अस्थायी पासवर्ड<div class="password-field"><input name="temporaryPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><button type="button" class="password-toggle" data-password-toggle='[name="temporaryPassword"]' aria-pressed="false" aria-label="पासवर्ड देखाउनुहोस्">देखाउनुहोस्</button></div></label>
               <label>Role<select name="roleKey" id="invite-role-select" required></select></label>
               <button class="button primary" type="submit">Invite staff</button>
             </form>

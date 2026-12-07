@@ -41,6 +41,18 @@ export const changePasswordSchema = z.object({
   path: ["newPassword"],
 });
 
+export const passwordResetRequestSchema = z.object({
+  email: z.string().trim().max(254).email().transform((email) => email.toLowerCase()),
+}).strict();
+
+export const passwordResetSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  newPassword: z.string().min(12).max(72)
+    .refine((password) => Buffer.byteLength(password, "utf8") <= 72, {
+      message: "Password must be at most 72 bytes",
+    }),
+}).strict();
+
 export function validate(schema) {
   return (req, res, next) => {
     const result = schema.safeParse(req.body);

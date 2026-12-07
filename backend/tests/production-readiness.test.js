@@ -12,6 +12,7 @@ import {
   confirmNewsletterSubscription,
   hashNewsletterToken,
   requestNewsletterSubscription,
+  updateSubmission,
 } from "../src/db/submissions.repo.js";
 import { confirmNewsletter, NEWSLETTER_PENDING_RESPONSE } from "../src/controllers/submissions.controller.js";
 import { parseEsewaCallbackQuery, paymentStatus } from "../src/controllers/commercial.controller.js";
@@ -32,6 +33,7 @@ test("public routes return the SPA and unknown paths return a real 404", async (
   assert.equal(sectionResponse.status, 200);
   const homepage = await sectionResponse.text();
   assert.match(homepage, /4P Media & Research Center/);
+  assert.match(homepage, new RegExp(`data-live-scores-enabled="${env.liveScores.enabled}"`));
   assert.match(homepage, /property="og:title"/);
   assert.match(homepage, /rel="canonical"/);
 
@@ -46,6 +48,23 @@ test("public routes return the SPA and unknown paths return a real 404", async (
   const sitemapResponse = await fetch(`http://127.0.0.1:${port}/sitemap.xml`);
   assert.equal(sitemapResponse.status, 200);
   assert.match(await sitemapResponse.text(), /<urlset/);
+});
+
+test("readiness probe checks the database dependency", async (t) => {
+  let checked = false;
+  const server = createApp({
+    databaseHealthCheck: async () => { checked = true; },
+  }).listen(0);
+  t.after(() => new Promise((resolve) => {
+    server.closeAllConnections();
+    server.close(resolve);
+  }));
+  await new Promise((resolve) => server.once("listening", resolve));
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/ready`);
+  assert.equal(response.status, 200);
+  assert.equal(checked, true);
+  assert.deepEqual(await response.json(), { status: "ok", service: "4p-backend" });
 });
 
 function mockRes() {
@@ -187,6 +206,33 @@ test("newsletter double opt-in stores only a token hash and lists only confirmed
   const pending = buildSubmissionListQuery("newsletter", { status: "pending", page: 1, limit: 25 });
   assert.match(pending.count.text, /confirmed_at IS NULL/);
   assert.equal(NEWSLETTER_PENDING_RESPONSE.status, "pending_confirmation");
+});
+
+test("unsubscribing a newsletter address revokes any pending confirmation token", async () => {
+  let captured;
+  await updateSubmission("newsletter", "subscriber-id", { is_subscribed: false }, {
+    db: {
+      async query(text, values) {
+        captured = { text, values };
+        return { rows: [{ id: "subscriber-id", is_subscribed: false }] };
+      },
+    },
+  });
+
+  assert.match(captured.text, /confirmation_token_hash = \$\d+/);
+  assert.match(captured.text, /confirmation_expires_at = \$\d+/);
+  assert.ok(captured.values.includes(null));
+
+  let confirmationSql;
+  await confirmNewsletterSubscription("A".repeat(43), {
+    db: {
+      async query(text) {
+        confirmationSql = text;
+        return { rows: [] };
+      },
+    },
+  });
+  assert.match(confirmationSql, /is_subscribed = TRUE AND confirmed_at IS NULL/);
 });
 
 test("newsletter confirm link with a bad token redirects to the invalid page", async () => {

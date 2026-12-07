@@ -30,15 +30,29 @@ npm run admin:create
 npm run dev
 ```
 
+The migration runner serializes deploys with a PostgreSQL advisory lock and
+stores SHA-256 checksums. Existing migration records without checksums are
+baselined from the checked-out SQL on the first run after this upgrade; thereafter
+editing an applied migration stops the runner.
+
 `npm run admin:create` securely prompts for the first Super Admin's name,
 email, and password (password input is hidden; the password must be 12–72
 characters, and you get three attempts). It only works after all database
 migrations have been applied and refuses to create another initial Super Admin
 if one already exists. Keep the credentials private; do not put the password in
-commands, source code, or chat.
+commands, source code, or chat. Creating the account does not sign in or issue a
+session; open the displayed sign-in URL and enter the credentials separately.
 
-The server listens on port `4000` by default. Check `GET /health` to confirm
-that the process is running.
+The admin sign-in screen supports password recovery. Requests use a generic
+response to avoid revealing whether an email belongs to an account; reset links
+are single-use, expire after 30 minutes, and reset all active sessions. Apply
+`0045_password_reset_tokens.sql` with `npm run migrate` before deploying this
+version. Production requires `FRONTEND_BASE_URL` to use HTTPS and requires
+`EMAIL_SMTP_HOST` plus `EMAIL_FROM` so reset links can be delivered.
+
+The server listens on port `4000` by default. `GET /health` checks that the
+process is running; configure deployment readiness probes to use `GET /ready`,
+which also verifies PostgreSQL connectivity.
 
 ## Search API
 
@@ -76,6 +90,17 @@ job, and marketplace records. The public filters and posting forms use these
 values as suggestions; free-text entry remains available for new values.
 Business-story categories use the active news categories returned by
 `GET /api/v1/search/news/categories`.
+
+Live cricket and football scores are disabled by default. Only enable them after
+reviewing provider terms and plan limits: set `LIVE_SCORES_ENABLED=true` and
+configure the required `APISPORTS_FOOTBALL_KEY` and/or `API_CRICKET_KEY`. The
+server keeps provider keys private and refreshes each upstream feed every 15
+minutes (about 96 calls per day per provider). Restart the server after changing
+these settings.
+
+Automatic deletion of published news is disabled by default. Set
+`NEWS_RETENTION_DAYS` only after approving and documenting a retention policy;
+expired rows and eligible uploaded media are permanently deleted.
 
 ## Submission and CRUD API
 

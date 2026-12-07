@@ -9,6 +9,7 @@ import { readFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { env } from "./config/env.js";
+import { query } from "./config/db.js";
 import { notFoundHandler, errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/auth.routes.js";
 import usersRoutes from "./routes/users.routes.js";
@@ -27,6 +28,7 @@ import securityRoutes from "./routes/security.routes.js";
 import newsPipelineRoutes from "./routes/newsPipeline.routes.js";
 import modulesRoutes from "./routes/modules.routes.js";
 import callCenterRoutes from "./routes/callCenter.routes.js";
+import sportsRoutes from "./routes/sports.routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, "..", "..", "frontend");
@@ -82,7 +84,11 @@ function renderPage(file) {
   const cached = pageCache.get(file);
   if (cached && cached.version === version && cached.stamp === stamp) return cached.html;
   const html = readFileSync(filePath, "utf8")
-    .replace(/(\.(?:css|js))\?v=[^"']*/g, `$1?v=${version}`);
+    .replace(/(\.(?:css|js))\?v=[^"']*/g, `$1?v=${version}`)
+    .replace(
+      /<html\b([^>]*)>/i,
+      (_tag, attributes) => `<html${attributes} data-live-scores-enabled="${env.liveScores.enabled}">`,
+    );
   pageCache.set(file, { version, stamp, html });
   return html;
 }
@@ -120,7 +126,7 @@ const contentSecurityPolicy = {
 };
 if (!env.isProduction) contentSecurityPolicy.upgradeInsecureRequests = null;
 
-export function createApp() {
+export function createApp({ databaseHealthCheck = () => query("SELECT 1") } = {}) {
   const app = express();
 
   // Trust the configured proxy hop(s) so req.ip reflects the real client behind
@@ -158,6 +164,15 @@ export function createApp() {
   app.use(cookieParser());
 
   app.get("/health", (_req, res) => res.json({ status: "ok", service: "4p-backend" }));
+  app.get("/ready", async (_req, res) => {
+    try {
+      await databaseHealthCheck();
+      res.json({ status: "ok", service: "4p-backend" });
+    } catch (error) {
+      console.error("[4p-backend] Readiness probe failed.", error);
+      res.status(503).json({ status: "error", dependency: "database" });
+    }
+  });
 
   const api = express.Router();
   // Token-bearing and per-user responses must never be stored by browsers or
@@ -184,6 +199,7 @@ export function createApp() {
   api.use("/analytics", analyticsRoutes);
   api.use("/security", securityRoutes);
   api.use("/news-pipeline", newsPipelineRoutes);
+  api.use("/sports", sportsRoutes);
   api.use("/modules", modulesRoutes);
   app.use("/api/v1", api);
 

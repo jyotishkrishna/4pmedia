@@ -606,6 +606,7 @@
   let premiumFeeAmount = null;
   let premiumDurationMonths = 12;
   let premiumWalletNumber = '9843769474';
+  let esewaWalletNumber = '9851001890';
   let premiumWalletQrCodes = {};
 
   const updatePremiumWalletQr = (form) => {
@@ -648,6 +649,7 @@
       premiumDurationMonths = Number(options.duration_months) || premiumDurationMonths;
       premiumWalletQrCodes = options.wallet_qr_codes || {};
       if (options.wallet_number) premiumWalletNumber = String(options.wallet_number);
+      if (options.esewa_wallet_number) esewaWalletNumber = String(options.esewa_wallet_number);
       premiumOptionsError = false;
       renderPremiumTexts();
       updatePremiumWalletQr(premiumForm);
@@ -674,10 +676,10 @@
 
   // All premium fee texts are rebuilt from state so they follow the language.
   let premiumOptionsError = false;
-  const feeValues = () => ({
+  const feeValues = (gateway = null) => ({
     amount: premiumFeeAmount ? premiumFeeAmount.toLocaleString('en-IN') : '',
     months: premiumDurationMonths,
-    number: premiumWalletNumber,
+    number: gateway === 'esewa_wallet' ? esewaWalletNumber : premiumWalletNumber,
   });
   const renderPremiumTexts = () => {
     if (premiumOptionsError) {
@@ -695,7 +697,10 @@
   const updatePremiumWalletInstructions = () => {
     if (!premiumWalletInstructions) return;
     const wallet = premiumGateway?.value === 'esewa_wallet' ? 'eSewa Wallet' : 'Khalti Wallet';
-    premiumWalletInstructions.textContent = tf(premiumFeeAmount ? 'premiumWalletInstructions' : 'premiumWalletNoFee', { ...feeValues(), wallet });
+    premiumWalletInstructions.textContent = tf(
+      premiumFeeAmount ? 'premiumWalletInstructions' : 'premiumWalletNoFee',
+      { ...feeValues(premiumGateway?.value), wallet },
+    );
   };
 
   const premiumPriceLabel = () => premiumFeeAmount
@@ -719,9 +724,13 @@
       return;
     }
     const upgradeForm = document.getElementById('premium-upgrade-form');
-    const wallet = upgradeForm?.elements.namedItem('gateway')?.value === 'khalti_wallet'
+    const gateway = upgradeForm?.elements.namedItem('gateway')?.value;
+    const wallet = gateway === 'khalti_wallet'
       ? 'Khalti Wallet' : 'eSewa Wallet';
-    upgradeNote.textContent = tf(premiumFeeAmount ? 'upgradeWalletNote' : 'upgradeWalletNoFee', { ...feeValues(), wallet });
+    upgradeNote.textContent = tf(
+      premiumFeeAmount ? 'upgradeWalletNote' : 'upgradeWalletNoFee',
+      { ...feeValues(gateway), wallet },
+    );
   };
 
   const upgradePanel = document.getElementById('listing-upgrade');
@@ -3540,13 +3549,110 @@
     loadPublicAd(placement, slot, category);
   });
   const sidebarRail = document.querySelector('#news .ad-sidebar-rail');
+  const newsSidebar = document.getElementById('news-sidebar');
+  const newsLayout = document.querySelector('#news .news-layout');
+  const liveScoresWidget = document.getElementById('live-scores-widget');
+  const liveScoresStatus = document.getElementById('live-scores-status');
+  const liveScoresList = document.getElementById('live-scores-list');
+  let liveScoresData = null;
+  let liveScoresLoadError = false;
+  let liveScoresRequestId = 0;
+  const liveScoresEnabled = document.documentElement.dataset.liveScoresEnabled === 'true';
+  const syncNewsSidebarLayout = () => {
+    if (!newsSidebar || !newsLayout) return;
+    const hasVisibleAds = Boolean(sidebarRail?.querySelector('.ad-slot-visible'));
+    if (sidebarRail) sidebarRail.hidden = !hasVisibleAds;
+    newsSidebar.hidden = !hasVisibleAds && Boolean(liveScoresWidget?.hidden);
+    newsLayout.classList.toggle('has-rail', !newsSidebar.hidden);
+  };
+  const renderLiveScores = () => {
+    if (!liveScoresWidget || !liveScoresList || !liveScoresStatus) return;
+    liveScoresList.replaceChildren();
+    const configuredSports = liveScoresData?.configuredSports || [];
+    if (!configuredSports.length && !liveScoresLoadError) {
+      liveScoresWidget.hidden = true;
+      syncNewsSidebarLayout();
+      return;
+    }
+
+    liveScoresWidget.hidden = false;
+    if (liveScoresLoadError) {
+      liveScoresStatus.textContent = t('liveScoreUnavailable');
+      syncNewsSidebarLayout();
+      return;
+    }
+
+    const unavailableSports = liveScoresData.unavailableSports || [];
+    liveScoresStatus.textContent = unavailableSports.length
+      ? tf('liveScorePartial', {
+        sports: unavailableSports.map((sport) => t(`liveScore${sport === 'cricket' ? 'Cricket' : 'Football'}`)).join(', '),
+      })
+      : liveScoresData.matches.length
+        ? ''
+        : t('liveScoreNoMatches');
+
+    liveScoresData.matches.slice(0, 4).forEach((match) => {
+      const card = document.createElement('article');
+      card.className = 'live-score-match';
+
+      const meta = document.createElement('div');
+      meta.className = 'live-score-match-meta';
+      const category = document.createElement('span');
+      category.textContent = match.league || t(`liveScore${match.sport === 'cricket' ? 'Cricket' : 'Football'}`);
+      const badge = document.createElement('span');
+      badge.className = 'live-score-badge';
+      badge.textContent = t('liveScoreLive');
+      meta.append(category, badge);
+      card.append(meta);
+
+      [[match.home, match.homeScore], [match.away, match.awayScore]].forEach(([team, score]) => {
+        const row = document.createElement('div');
+        row.className = 'live-score-team';
+        const name = document.createElement('span');
+        name.textContent = team;
+        const value = document.createElement('strong');
+        value.textContent = score === null || score === undefined || score === '' ? '–' : String(score);
+        row.append(name, value);
+        card.append(row);
+      });
+
+      if (match.status) {
+        const status = document.createElement('p');
+        status.className = 'live-score-match-status';
+        status.textContent = match.status;
+        card.append(status);
+      }
+      liveScoresList.append(card);
+    });
+    syncNewsSidebarLayout();
+  };
+  const loadLiveScores = async () => {
+    const requestId = ++liveScoresRequestId;
+    try {
+      const response = await fetch(`${apiBase}/sports/live`, { cache: 'no-store' });
+      const result = await parseJsonResponse(response);
+      if (!response.ok) throw new Error(result.error || `Live scores failed (${response.status})`);
+      if (!Array.isArray(result.configuredSports) || !Array.isArray(result.matches)) {
+        throw new Error('Live scores response is invalid');
+      }
+      if (requestId !== liveScoresRequestId) return;
+      liveScoresData = result;
+      liveScoresLoadError = false;
+    } catch (error) {
+      if (requestId !== liveScoresRequestId) return;
+      console.error('[4P] Live scores could not be loaded.', error);
+      liveScoresLoadError = true;
+    }
+    renderLiveScores();
+  };
+  if (liveScoresEnabled) {
+    document.addEventListener('fourp:languagechange', renderLiveScores);
+    loadLiveScores();
+    window.setInterval(loadLiveScores, 15 * 60 * 1000);
+  }
   if (sidebarRail) {
     Promise.all([...sidebarRail.querySelectorAll('[data-ad-slot]')].map((slot) => loadPublicAd(slot.dataset.adSlot, slot)))
-      .then(() => {
-        sidebarRail.hidden = !sidebarRail.querySelector('.ad-slot-visible');
-        // The news layout only reserves a sidebar column when ads are shown.
-        sidebarRail.parentElement?.classList.toggle('has-rail', !sidebarRail.hidden);
-      });
+      .then(syncNewsSidebarLayout);
   }
   const searchResults = document.querySelector('[data-search-results="news"]');
   if (searchResults) {

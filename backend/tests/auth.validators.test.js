@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changePasswordSchema, registerSchema } from "../src/validators/auth.validators.js";
+import {
+  changePasswordSchema,
+  passwordResetRequestSchema,
+  passwordResetSchema,
+  registerSchema,
+} from "../src/validators/auth.validators.js";
 
 const validRegistration = {
   fullName: "Test User",
@@ -55,5 +60,26 @@ test("Super Admin password changes require a strong matching new password", () =
   assert.equal(changePasswordSchema.safeParse({
     ...validChange,
     extra: "unexpected",
+  }).success, false);
+});
+
+test("password recovery request accepts only a valid email address", () => {
+  assert.equal(passwordResetRequestSchema.safeParse({ email: "user@example.com" }).success, true);
+  assert.equal(passwordResetRequestSchema.safeParse({ email: "invalid" }).success, false);
+  assert.equal(passwordResetRequestSchema.safeParse({ email: "user@example.com", extra: true }).success, false);
+});
+
+test("password recovery rejects malformed tokens and passwords over bcrypt's byte limit", () => {
+  assert.equal(passwordResetSchema.safeParse({
+    token: "A".repeat(43),
+    newPassword: "a-strong-password",
+  }).success, true);
+  assert.equal(passwordResetSchema.safeParse({
+    token: "invalid",
+    newPassword: "a-strong-password",
+  }).success, false);
+  assert.equal(passwordResetSchema.safeParse({
+    token: "A".repeat(43),
+    newPassword: "क".repeat(25),
   }).success, false);
 });

@@ -105,13 +105,14 @@ if (!/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/.test(dbTimezone)) {
 }
 // Published news is permanently deleted this many days after publication.
 // 0 turns automatic deletion off.
-const newsRetentionDays = Number(process.env.NEWS_RETENTION_DAYS ?? 7);
+const newsRetentionDays = Number(process.env.NEWS_RETENTION_DAYS ?? 0);
 if (!Number.isInteger(newsRetentionDays) || newsRetentionDays < 0 || newsRetentionDays > 3650) {
   throw new Error("NEWS_RETENTION_DAYS must be an integer between 0 and 3650 (0 disables auto-delete)");
 }
 
 const nodeEnv = process.env.NODE_ENV || "development";
 const isProduction = nodeEnv === "production";
+const frontendBaseUrl = process.env.FRONTEND_BASE_URL || "http://localhost:5500";
 
 if (isProduction) {
   // Never boot production on the bundled development fallbacks — a forgotten
@@ -133,6 +134,18 @@ if (isProduction) {
   }
   if (!(process.env.CORS_ORIGINS || "").trim()) {
     throw new Error("Refusing to start in production: CORS_ORIGINS must list the allowed frontend origin(s)");
+  }
+  if (!emailSmtpHost || !emailFrom) {
+    throw new Error("Refusing to start in production: EMAIL_SMTP_HOST and EMAIL_FROM are required for password recovery");
+  }
+  let productionFrontendUrl;
+  try {
+    productionFrontendUrl = new URL(frontendBaseUrl);
+  } catch {
+    throw new Error("Refusing to start in production: FRONTEND_BASE_URL must be a valid HTTPS URL");
+  }
+  if (productionFrontendUrl.protocol !== "https:" || !process.env.FRONTEND_BASE_URL) {
+    throw new Error("Refusing to start in production: FRONTEND_BASE_URL must be set to the HTTPS site origin");
   }
 }
 
@@ -161,11 +174,12 @@ export const env = {
   jwtAccessSecret: required("JWT_ACCESS_SECRET", defaultJwtAccessSecret),
   jwtRefreshSecret: required("JWT_REFRESH_SECRET", defaultJwtRefreshSecret),
   corsOrigins: (process.env.CORS_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean),
-  frontendBaseUrl: process.env.FRONTEND_BASE_URL || "http://localhost:5500",
+  frontendBaseUrl,
   publicApiBaseUrl: process.env.PUBLIC_API_BASE_URL || `http://localhost:${process.env.PORT || 4000}/api/v1`,
   premiumDirectoryAmount,
   premiumDirectoryDurationMonths,
   premiumDirectoryWalletNumber: process.env.PREMIUM_DIRECTORY_WALLET_NUMBER || "9843769474",
+  esewaWalletNumber: process.env.ESEWA_WALLET_NUMBER || "9851001890",
   payments: {
     esewaProductCode: process.env.ESEWA_PRODUCT_CODE || "",
     esewaSecretKey: process.env.ESEWA_SECRET_KEY || "",
@@ -198,6 +212,11 @@ export const env = {
     fetchTimeoutMs: newsFetchTimeoutMs,
     maxItemsPerFetch: newsMaxItemsPerFetch,
     retentionDays: newsRetentionDays,
+  },
+  liveScores: {
+    enabled: process.env.LIVE_SCORES_ENABLED === "true",
+    footballApiKey: process.env.APISPORTS_FOOTBALL_KEY || "",
+    cricketApiKey: process.env.API_CRICKET_KEY || "",
   },
   dbTimezone,
   storageDriver: process.env.STORAGE_DRIVER || "local",

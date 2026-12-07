@@ -8,19 +8,27 @@ import { findFileReferences, storageKeyFromUrl } from "./fileReferences.service.
 // never publish the same row twice: the loser re-checks status = 'scheduled'.)
 let running = false;
 
-export async function publishScheduledArticles() {
+export async function publishScheduledArticles({ db = { query } } = {}) {
   if (running) return 0;
   running = true;
   try {
     // Both article types (news and business) accept status "scheduled", so both
     // must be released here — otherwise scheduled business articles never publish.
-    const result = await query(
+    const result = await db.query(
       `UPDATE articles
        SET status = 'published',
            published_at = scheduled_at,
            scheduled_at = NULL
        WHERE status = 'scheduled'
          AND scheduled_at <= now()
+         AND (
+           articles.content_type <> 'news'
+           OR EXISTS (
+             SELECT 1 FROM news_categories AS category
+             WHERE lower(category.name) = lower(articles.category)
+               AND category.is_active = TRUE
+           )
+         )
        RETURNING id`,
     );
     return result.rowCount;

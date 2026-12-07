@@ -130,6 +130,11 @@ label.is-required::after { content: " *"; color: var(--red); }
 }
 .password-toggle:hover { background: var(--surface-warm); }
 .password-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.auth-form-link { padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer; }
+.credentials-form .password-field, .invite-form .password-field { margin: 5px 0 0; }
+.credentials-form .password-field > input, .invite-form .password-field > input {
+  margin: 0; padding-right: 84px;
+}
 
 .admin-app { min-height: 100vh; background: var(--app-bg); }
 .sidebar {

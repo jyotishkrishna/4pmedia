@@ -74,6 +74,7 @@ export async function confirmNewsletterSubscription(token, { db = { query } } = 
      SET confirmed_at = now(), is_subscribed = TRUE, subscribed_at = now(), unsubscribed_at = NULL,
          confirmation_token_hash = NULL, confirmation_expires_at = NULL
      WHERE confirmation_token_hash = $1 AND confirmation_expires_at > now()
+       AND is_subscribed = TRUE AND confirmed_at IS NULL
      RETURNING id`,
     [hashNewsletterToken(token)],
   );
@@ -203,7 +204,7 @@ export async function listSubmissions(type, { status, page, limit }) {
   };
 }
 
-export async function updateSubmission(type, id, payload) {
+export async function updateSubmission(type, id, payload, { db = { query } } = {}) {
   if (type === "jobs" || type === "marketplace") {
     const { updateContent } = await import("./content.repo.js");
     return updateContent(type, id, payload);
@@ -211,7 +212,7 @@ export async function updateSubmission(type, id, payload) {
   const table = SUBMISSION_TABLES[type];
   if (!table) throw Object.assign(new Error("Unknown submission type"), { status: 404 });
   if (ASSIGNABLE_TYPES.includes(type) && payload.assigned_staff_id) {
-    const assignee = await query(
+    const assignee = await db.query(
       "SELECT id FROM users WHERE id = $1 AND account_type = 'staff' AND is_active = TRUE",
       [payload.assigned_staff_id],
     );
@@ -220,17 +221,21 @@ export async function updateSubmission(type, id, payload) {
     }
   }
   if (Object.keys(payload).length === 0) {
-    const result = await query(`SELECT * FROM ${table} WHERE id = $1`, [id]);
+    const result = await db.query(`SELECT * FROM ${table} WHERE id = $1`, [id]);
     return type === "newsletter" ? withoutNewsletterSecrets(result.rows[0]) || null : result.rows[0] || null;
   }
   const record = { ...payload };
   if (type === "newsletter" && Object.hasOwn(record, "is_subscribed")) {
     record.unsubscribed_at = record.is_subscribed ? null : new Date();
+    if (!record.is_subscribed) {
+      record.confirmation_token_hash = null;
+      record.confirmation_expires_at = null;
+    }
   }
   const values = Object.values(record);
   const assignments = Object.keys(record).map((column, index) => `${column} = $${index + 1}`);
   values.push(id);
-  const result = await query(
+  const result = await db.query(
     `UPDATE ${table} SET ${assignments.join(", ")}
      WHERE id = $${values.length} RETURNING *`,
     values,

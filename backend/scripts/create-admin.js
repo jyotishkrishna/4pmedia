@@ -142,7 +142,7 @@ async function main() {
         throw new Error("The super_admin role is missing. Verify all migrations were applied.");
       }
       await client.query("COMMIT");
-      console.log(`Super Admin created for ${email}. Sign in at http://localhost:4000/admin.`);
+      console.log(`Super Admin created for ${email}. Sign in separately at ${new URL("/admin", env.frontendBaseUrl)}.`);
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;

@@ -96,6 +96,9 @@
   const authScreen = document.getElementById("auth-screen");
   const adminApp = document.getElementById("admin-app");
   const loginForm = document.getElementById("login-form");
+  const passwordResetRequestForm = document.getElementById("password-reset-request-form");
+  const passwordResetForm = document.getElementById("password-reset-form");
+  const passwordResetToken = new URLSearchParams(window.location.hash.slice(1)).get("reset");
   const loginMessage = document.getElementById("login-message");
   // The access token lives in memory only. On page load the session is restored from the
   // httpOnly refresh cookie (POST /auth/refresh), so nothing token-like is kept in Web Storage.
@@ -658,9 +661,32 @@
   function showLogin(message = "") {
     authScreen.hidden = false;
     adminApp.hidden = true;
+    showAuthForm(loginForm);
     showNotice(loginMessage, message);
     $("#login-email")?.focus();
   }
+
+  function showAuthForm(form) {
+    [loginForm, passwordResetRequestForm, passwordResetForm].forEach((authForm) => {
+      authForm.hidden = authForm !== form;
+    });
+    [loginMessage, $("#password-reset-request-message"), $("#password-reset-message")].forEach((message) => {
+      if (message) showNotice(message, "");
+    });
+    form.querySelector("input")?.focus();
+  }
+
+  document.querySelectorAll("[data-auth-form]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const form = document.getElementById(button.dataset.authForm);
+      if (form) {
+        if (form === loginForm && passwordResetToken) {
+          history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+        }
+        showAuthForm(form);
+      }
+    });
+  });
 
   // /auth/me may answer with the user object itself or with { user, permissions }; permissions may sit
   // on the user or at the top level. Older APIs send none, which keeps the previous behaviour.
@@ -788,6 +814,55 @@
         showNotice(loginMessage, offline
           ? `सर्भरसँग जडान हुन सकेन (${apiBase})। Backend चलिरहेको छ कि जाँच्नुहोस्।`
           : readableError(error));
+      }
+    });
+  });
+
+  passwordResetRequestForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = $("#password-reset-request-message");
+    showNotice(message, "Sending reset instructions…");
+    const formData = new FormData(passwordResetRequestForm);
+    await runBusy(passwordResetRequestForm, async () => {
+      try {
+        const response = await apiRequest("/auth/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email: formData.get("email") }),
+        }, false);
+        showNotice(message, response.message, true);
+      } catch (error) {
+        showNotice(message, readableError(error, "Password recovery is temporarily unavailable."));
+      }
+    });
+  });
+
+  passwordResetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = $("#password-reset-message");
+    const formData = new FormData(passwordResetForm);
+    if (!passwordResetToken) {
+      showNotice(message, "This password reset link is invalid or expired.");
+      return;
+    }
+    if (formData.get("newPassword") !== formData.get("confirmNewPassword")) {
+      showNotice(message, "The new passwords do not match.");
+      return;
+    }
+    showNotice(message, "Resetting password…");
+    await runBusy(passwordResetForm, async () => {
+      try {
+        const response = await apiRequest("/auth/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            token: passwordResetToken,
+            newPassword: formData.get("newPassword"),
+          }),
+        }, false);
+        passwordResetForm.reset();
+        history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+        showLogin(response.message);
+      } catch (error) {
+        showNotice(message, readableError(error, "This password reset link is invalid or expired."));
       }
     });
   });
@@ -6168,5 +6243,9 @@
     ]);
   }
 
-  openExistingSession();
+  if (passwordResetToken) {
+    showAuthForm(passwordResetForm);
+  } else {
+    openExistingSession();
+  }
 })();

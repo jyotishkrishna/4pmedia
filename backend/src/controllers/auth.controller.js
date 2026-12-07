@@ -3,8 +3,11 @@ import { hashPassword, verifyPassword } from "../services/password.service.js";
 import { signAccessToken, generateRefreshToken, hashRefreshToken } from "../services/token.service.js";
 import * as usersRepo from "../db/users.repo.js";
 import * as sessionsRepo from "../db/sessions.repo.js";
+import * as passwordResetRepo from "../db/passwordReset.repo.js";
 import { notifyStaff } from "../services/notifications.service.js";
 import { recordActivity, recordLogin } from "../services/activityLog.service.js";
+import { isEmailConfigured, sendEmail } from "../services/email.service.js";
+import { generatePasswordResetToken, hashPasswordResetToken } from "../services/passwordReset.service.js";
 import { env } from "../config/env.js";
 
 function publicUser(user, roles) {
@@ -120,6 +123,79 @@ export async function login(req, res, next) {
     await recordLogin(req, { userId: user.id, email: identifier, status: "success" });
     const session = await issueSession(res, user, req);
     res.json(session);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function requestPasswordReset(req, res, next) {
+  try {
+    if (!isEmailConfigured()) {
+      return res.status(503).json({ error: "Password recovery is temporarily unavailable." });
+    }
+
+    res.status(202).json({
+      message: "If an active account matches that email, password reset instructions will be sent.",
+    });
+    // Keep account lookup and SMTP latency out of the response to reduce email enumeration.
+    setImmediate(() => { void deliverPasswordResetEmail(req.body.email); });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deliverPasswordResetEmail(email) {
+  let user;
+  let reset;
+  try {
+    user = await usersRepo.findByEmail(email);
+    if (!user?.is_active || !user.password_hash) return;
+
+    reset = generatePasswordResetToken();
+    await passwordResetRepo.storePasswordResetToken({
+      userId: user.id,
+      tokenHash: reset.tokenHash,
+      expiresAt: reset.expiresAt,
+    });
+
+    const resetUrl = new URL("/admin", env.frontendBaseUrl);
+    resetUrl.hash = new URLSearchParams({ reset: reset.token }).toString();
+    await sendEmail({
+      to: user.email,
+      subject: "Reset your 4P Media password",
+      text: [
+        "A password reset was requested for your 4P Media account.",
+        "",
+        `Use this one-time link within 30 minutes: ${resetUrl}`,
+        "",
+        "If you did not request this, you can ignore this email.",
+      ].join("\n"),
+    });
+  } catch (error) {
+    console.error("[auth] Password reset email delivery failed.", error);
+    if (user && reset) {
+      try {
+        await passwordResetRepo.deletePasswordResetToken(user.id, reset.tokenHash);
+      } catch (cleanupError) {
+        console.error("[auth] Failed to invalidate an undelivered password reset token.", cleanupError);
+      }
+    }
+  }
+}
+
+export async function resetPassword(req, res, next) {
+  try {
+    const passwordHash = await hashPassword(req.body.newPassword);
+    const reset = await passwordResetRepo.redeemPasswordReset({
+      tokenHash: hashPasswordResetToken(req.body.token),
+      passwordHash,
+    });
+    if (!reset) {
+      return res.status(400).json({ error: "This password reset link is invalid or expired." });
+    }
+
+    clearRefreshCookie(res);
+    res.json({ message: "Password reset successfully. Please sign in with your new password." });
   } catch (err) {
     next(err);
   }

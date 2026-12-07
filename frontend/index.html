@@ -246,9 +246,22 @@
             </div>
           </div>
         </div>
-        <aside class="ad-sidebar-rail" aria-label="Sponsored advertisements" data-i18n-aria-label="sponsoredAdsAria" hidden>
-          <div data-ad-slot="sidebar_premium_banner"></div>
-          <div data-ad-slot="sidebar_standard_banner"></div>
+        <aside class="news-sidebar" id="news-sidebar" aria-label="Live scores and sponsored advertisements" data-i18n-aria-label="liveScoreSidebarAria" hidden>
+          <section class="live-scores-widget" id="live-scores-widget" aria-labelledby="live-scores-title" hidden>
+            <div class="live-scores-heading">
+              <div>
+                <span class="eyebrow">4P SPORTS</span>
+                <h3 id="live-scores-title" data-i18n="liveScoresTitle">प्रत्यक्ष खेल स्कोर</h3>
+              </div>
+              <span class="live-scores-updated" data-i18n="liveScoreRefreshNote">स्कोर करिब १५ मिनेटमा अद्यावधिक हुन्छ।</span>
+            </div>
+            <p class="live-scores-status" id="live-scores-status" role="status" aria-live="polite"></p>
+            <div class="live-scores-list" id="live-scores-list"></div>
+          </section>
+          <div class="ad-sidebar-rail" aria-label="Sponsored advertisements" data-i18n-aria-label="sponsoredAdsAria" hidden>
+            <div data-ad-slot="sidebar_premium_banner"></div>
+            <div data-ad-slot="sidebar_standard_banner"></div>
+          </div>
         </aside>
       </div>
       <dialog class="news-tip-dialog" id="news-tip-dialog" aria-labelledby="news-tip-title">

@@ -117,6 +117,7 @@ export async function premiumOptions(_req, res, next) {
       currency: "NPR",
       duration_months: env.premiumDirectoryDurationMonths,
       wallet_number: env.premiumDirectoryWalletNumber,
+      esewa_wallet_number: env.esewaWalletNumber,
       payment_methods: ["esewa_wallet", "khalti_wallet"],
       wallet_qr_codes: Object.fromEntries(qrCodes.map((item) => [item.payment_method, item.url])),
     });
@@ -382,7 +383,7 @@ export async function upgradeListingToPremium(req, res, next) {
       }
       // Idempotency: an open upgrade payment is returned instead of duplicated.
       const openPayment = await client.query(
-        `SELECT id, payment_ref, amount, currency, gateway, status
+        `SELECT id, payment_ref, amount, currency, gateway, gateway_reference, status
          FROM payment_transactions
         WHERE directory_listing_id = $1 AND purpose = 'premium'
           AND status = 'pending'
@@ -392,7 +393,15 @@ export async function upgradeListingToPremium(req, res, next) {
         [listing.id],
       );
       if (openPayment.rows[0]) {
-        return { listing, payment: openPayment.rows[0], reused: true };
+        const payment = openPayment.rows[0];
+        if (payment.gateway !== parsed.data.gateway
+          || (parsed.data.payment_reference || null) !== (payment.gateway_reference || null)) {
+          throw Object.assign(
+            new Error("A premium payment is already pending with different payment details"),
+            { status: 409 },
+          );
+        }
+        return { listing, payment, reused: true };
       }
       const priorPremium = await client.query(
         `SELECT 1 FROM payment_transactions
@@ -437,8 +446,8 @@ export async function upgradeListingToPremium(req, res, next) {
     await notifyStaff({
       type: "listing",
       title: `${result.reused ? "दोहोरिएको" : "नयाँ"} Premium upgrade: ${result.listing.business_name}`,
-      body: `Listing: ${result.listing.reference_code} · Wallet method: ${parsed.data.gateway}`
-        + `${parsed.data.payment_reference ? ` · Ref: ${parsed.data.payment_reference}` : ""}`
+      body: `Listing: ${result.listing.reference_code} · Wallet method: ${result.payment.gateway}`
+        + `${result.payment.gateway_reference ? ` · Ref: ${result.payment.gateway_reference}` : ""}`
         + ` · Fee: ${amount > 0 ? `NPR ${amount}` : "कार्यालयले तोक्ने"}`,
       entityType: "directory_listing",
       entityId: result.listing.id,
@@ -460,7 +469,7 @@ export async function upgradeListingToPremium(req, res, next) {
         reference: result.payment.payment_ref,
         amount: Number(result.payment.amount) > 0 ? Number(result.payment.amount) : null,
         currency: "NPR",
-        method: parsed.data.gateway,
+        method: result.payment.gateway,
       },
       message: result.reused
         ? "यस लिस्टिङको Premium upgrade भुक्तानी पहिले नै पेश भइसकेको छ। त्यही payment reference प्रयोग गरी कार्यालयमा भुक्तानी पठाउनुहोस्।"
