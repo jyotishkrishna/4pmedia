@@ -6249,3 +6249,31 @@
     openExistingSession();
   }
 })();
+(() => {
+  // Back-to-top button: appears after about one screen of scrolling.
+  const backToTop = document.querySelector(".back-to-top");
+  if (!backToTop) return;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let ticking = false;
+  const sync = () => {
+    ticking = false;
+    const show = window.scrollY > Math.max(400, window.innerHeight * 0.8);
+    backToTop.hidden = false;
+    backToTop.classList.toggle("is-visible", show);
+    // Keep the hidden state out of the tab order and accessibility tree.
+    backToTop.inert = !show;
+    backToTop.setAttribute("aria-hidden", String(!show));
+  };
+  window.addEventListener("scroll", () => {
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(sync);
+  }, { passive: true });
+  window.addEventListener("resize", sync, { passive: true });
+  backToTop.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
+    // Continue keyboard navigation from the top of the content.
+    document.getElementById("main-content")?.focus({ preventScroll: true });
+  });
+  sync();
+})();

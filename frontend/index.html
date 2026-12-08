@@ -21,8 +21,8 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Devanagari:wght@500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Devanagari:wght@500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" data-async-font>
 <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Devanagari:wght@500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-<link rel="preload" as="style" href="assets/css/styles.css?v=20261206-header-ux-v1">
-<link rel="stylesheet" href="assets/css/styles.css?v=20261206-header-ux-v1">
+<link rel="preload" as="style" href="assets/css/styles.css?v=20261208-back-to-top">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261208-back-to-top">
   <script defer
     src="https://cdn.jsdelivr.net/npm/nepali-date-converter@3.4.0/dist/nepali-date-converter.umd.js"
     integrity="sha384-gNtyG0+PcpCBryT7V2RHnAWmjliLJFwKE5dK9D0bLOJsNxhJTpcfJED9FhfAQgw2"
@@ -54,7 +54,8 @@
     <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 6 3.5z"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></symbol>
-    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+    <symbol id="i-alert"viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
   </svg>
 
   <a class="skip-link" href="#main-content" data-i18n="skipToContent">मुख्य सामग्रीमा जानुहोस्</a>
@@ -1386,6 +1387,10 @@
       </div>
     </div>
   </footer>
+  <!-- Back to top: shown by main.js once the reader has scrolled down -->
+  <button type="button" class="back-to-top" aria-label="माथि फर्कनुहोस्" data-i18n-aria-label="backToTopAria" title="माथि फर्कनुहोस्" hidden>
+    <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>
+  </button>
   <!-- Mobile sticky contact bar -->
   <nav class="mobile-contact-bar" aria-label="छिटो सम्पर्क" data-i18n-aria-label="quickContactAria">
     <a href="https://wa.me/9779851001890?text=%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%95%E0%A4%BE%E0%A4%B0%204P%20Media%20%26%20Research%20Center%2C%20%E0%A4%AE%20%E0%A4%A4%E0%A4%AA%E0%A4%BE%E0%A4%88%E0%A4%82%E0%A4%B9%E0%A4%B0%E0%A5%82%E0%A4%95%E0%A5%8B%20%E0%A4%B8%E0%A5%87%E0%A4%B5%E0%A4%BE%2F%E0%A4%B5%E0%A5%8D%E0%A4%AF%E0%A4%B5%E0%A4%B8%E0%A4%BE%E0%A4%AF%E0%A4%BF%E0%A4%95%20%E0%A4%B8%E0%A4%BE%E0%A4%9D%E0%A5%87%E0%A4%A6%E0%A4%BE%E0%A4%B0%E0%A5%80%E0%A4%AC%E0%A4%BE%E0%A4%B0%E0%A5%87%20%E0%A4%9C%E0%A4%BE%E0%A4%A8%E0%A4%95%E0%A4%BE%E0%A4%B0%E0%A5%80%20%E0%A4%B2%E0%A4%BF%E0%A4%A8%20%E0%A4%9A%E0%A4%BE%E0%A4%B9%E0%A4%A8%E0%A5%8D%E0%A4%9B%E0%A5%81%E0%A5%A4" target="_blank" rel="noopener">
@@ -1400,8 +1405,8 @@
   </nav>
   
 
-  <script defer src="assets/js/translations.js?v=20261205"></script>
+  <script defer src="assets/js/translations.js?v=20261208-back-to-top"></script>
   <script defer src="assets/js/config.js?v=20261024"></script>
-  <script defer src="assets/js/main.js?v=20261206-header-ux-v1"></script>
+  <script defer src="assets/js/main.js?v=20261208-back-to-top"></script>
 </body>
 </html>

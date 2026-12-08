@@ -3868,6 +3868,39 @@
     popupTriggered = true;
     showPromoAd('popup_ad');
   }, { passive: true });
+  // Back-to-top button: appears after about one screen of scrolling.
+  const backToTop = document.querySelector('.back-to-top');
+  if (backToTop) {
+    let backToTopTicking = false;
+    const syncBackToTop = () => {
+      backToTopTicking = false;
+      const show = window.scrollY > Math.max(400, window.innerHeight * 0.8);
+      backToTop.hidden = false;
+      backToTop.classList.toggle('is-visible', show);
+      // Keep the hidden state out of the tab order and accessibility tree.
+      backToTop.inert = !show;
+      backToTop.setAttribute('aria-hidden', String(!show));
+    };
+    window.addEventListener('scroll', () => {
+      if (backToTopTicking) return;
+      backToTopTicking = true;
+      window.requestAnimationFrame(syncBackToTop);
+    }, { passive: true });
+    window.addEventListener('resize', syncBackToTop, { passive: true });
+    document.addEventListener('fourp:languagechange', () => {
+      backToTop.title = t('backToTopAria', 'Back to top');
+    });
+    backToTop.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: smoothScroll() });
+      // Move focus to the top of the page so keyboard users continue from there.
+      const pageTop = document.getElementById('top');
+      if (pageTop) {
+        if (!pageTop.hasAttribute('tabindex')) pageTop.setAttribute('tabindex', '-1');
+        pageTop.focus({ preventScroll: true });
+      }
+    });
+    syncBackToTop();
+  }
   // The interstitial placement no longer blocks navigation: the link works
   // normally and the advert appears beside the content.
   document.querySelectorAll('nav.mainnav a[href^="#"]').forEach((link) => {
