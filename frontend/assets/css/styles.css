@@ -511,7 +511,7 @@
   .newsletter p{ color:rgba(255,255,255,.85); margin-top:8px; font-size:14px; max-width:44ch; }
   .nl-form{ display:flex; gap:10px; flex-wrap:wrap; }
   .nl-form input{ padding:11px 14px; border-radius:2px; border:none; font-size:14px; min-width:200px; font-family:inherit; }
-  .nl-form button{ padding:11px 22px; border-radius:2px; border:none; background:var(--ink); color:#fff; font-weight:700; cursor:pointer; }
+  .nl-form button{ padding:11px 22px; border-radius:2px; border:none; background:var(--gold); color:#17201d; font-weight:700; cursor:pointer; }
   .profile-form{ flex:1 1 100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:18px; background:rgba(255,255,255,.1); }
   .profile-form h3,.profile-form .profile-consent,.profile-form button{ grid-column:1/-1; }
   .profile-form label{ display:grid; gap:5px; font-size:13px; }
