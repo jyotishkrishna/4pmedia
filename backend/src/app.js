@@ -273,7 +273,7 @@ export function createApp({ databaseHealthCheck = () => query("SELECT 1") } = {}
   app.use(express.static(frontendDir, { index: "index.html" }));
 
   // Section deep links such as "/news" or "/directory" render the homepage;
-  // the frontend scrolls to the matching section. API, file and asset paths are
+  // the frontend shows the matching page. API, file and asset paths are
   // excluded so they still return their real responses or 404s.
   app.use((req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();

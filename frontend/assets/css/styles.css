@@ -2761,3 +2761,35 @@ body.service-detail-mode #service-detail-view{ display:block; }
   .nav-mobile-utility a:hover,
   .nav-mobile-utility a:focus-visible{ border-color:var(--burgundy); color:var(--burgundy); }
 }
+
+/* ---- Pages: each menu tab shows only its own sections ---- */
+main.wrap > section.page-hidden,
+main.wrap > section.page-hidden + [data-ad-slot]{ display:none !important; }
+.nav-links a[aria-current="page"]{ color:var(--burgundy); border-bottom-color:var(--burgundy); }
+.nav-links a.btn[aria-current="page"]{ color:#fff; }
+
+/* ---- Newsletter: optional preferences card ----
+   The profile form was styled for the dark newsletter band (white text,
+   borderless white inputs). It now sits in a light card, so give it
+   dark-on-light colours; the theme variables keep dark mode working. */
+#newsletter .newsletter-preferences{ color:var(--ink); --focus:#1C6FB0; }
+#newsletter .newsletter-preferences .profile-form{
+  margin-top:14px; padding:18px; border:1px solid var(--line); border-radius:12px;
+  background:var(--paper); box-shadow:none; color:var(--ink);
+}
+#newsletter .newsletter-preferences .profile-form h3{ color:var(--ink); font-size:17px; }
+#newsletter .newsletter-preferences .profile-form > label{ color:var(--ink); }
+#newsletter .newsletter-preferences .profile-form input:not([type="checkbox"]),
+#newsletter .newsletter-preferences .profile-form select{
+  border:1px solid #8a8174; background:var(--paper-raised); color:var(--ink);
+}
+#newsletter .newsletter-preferences .profile-form .profile-consent{ color:var(--ink-soft); font-weight:500; }
+#newsletter .newsletter-preferences .profile-form .profile-consent input[type="checkbox"]{ accent-color:var(--burgundy); }
+#newsletter .newsletter-preferences .profile-form button{ background:var(--ink); color:var(--paper); }
+#newsletter .newsletter-preferences .profile-form button:hover{ background:var(--burgundy); color:#fff; }
+#newsletter .newsletter-preferences .form-status{ color:var(--ink-soft); }
+#newsletter .newsletter-preferences .field-error{ color:#b32636; }
+:root[data-theme="dark"] #newsletter .newsletter-preferences .field-error{ color:#ff9aa8; }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) #newsletter .newsletter-preferences .field-error{ color:#ff9aa8; }
+}

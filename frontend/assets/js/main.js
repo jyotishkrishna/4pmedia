@@ -151,30 +151,91 @@
     if (focus) heading.focus({ preventScroll: true });
     return true;
   };
+  // ---- Pages ----
+  // Every main-menu tab is its own page with its own URL ("/jobs", "/news",
+  // ...). A page shows only its own sections; the header, newsletter and
+  // footer stay on every page. The first section listed is the page's own.
+  const pageSections = {
+    top: ['site-search', 'news', 'business', 'opportunities', 'tv', 'why-4p', 'services', 'explain-verify', 'blog'],
+    news: ['news', 'explain-verify', 'blog'],
+    business: ['business', 'opportunities'],
+    directory: ['directory'],
+    jobs: ['jobs'],
+    marketplace: ['marketplace'],
+    track: ['track'],
+    research: ['research'],
+    tv: ['tv'],
+    services: ['services', 'why-4p'],
+    about: ['about', 'why-4p'],
+    contact: ['contact'],
+    advertise: ['advertise'],
+  };
+  const pageSectionElements = [...new Set(Object.values(pageSections).flat())]
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+  let currentPage = null;
+  // Browser-tab title: the page's menu label (already in the active language).
+  const pageTitle = (page) => {
+    if (!page || page === 'top') return defaultPageTitle;
+    const labelElement = page === 'services'
+      ? document.querySelector('.nav-drop-btn [data-i18n="navServices"]')
+      : page === 'directory'
+        ? document.querySelector('#directory h2')
+        : document.querySelector(`.nav-links > a[href="#${page}"]`);
+    const label = labelElement?.textContent.trim();
+    return label ? `${label} | 4P Media & Research Center` : defaultPageTitle;
+  };
+  const showPage = (id) => {
+    const page = pageSections[id] ? id : 'top';
+    currentPage = page;
+    const visible = new Set(pageSections[page]);
+    pageSectionElements.forEach((section) => section.classList.toggle('page-hidden', !visible.has(section.id)));
+    document.querySelectorAll('nav.mainnav a[href^="#"]').forEach((link) => {
+      if (link.getAttribute('href') === `#${page}`) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    if (!document.body.classList.contains('service-detail-mode')) document.title = pageTitle(page);
+    return page;
+  };
+  // The page an element lives on: the current page if it is already shown,
+  // otherwise the page that owns its section.
+  const pageForElement = (element) => {
+    const section = element.closest('main.wrap > section');
+    if (!section || !section.classList.contains('page-hidden')) return currentPage || 'top';
+    const pages = Object.keys(pageSections);
+    return pages.find((page) => pageSections[page][0] === section.id)
+      || pages.find((page) => page !== 'top' && pageSections[page].includes(section.id))
+      || 'top';
+  };
+  // Shows the page for the current URL (path, or a "#element" hash).
+  const applyPageFromUrl = (focus = false) => {
+    const hashTarget = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (renderServiceDetail(hashTarget?.id || sectionFromPath(), focus)) return { detail: true };
+    if (hashTarget && !sectionIds.has(hashTarget.id)) {
+      showPage(pageForElement(hashTarget));
+      return { target: hashTarget };
+    }
+    showPage(hashTarget?.id || sectionFromPath() || 'top');
+    return {};
+  };
+  const scrollToPageTop = () => window.scrollTo({ top: 0, behavior: 'auto' });
   const navigateToSection = (id, replace = false) => {
     setSectionUrl(id, replace);
     const showingServiceDetail = renderServiceDetail(id, true);
-    // Let the current click (which may close a dropdown) finish first, so its
-    // layout change cannot cancel the scroll.
+    if (!showingServiceDetail) showPage(id);
+    // Let the current click (which may close a dropdown) finish first, then
+    // start the new page at its top, like a fresh page load.
     window.requestAnimationFrame(() => {
-      if (id === 'top') window.scrollTo({ top: 0, behavior: smoothScroll() });
-      else if (showingServiceDetail) window.scrollTo({ top: 0, behavior: smoothScroll() });
-      else scrollToSection(id);
+      scrollToPageTop();
+      if (!showingServiceDetail) document.getElementById('main-content')?.focus({ preventScroll: true });
     });
   };
+  // Show the right page straight away so other pages never flash on load.
+  applyPageFromUrl();
   const restoreSectionFromUrl = () => {
-    const hashTarget = window.location.hash && document.getElementById(window.location.hash.slice(1));
-    if (renderServiceDetail(hashTarget?.id || sectionFromPath())) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      return;
-    }
-    if (hashTarget) {
-      hashTarget.scrollIntoView({ behavior: 'auto', block: 'start' });
-      return;
-    }
-    const id = sectionFromPath();
-    if (!id || id === 'top') return;
-    scrollToSection(id, 'auto');
+    const { target } = applyPageFromUrl();
+    if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });
+    else scrollToPageTop();
   };
   if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
   if (document.readyState === 'complete') restoreSectionFromUrl();
@@ -182,27 +243,30 @@
   window.addEventListener('popstate', () => {
     // Opening/closing the news article view is handled by its own listener.
     if (isArticleHistoryEvent()) return;
-    const hashTarget = window.location.hash && document.getElementById(window.location.hash.slice(1));
-    if (renderServiceDetail(hashTarget?.id || sectionFromPath(), true)) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      return;
-    }
-    if (hashTarget) {
-      hashTarget.scrollIntoView({ behavior: 'auto', block: 'start' });
-      return;
-    }
-    const id = sectionFromPath();
-    if (!id || id === 'top') window.scrollTo({ top: 0, behavior: 'auto' });
-    else scrollToSection(id, 'auto');
+    const { target } = applyPageFromUrl(true);
+    if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });
+    else scrollToPageTop();
   });
   document.addEventListener('click', (event) => {
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     const link = event.target.closest('a[href^="#"]');
     if (!link) return;
     const id = link.getAttribute('href').slice(1);
-    if (!sectionIds.has(id)) return;
+    if (sectionIds.has(id)) {
+      event.preventDefault();
+      navigateToSection(id);
+      return;
+    }
+    // A link to something on another page (e.g. "Search" in the top bar):
+    // open that page, then jump to the element.
+    const target = id && document.getElementById(id);
+    if (!target || !target.closest('main.wrap > section.page-hidden')) return;
     event.preventDefault();
-    navigateToSection(id);
+    const page = pageForElement(target);
+    setSectionUrl(page);
+    renderServiceDetail(null);
+    showPage(page);
+    window.requestAnimationFrame(() => scrollToSection(id, 'auto'));
   });
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
@@ -215,6 +279,8 @@
     if (document.body.classList.contains('service-detail-mode')) {
       const hashId = window.location.hash.slice(1);
       renderServiceDetail(serviceDetailPages[hashId] ? hashId : sectionFromPath());
+    } else if (currentPage) {
+      document.title = pageTitle(currentPage);
     }
   });
 
@@ -317,8 +383,7 @@
       loadPremiumOptions();
     } else {
       closeDirectoryPanels();
-      const contact = document.getElementById('contact');
-      if (contact) contact.scrollIntoView({ behavior: smoothScroll(), block: 'start' });
+      if (document.getElementById('contact')) navigateToSection('contact');
     }
   });
   // ---- Accessible form validation ----
