@@ -2260,6 +2260,14 @@
     color: rgba(255,255,255,.82);
   }
 
+  #contact .lead-form .form-full small {
+    display: block;
+    margin-top: 6px;
+    color: rgba(255,255,255,.82);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
   #contact .consent-row,
   #contact .profile-consent {
     border-color: rgba(255,255,255,.18);
