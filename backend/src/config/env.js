@@ -147,6 +147,15 @@ if (isProduction) {
   if (productionFrontendUrl.protocol !== "https:" || !process.env.FRONTEND_BASE_URL) {
     throw new Error("Refusing to start in production: FRONTEND_BASE_URL must be set to the HTTPS site origin");
   }
+  // Payments still on a sandbox gateway take no real money. Warn loudly rather
+  // than refuse, so a deliberate soft launch on test mode stays possible.
+  const sandboxGateways = [
+    ["eSewa", "ESEWA_ENVIRONMENT", esewaEnvironment, process.env.ESEWA_SECRET_KEY],
+    ["Khalti", "KHALTI_ENVIRONMENT", khaltiEnvironment, process.env.KHALTI_SECRET_KEY],
+  ].filter(([, , mode, secret]) => secret && mode !== "live");
+  sandboxGateways.forEach(([name, variable]) => {
+    console.warn(`[4p-backend] WARNING: ${name} is configured but ${variable} is not "live" — payments use the TEST gateway.`);
+  });
 }
 
 // Behind a reverse proxy/load balancer this makes req.ip the real client IP so
@@ -178,7 +187,7 @@ export const env = {
   publicApiBaseUrl: process.env.PUBLIC_API_BASE_URL || `http://localhost:${process.env.PORT || 4000}/api/v1`,
   premiumDirectoryAmount,
   premiumDirectoryDurationMonths,
-  premiumDirectoryWalletNumber: process.env.PREMIUM_DIRECTORY_WALLET_NUMBER || "9843769474",
+  premiumDirectoryWalletNumber: process.env.PREMIUM_DIRECTORY_WALLET_NUMBER || "9851001890",
   esewaWalletNumber: process.env.ESEWA_WALLET_NUMBER || "9851001890",
   payments: {
     esewaProductCode: process.env.ESEWA_PRODUCT_CODE || "",
@@ -212,11 +221,6 @@ export const env = {
     fetchTimeoutMs: newsFetchTimeoutMs,
     maxItemsPerFetch: newsMaxItemsPerFetch,
     retentionDays: newsRetentionDays,
-  },
-  liveScores: {
-    enabled: process.env.LIVE_SCORES_ENABLED === "true",
-    footballApiKey: process.env.APISPORTS_FOOTBALL_KEY || "",
-    cricketApiKey: process.env.API_CRICKET_KEY || "",
   },
   dbTimezone,
   storageDriver: process.env.STORAGE_DRIVER || "local",

@@ -113,6 +113,18 @@
       console.warn('Section URL could not be updated.', error);
     }
   };
+  // Marks the menu item for the page being shown. "Our Services" is marked
+  // for the services page and for every service detail page.
+  const markCurrentNav = (id) => {
+    document.querySelectorAll('nav.mainnav a[href^="#"]').forEach((link) => {
+      if (link.getAttribute('href') === `#${id}`) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    const inServices = id === 'services' || Boolean(serviceDetailPages[id]);
+    document.querySelectorAll('nav.mainnav .nav-drop-btn').forEach((button) => {
+      button.classList.toggle('is-current', inServices);
+    });
+  };
   const renderServiceDetail = (id, focus = false) => {
     const page = serviceDetailPages[id];
     const view = document.getElementById('service-detail-view');
@@ -127,6 +139,7 @@
 
     view.hidden = false;
     document.body.classList.add('service-detail-mode');
+    markCurrentNav(id);
     const title = t(page.titleKey);
     const heading = document.getElementById('service-detail-title');
     const intro = document.getElementById('service-detail-intro');
@@ -190,10 +203,7 @@
     currentPage = page;
     const visible = new Set(pageSections[page]);
     pageSectionElements.forEach((section) => section.classList.toggle('page-hidden', !visible.has(section.id)));
-    document.querySelectorAll('nav.mainnav a[href^="#"]').forEach((link) => {
-      if (link.getAttribute('href') === `#${page}`) link.setAttribute('aria-current', 'page');
-      else link.removeAttribute('aria-current');
-    });
+    markCurrentNav(page);
     if (!document.body.classList.contains('service-detail-mode')) document.title = pageTitle(page);
     return page;
   };
@@ -670,7 +680,7 @@
   let premiumOptionsLoaded = false;
   let premiumFeeAmount = null;
   let premiumDurationMonths = 12;
-  let premiumWalletNumber = '9843769474';
+  let premiumWalletNumber = '9851001890';
   let esewaWalletNumber = '9851001890';
   let premiumWalletQrCodes = {};
 
@@ -3616,105 +3626,13 @@
   const sidebarRail = document.querySelector('#news .ad-sidebar-rail');
   const newsSidebar = document.getElementById('news-sidebar');
   const newsLayout = document.querySelector('#news .news-layout');
-  const liveScoresWidget = document.getElementById('live-scores-widget');
-  const liveScoresStatus = document.getElementById('live-scores-status');
-  const liveScoresList = document.getElementById('live-scores-list');
-  let liveScoresData = null;
-  let liveScoresLoadError = false;
-  let liveScoresRequestId = 0;
-  const liveScoresEnabled = document.documentElement.dataset.liveScoresEnabled === 'true';
   const syncNewsSidebarLayout = () => {
     if (!newsSidebar || !newsLayout) return;
     const hasVisibleAds = Boolean(sidebarRail?.querySelector('.ad-slot-visible'));
     if (sidebarRail) sidebarRail.hidden = !hasVisibleAds;
-    newsSidebar.hidden = !hasVisibleAds && Boolean(liveScoresWidget?.hidden);
+    newsSidebar.hidden = !hasVisibleAds;
     newsLayout.classList.toggle('has-rail', !newsSidebar.hidden);
   };
-  const renderLiveScores = () => {
-    if (!liveScoresWidget || !liveScoresList || !liveScoresStatus) return;
-    liveScoresList.replaceChildren();
-    const configuredSports = liveScoresData?.configuredSports || [];
-    if (!configuredSports.length && !liveScoresLoadError) {
-      liveScoresWidget.hidden = true;
-      syncNewsSidebarLayout();
-      return;
-    }
-
-    liveScoresWidget.hidden = false;
-    if (liveScoresLoadError) {
-      liveScoresStatus.textContent = t('liveScoreUnavailable');
-      syncNewsSidebarLayout();
-      return;
-    }
-
-    const unavailableSports = liveScoresData.unavailableSports || [];
-    liveScoresStatus.textContent = unavailableSports.length
-      ? tf('liveScorePartial', {
-        sports: unavailableSports.map((sport) => t(`liveScore${sport === 'cricket' ? 'Cricket' : 'Football'}`)).join(', '),
-      })
-      : liveScoresData.matches.length
-        ? ''
-        : t('liveScoreNoMatches');
-
-    liveScoresData.matches.slice(0, 4).forEach((match) => {
-      const card = document.createElement('article');
-      card.className = 'live-score-match';
-
-      const meta = document.createElement('div');
-      meta.className = 'live-score-match-meta';
-      const category = document.createElement('span');
-      category.textContent = match.league || t(`liveScore${match.sport === 'cricket' ? 'Cricket' : 'Football'}`);
-      const badge = document.createElement('span');
-      badge.className = 'live-score-badge';
-      badge.textContent = t('liveScoreLive');
-      meta.append(category, badge);
-      card.append(meta);
-
-      [[match.home, match.homeScore], [match.away, match.awayScore]].forEach(([team, score]) => {
-        const row = document.createElement('div');
-        row.className = 'live-score-team';
-        const name = document.createElement('span');
-        name.textContent = team;
-        const value = document.createElement('strong');
-        value.textContent = score === null || score === undefined || score === '' ? '–' : String(score);
-        row.append(name, value);
-        card.append(row);
-      });
-
-      if (match.status) {
-        const status = document.createElement('p');
-        status.className = 'live-score-match-status';
-        status.textContent = match.status;
-        card.append(status);
-      }
-      liveScoresList.append(card);
-    });
-    syncNewsSidebarLayout();
-  };
-  const loadLiveScores = async () => {
-    const requestId = ++liveScoresRequestId;
-    try {
-      const response = await fetch(`${apiBase}/sports/live`, { cache: 'no-store' });
-      const result = await parseJsonResponse(response);
-      if (!response.ok) throw new Error(result.error || `Live scores failed (${response.status})`);
-      if (!Array.isArray(result.configuredSports) || !Array.isArray(result.matches)) {
-        throw new Error('Live scores response is invalid');
-      }
-      if (requestId !== liveScoresRequestId) return;
-      liveScoresData = result;
-      liveScoresLoadError = false;
-    } catch (error) {
-      if (requestId !== liveScoresRequestId) return;
-      console.error('[4P] Live scores could not be loaded.', error);
-      liveScoresLoadError = true;
-    }
-    renderLiveScores();
-  };
-  if (liveScoresEnabled) {
-    document.addEventListener('fourp:languagechange', renderLiveScores);
-    loadLiveScores();
-    window.setInterval(loadLiveScores, 15 * 60 * 1000);
-  }
   if (sidebarRail) {
     Promise.all([...sidebarRail.querySelectorAll('[data-ad-slot]')].map((slot) => loadPublicAd(slot.dataset.adSlot, slot)))
       .then(syncNewsSidebarLayout);

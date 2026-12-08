@@ -790,10 +790,11 @@
     const formData = new FormData(loginForm);
     await runBusy(loginForm, async () => {
       try {
+        const identifier = String(formData.get("email") || "").trim();
         const session = await apiRequest("/auth/login", {
           method: "POST",
           body: JSON.stringify({
-            email: formData.get("email"),
+            ...(identifier.includes("@") ? { email: identifier } : { phone: identifier }),
             password: formData.get("password"),
           }),
         }, false);

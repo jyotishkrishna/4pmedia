@@ -2478,21 +2478,7 @@ body:has(.ad-sticky-anchor.ad-slot-visible) .back-to-top{ bottom:220px; }
 .news-layout.has-rail{ grid-template-columns:minmax(0,1fr) 300px; }
 .news-feed{ min-width:0; }
 .news-sidebar{ display:grid; align-content:start; gap:14px; min-width:0; }
-#news .news-sidebar[hidden],#news .live-scores-widget[hidden],#news .ad-sidebar-rail[hidden]{ display:none !important; }
-.live-scores-widget{ padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--paper); box-shadow:0 6px 20px #16221b0a; }
-.live-scores-heading{ display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.live-scores-heading h3{ margin:4px 0 0; font-size:1.15rem; }
-.live-scores-updated{ max-width:110px; color:var(--meta); font-size:.72rem; line-height:1.4; text-align:right; }
-.live-scores-status{ margin:12px 0 0; color:var(--meta); font-size:.88rem; }
-.live-scores-list{ display:grid; gap:10px; margin-top:12px; }
-.live-score-match{ padding-top:10px; border-top:1px solid var(--line); }
-.live-score-match-meta{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; color:var(--meta); font-size:.75rem; }
-.live-score-badge{ display:inline-flex; align-items:center; gap:4px; color:#b42318; font-weight:800; white-space:nowrap; }
-.live-score-badge::before{ content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
-.live-score-team{ display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:.9rem; }
-.live-score-team span{ overflow-wrap:anywhere; }
-.live-score-team strong{ flex:0 0 auto; font-variant-numeric:tabular-nums; }
-.live-score-match-status{ margin:5px 0 0; color:var(--meta); font-size:.78rem; line-height:1.4; }
+#news .news-sidebar[hidden],#news .ad-sidebar-rail[hidden]{ display:none !important; }
 
 .news-lead{
   display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
@@ -2765,8 +2751,6 @@ body.service-detail-mode #service-detail-view{ display:block; }
 /* ---- Pages: each menu tab shows only its own sections ---- */
 main.wrap > section.page-hidden,
 main.wrap > section.page-hidden + [data-ad-slot]{ display:none !important; }
-.nav-links a[aria-current="page"]{ color:var(--burgundy); border-bottom-color:var(--burgundy); }
-.nav-links a.btn[aria-current="page"]{ color:#fff; }
 
 /* ---- Newsletter: optional preferences card ----
    The profile form was styled for the dark newsletter band (white text,
@@ -2792,4 +2776,27 @@ main.wrap > section.page-hidden + [data-ad-slot]{ display:none !important; }
 :root[data-theme="dark"] #newsletter .newsletter-preferences .field-error{ color:#ff9aa8; }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]) #newsletter .newsletter-preferences .field-error{ color:#ff9aa8; }
+}
+
+/* ---- Selected menu tab ---- */
+.nav-links > a[aria-current="page"],
+.nav-dropdown a[aria-current="page"],
+.nav-drop-btn.is-current{
+  color:var(--burgundy);
+  font-weight:700;
+  background:color-mix(in srgb, var(--burgundy) 11%, transparent);
+  box-shadow:inset 0 -3px 0 var(--burgundy);
+}
+.nav-dropdown a[aria-current="page"]{ box-shadow:inset 3px 0 0 var(--burgundy); }
+.nav-ctas .btn-link[aria-current="page"]{ color:var(--burgundy); text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:5px; }
+/* "Work with us" keeps its button look; the Contact tab shows the selection. */
+.nav-ctas .btn[aria-current="page"]{ color:#fff; }
+@media (max-width:760px){
+  /* Stacked mobile menu: a bar on the left instead of underneath. */
+  .nav-links > a[aria-current="page"],
+  .nav-drop-btn.is-current{ box-shadow:inset 4px 0 0 var(--burgundy); }
+}
+@media (min-width:981px) and (max-width:1180px){
+  /* Tabs hidden at this width still appear while they are the open page. */
+  .nav-links > a[aria-current="page"]{ display:inline-block; }
 }

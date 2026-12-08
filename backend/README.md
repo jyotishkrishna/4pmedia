@@ -91,13 +91,6 @@ values as suggestions; free-text entry remains available for new values.
 Business-story categories use the active news categories returned by
 `GET /api/v1/search/news/categories`.
 
-Live cricket and football scores are disabled by default. Only enable them after
-reviewing provider terms and plan limits: set `LIVE_SCORES_ENABLED=true` and
-configure the required `APISPORTS_FOOTBALL_KEY` and/or `API_CRICKET_KEY`. The
-server keeps provider keys private and refreshes each upstream feed every 15
-minutes (about 96 calls per day per provider). Restart the server after changing
-these settings.
-
 Automatic deletion of published news is disabled by default. Set
 `NEWS_RETENTION_DAYS` only after approving and documenting a retention policy;
 expired rows and eligible uploaded media are permanently deleted.

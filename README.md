@@ -311,7 +311,8 @@ from the eSewa/Khalti portal.
 | --- | --- | --- |
 | `PREMIUM_DIRECTORY_AMOUNT` | Price in NPR (blank = "office will confirm") | blank |
 | `PREMIUM_DIRECTORY_DURATION_MONTHS` | How long premium lasts (1–120 months) | `12` |
-| `PREMIUM_DIRECTORY_WALLET_NUMBER` | eSewa/Khalti number customers pay to | `9843769474` |
+| `PREMIUM_DIRECTORY_WALLET_NUMBER` | Khalti wallet number customers pay to | `9851001890` |
+| `ESEWA_WALLET_NUMBER` | eSewa wallet number customers pay to | `9851001890` |
 
 How premium works: the customer sends money to the wallet number and uploads
 proof → staff check it in **Payments & Premium** → staff approve the listing in

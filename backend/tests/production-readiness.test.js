@@ -33,7 +33,6 @@ test("public routes return the SPA and unknown paths return a real 404", async (
   assert.equal(sectionResponse.status, 200);
   const homepage = await sectionResponse.text();
   assert.match(homepage, /4P Media & Research Center/);
-  assert.match(homepage, new RegExp(`data-live-scores-enabled="${env.liveScores.enabled}"`));
   assert.match(homepage, /property="og:title"/);
   assert.match(homepage, /rel="canonical"/);
 

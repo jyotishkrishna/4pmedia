@@ -28,7 +28,6 @@ import securityRoutes from "./routes/security.routes.js";
 import newsPipelineRoutes from "./routes/newsPipeline.routes.js";
 import modulesRoutes from "./routes/modules.routes.js";
 import callCenterRoutes from "./routes/callCenter.routes.js";
-import sportsRoutes from "./routes/sports.routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, "..", "..", "frontend");
@@ -84,11 +83,7 @@ function renderPage(file) {
   const cached = pageCache.get(file);
   if (cached && cached.version === version && cached.stamp === stamp) return cached.html;
   const html = readFileSync(filePath, "utf8")
-    .replace(/(\.(?:css|js))\?v=[^"']*/g, `$1?v=${version}`)
-    .replace(
-      /<html\b([^>]*)>/i,
-      (_tag, attributes) => `<html${attributes} data-live-scores-enabled="${env.liveScores.enabled}">`,
-    );
+    .replace(/(\.(?:css|js))\?v=[^"']*/g, `$1?v=${version}`);
   pageCache.set(file, { version, stamp, html });
   return html;
 }
@@ -199,7 +194,6 @@ export function createApp({ databaseHealthCheck = () => query("SELECT 1") } = {}
   api.use("/analytics", analyticsRoutes);
   api.use("/security", securityRoutes);
   api.use("/news-pipeline", newsPipelineRoutes);
-  api.use("/sports", sportsRoutes);
   api.use("/modules", modulesRoutes);
   app.use("/api/v1", api);
 
