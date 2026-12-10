@@ -1,0 +1,578 @@
+// 4P Radio: live radio stations from the public Radio Browser API
+// (https://www.radio-browser.info, the API wrapped by ivandotv/radio-browser-api).
+// Self-contained: it only touches #radio and its own floating mini player.
+// Loaded before main.js so its translation keys join the site's i18n table.
+(() => {
+  'use strict';
+
+  const STRINGS = {
+    np: {
+      radioTitle: 'लाइभ रेडियो',
+      radioSubtitle: 'नेपाल तथा विश्वभरका रेडियो स्टेशनहरू यहीँबाट सिधै सुन्नुहोस्।',
+      radioSearchPlaceholder: 'स्टेशन खोज्नुहोस्…',
+      radioSearchAria: 'रेडियो स्टेशन खोज्नुहोस्',
+      radioTabsAria: 'रेडियो स्टेशन समूह',
+      radioTabNepal: 'नेपाल',
+      radioTabNews: 'समाचार',
+      radioTabMusic: 'संगीत',
+      radioTabPopular: 'विश्वमा लोकप्रिय',
+      radioCredit: 'स्टेशन विवरण: <a href="https://www.radio-browser.info" target="_blank" rel="noopener">radio-browser.info</a>। स्ट्रिमहरू सम्बन्धित रेडियोका हुन्।',
+      radioLoading: 'स्टेशनहरू लोड हुँदैछन्…',
+      radioEmpty: 'यस समूहमा अहिले बज्न मिल्ने स्टेशन भेटिएन।',
+      radioError: 'रेडियो सूची लोड गर्न सकिएन। केही बेरपछि फेरि प्रयास गर्नुहोस्।',
+      radioRetry: 'फेरि प्रयास गर्नुहोस्',
+      radioShowMore: 'थप स्टेशन हेर्नुहोस्',
+      radioResults: '{count} स्टेशन',
+      radioConnecting: 'जोडिँदैछ…',
+      radioLive: 'लाइभ',
+      radioPaused: 'रोकिएको',
+      radioPlayFailed: 'यो स्टेशन अहिले बज्न सकेन। अर्को प्रयास गर्नुहोस्।',
+      radioPlay: '{name} बजाउनुहोस्',
+      radioPause: 'रोक्नुहोस्',
+      radioResume: 'बजाउनुहोस्',
+      radioVolume: 'आवाज',
+      radioStop: 'रेडियो बन्द गर्नुहोस्',
+      radioNowPlaying: 'अहिले बजिरहेको',
+      radioHomepage: 'वेबसाइट',
+      radioOpenSection: 'रेडियोमा जानुहोस्',
+    },
+    en: {
+      radioTitle: 'Live Radio',
+      radioSubtitle: 'Listen to stations from Nepal and around the world, right here.',
+      radioSearchPlaceholder: 'Search stations…',
+      radioSearchAria: 'Search radio stations',
+      radioTabsAria: 'Radio station groups',
+      radioTabNepal: 'Nepal',
+      radioTabNews: 'News',
+      radioTabMusic: 'Music',
+      radioTabPopular: 'Popular worldwide',
+      radioCredit: 'Station data: <a href="https://www.radio-browser.info" target="_blank" rel="noopener">radio-browser.info</a>. Streams belong to their broadcasters.',
+      radioLoading: 'Loading stations…',
+      radioEmpty: 'No playable stations found here right now.',
+      radioError: 'Could not load the radio list. Please try again shortly.',
+      radioRetry: 'Try again',
+      radioShowMore: 'Show more stations',
+      radioResults: '{count} stations',
+      radioConnecting: 'Connecting…',
+      radioLive: 'Live',
+      radioPaused: 'Paused',
+      radioPlayFailed: 'This station could not play right now. Try another one.',
+      radioPlay: 'Play {name}',
+      radioPause: 'Pause',
+      radioResume: 'Play',
+      radioVolume: 'Volume',
+      radioStop: 'Stop radio',
+      radioNowPlaying: 'Now playing',
+      radioHomepage: 'Website',
+      radioOpenSection: 'Go to radio',
+    },
+  };
+
+  // Register static keys with the site's translation table (main.js merges it).
+  window.FOURP_I18N = window.FOURP_I18N || {};
+  ['np', 'en'].forEach((lang) => {
+    window.FOURP_I18N[lang] = Object.assign({}, STRINGS[lang], window.FOURP_I18N[lang] || {});
+  });
+
+  // Known API mirrors; the live list is fetched first and these are the fallback.
+  const FALLBACK_SERVERS = [
+    'https://de1.api.radio-browser.info',
+    'https://de2.api.radio-browser.info',
+  ];
+  const FETCH_LIMIT = 80;
+  const PAGE_SIZE = 18;
+  const REQUEST_TIMEOUT = 9000;
+  const VOLUME_KEY = '4p-radio-volume';
+
+  const GROUPS = {
+    nepal: { countrycode: 'NP', order: 'clickcount' },
+    news: { tag: 'news', order: 'clickcount' },
+    music: { tag: 'music', order: 'clickcount' },
+    popular: { order: 'votes' },
+  };
+
+  const lang = () => (document.documentElement.lang === 'en' ? 'en' : 'np');
+  const t = (key, vars) => {
+    let text = STRINGS[lang()][key] ?? STRINGS.np[key] ?? key;
+    if (vars) Object.keys(vars).forEach((name) => { text = text.replace(`{${name}}`, vars[name]); });
+    return text;
+  };
+  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+  const safeHttpsUrl = (value) => {
+    try {
+      const url = new URL(String(value || '').trim());
+      return url.protocol === 'https:' ? url.href : '';
+    } catch {
+      return '';
+    }
+  };
+  const icon = (id) => `<svg class="icon" aria-hidden="true" focusable="false"><use href="#${id}"/></svg>`;
+
+  const init = () => {
+    const root = document.getElementById('radio');
+    if (!root) return;
+
+    const grid = root.querySelector('[data-radio-grid]');
+    const statusEl = root.querySelector('[data-radio-status]');
+    const moreBtn = root.querySelector('[data-radio-more]');
+    const countEl = root.querySelector('[data-radio-count]');
+    const searchForm = root.querySelector('[data-radio-search]');
+    const searchInput = searchForm?.querySelector('input');
+    const tabs = [...root.querySelectorAll('[data-radio-group]')];
+    const player = root.querySelector('[data-radio-player]');
+    const mini = document.querySelector('[data-radio-mini]');
+
+    const canPlayHls = (() => {
+      try { return Boolean(document.createElement('audio').canPlayType('application/vnd.apple.mpegurl')); } catch { return false; }
+    })();
+
+    const audio = new Audio();
+    audio.preload = 'none';
+    let savedVolume = NaN;
+    try {
+      const stored = localStorage.getItem(VOLUME_KEY);
+      if (stored !== null) savedVolume = Number(stored);
+    } catch { /* storage blocked */ }
+    audio.volume = savedVolume >= 0 && savedVolume <= 1 ? savedVolume : 0.8;
+
+    const state = {
+      server: null,
+      stations: [],
+      shown: PAGE_SIZE,
+      group: 'nepal',
+      query: '',
+      requestId: 0,
+      current: null,
+      playback: 'idle', // idle | connecting | playing | paused | error
+    };
+
+    // ---- API ----------------------------------------------------------
+    const fetchJson = async (url) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+      try {
+        const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return await response.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    let serverListPromise = null;
+    const serverList = () => {
+      if (!serverListPromise) {
+        serverListPromise = fetchJson('https://all.api.radio-browser.info/json/servers')
+          .then((list) => {
+            const names = [...new Set((Array.isArray(list) ? list : []).map((s) => s && s.name).filter(Boolean))];
+            const discovered = names.map((name) => `https://${name}`);
+            const merged = [...new Set([...discovered, ...FALLBACK_SERVERS])];
+            return merged.sort(() => Math.random() - 0.5);
+          })
+          .catch(() => [...FALLBACK_SERVERS].sort(() => Math.random() - 0.5));
+      }
+      return serverListPromise;
+    };
+
+    const api = async (path) => {
+      const servers = state.server ? [state.server, ...(await serverList()).filter((s) => s !== state.server)] : await serverList();
+      // A mirror can be out of sync and answer with an empty list, so an empty
+      // answer is only trusted once every mirror has given one.
+      let lastError;
+      let emptyFrom = null;
+      for (const server of servers) {
+        try {
+          const data = await fetchJson(`${server}${path}`);
+          if (Array.isArray(data) && data.length === 0) {
+            emptyFrom = emptyFrom || server;
+            continue;
+          }
+          state.server = server;
+          return data;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (emptyFrom) return [];
+      throw lastError || new Error('No radio server reachable');
+    };
+
+    const searchPath = () => {
+      const params = new URLSearchParams({
+        hidebroken: 'true',
+        reverse: 'true',
+        limit: String(FETCH_LIMIT),
+      });
+      if (state.query) {
+        params.set('name', state.query);
+        params.set('order', 'clickcount');
+      } else {
+        Object.entries(GROUPS[state.group] || GROUPS.nepal).forEach(([key, value]) => params.set(key, value));
+      }
+      return `/json/stations/search?${params}`;
+    };
+
+    // Only streams the page can actually play: HTTPS (no mixed content) and,
+    // outside Safari, no HLS playlists.
+    const normalise = (list) => {
+      const seen = new Set();
+      return (Array.isArray(list) ? list : []).map((s) => ({
+        id: String(s.stationuuid || ''),
+        name: String(s.name || '').trim(),
+        url: safeHttpsUrl(s.url_resolved) || safeHttpsUrl(s.url),
+        favicon: safeHttpsUrl(s.favicon),
+        homepage: safeHttpsUrl(s.homepage),
+        country: String(s.country || '').trim(),
+        tags: String(s.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 2),
+        codec: String(s.codec || '').trim(),
+        bitrate: Number(s.bitrate) || 0,
+        hls: Number(s.hls) === 1,
+      })).filter((s) => {
+        if (!s.id || !s.name || !s.url || (s.hls && !canPlayHls)) return false;
+        const key = `${s.name.toLowerCase()}|${s.url}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    };
+
+    // Counts a listen, as the Radio Browser API asks clients to do.
+    const registerClick = (station) => {
+      if (!state.server || !station.id) return;
+      fetch(`${state.server}/json/url/${encodeURIComponent(station.id)}`).catch(() => {});
+    };
+
+    // ---- Rendering ----------------------------------------------------
+    const initials = (name) => escapeHtml((name.match(/[\p{L}\p{N}]/u) || ['R'])[0].toUpperCase());
+
+    const logoHtml = (station, className) => `
+      <span class="${className}" aria-hidden="true">
+        <span class="radio-logo-fallback">${initials(station.name)}</span>
+        ${station.favicon ? `<img src="${escapeHtml(station.favicon)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}
+      </span>`;
+
+    const metaText = (station) => {
+      const parts = [];
+      if (station.country) parts.push(station.country);
+      if (station.tags.length) parts.push(station.tags.join(', '));
+      return parts.join(' · ');
+    };
+
+    const qualityText = (station) => [station.codec, station.bitrate ? `${station.bitrate} kbps` : ''].filter(Boolean).join(' · ');
+
+    let statusKey = '';
+    const setStatus = (key) => {
+      statusKey = key || '';
+      if (!statusEl) return;
+      statusEl.hidden = !statusKey;
+      const retry = statusKey === 'radioError';
+      statusEl.innerHTML = statusKey
+        ? `<span>${escapeHtml(t(statusKey))}</span>${retry ? ` <button type="button" class="radio-retry" data-radio-retry>${escapeHtml(t('radioRetry'))}</button>` : ''}`
+        : '';
+    };
+
+    const renderGrid = () => {
+      if (!grid) return;
+      const focusedId = document.activeElement?.closest?.('[data-radio-play]')?.dataset.radioPlay || '';
+      const visible = state.stations.slice(0, state.shown);
+      grid.innerHTML = visible.map((station) => {
+        const active = state.current && state.current.id === station.id;
+        const playing = active && (state.playback === 'playing' || state.playback === 'connecting');
+        return `
+          <li class="radio-card${active ? ' is-active' : ''}${playing ? ' is-playing' : ''}">
+            <button type="button" class="radio-card-btn" data-radio-play="${escapeHtml(station.id)}"
+              aria-pressed="${playing ? 'true' : 'false'}" aria-label="${escapeHtml(t('radioPlay', { name: station.name }))}">
+              ${logoHtml(station, 'radio-logo')}
+              <span class="radio-card-text">
+                <span class="radio-card-name">${escapeHtml(station.name)}</span>
+                <span class="radio-card-meta">${escapeHtml(metaText(station))}</span>
+                ${qualityText(station) ? `<span class="radio-card-quality">${escapeHtml(qualityText(station))}</span>` : ''}
+              </span>
+              <span class="radio-card-action" aria-hidden="true">
+                ${playing ? '<span class="radio-eq"><i></i><i></i><i></i></span>' : icon('i-play')}
+              </span>
+            </button>
+          </li>`;
+      }).join('');
+      bindLogoFallbacks(grid);
+      if (focusedId) {
+        [...grid.querySelectorAll('[data-radio-play]')].find((btn) => btn.dataset.radioPlay === focusedId)?.focus({ preventScroll: true });
+      }
+      if (moreBtn) moreBtn.hidden = state.stations.length <= state.shown;
+      if (countEl) {
+        countEl.textContent = state.stations.length ? t('radioResults', { count: state.stations.length }) : '';
+      }
+    };
+
+    // Hide broken favicons so the coloured initial shows instead.
+    const bindLogoFallbacks = (scope) => {
+      scope.querySelectorAll('.radio-logo img, .radio-player-logo img, .radio-mini-logo img').forEach((img) => {
+        if (img.dataset.bound) return;
+        img.dataset.bound = '1';
+        const fail = () => img.remove();
+        img.addEventListener('error', fail, { once: true });
+        if (img.complete && img.naturalWidth === 0 && img.src) fail();
+      });
+    };
+
+    const statusLabel = () => ({
+      connecting: t('radioConnecting'),
+      playing: t('radioLive'),
+      paused: t('radioPaused'),
+      error: t('radioPlayFailed'),
+    }[state.playback] || '');
+
+    const renderPlayer = () => {
+      const station = state.current;
+      const busy = state.playback === 'playing' || state.playback === 'connecting';
+      [player, mini].forEach((el) => {
+        if (!el) return;
+        if (!station) {
+          el.hidden = true;
+          el.innerHTML = '';
+          return;
+        }
+        const isMini = el === mini;
+        const hadToggleFocus = Boolean(document.activeElement && el.contains(document.activeElement)
+          && document.activeElement.matches('[data-radio-toggle]'));
+        el.hidden = false;
+        el.dataset.state = state.playback;
+        el.innerHTML = `
+          ${logoHtml(station, isMini ? 'radio-mini-logo' : 'radio-player-logo')}
+          <div class="${isMini ? 'radio-mini-text' : 'radio-player-text'}">
+            <span class="radio-player-label">
+              <span class="radio-live-dot" aria-hidden="true"></span>
+              <span>${escapeHtml(statusLabel() || t('radioNowPlaying'))}</span>
+            </span>
+            ${isMini
+              ? `<a class="radio-mini-name" href="#radio" title="${escapeHtml(t('radioOpenSection'))}">${escapeHtml(station.name)}</a>`
+              : `<strong class="radio-player-name">${escapeHtml(station.name)}</strong>
+                 <span class="radio-player-meta">${escapeHtml([metaText(station), qualityText(station)].filter(Boolean).join(' · '))}${
+                   station.homepage ? ` · <a href="${escapeHtml(station.homepage)}" target="_blank" rel="noopener">${escapeHtml(t('radioHomepage'))}</a>` : ''}</span>`}
+          </div>
+          <div class="radio-player-controls">
+            <button type="button" class="radio-toggle" data-radio-toggle aria-label="${escapeHtml(busy ? t('radioPause') : t('radioResume'))}">
+              ${icon(busy ? 'i-pause' : 'i-play')}
+            </button>
+            ${isMini
+              ? `<button type="button" class="radio-close" data-radio-stop aria-label="${escapeHtml(t('radioStop'))}">×</button>`
+              : `<label class="radio-volume">
+                   <span class="visually-hidden-radio">${escapeHtml(t('radioVolume'))}</span>
+                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                   <input type="range" min="0" max="1" step="0.05" value="${audio.volume}" data-radio-volume aria-label="${escapeHtml(t('radioVolume'))}">
+                 </label>
+                 <button type="button" class="radio-close" data-radio-stop aria-label="${escapeHtml(t('radioStop'))}">×</button>`}
+          </div>`;
+        bindLogoFallbacks(el);
+        if (hadToggleFocus) el.querySelector('[data-radio-toggle]')?.focus({ preventScroll: true });
+      });
+      updateMiniVisibility();
+    };
+
+    const render = () => { renderGrid(); renderPlayer(); };
+
+    // ---- Loading stations ---------------------------------------------
+    const load = async () => {
+      const requestId = ++state.requestId;
+      state.shown = PAGE_SIZE;
+      setStatus('radioLoading');
+      root.classList.add('is-loading');
+      if (grid && !state.stations.length) {
+        grid.innerHTML = Array.from({ length: 6 }, () => '<li class="radio-card radio-card-skeleton" aria-hidden="true"><span></span></li>').join('');
+      }
+      try {
+        const stations = normalise(await api(searchPath()));
+        if (requestId !== state.requestId) return;
+        state.stations = stations;
+        setStatus(stations.length ? '' : 'radioEmpty');
+        renderGrid();
+      } catch {
+        if (requestId !== state.requestId) return;
+        state.stations = [];
+        renderGrid();
+        setStatus('radioError');
+      } finally {
+        if (requestId === state.requestId) root.classList.remove('is-loading');
+      }
+    };
+
+    // ---- Playback -------------------------------------------------------
+    const setPlayback = (value) => {
+      state.playback = value;
+      render();
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = value === 'playing' ? 'playing' : value === 'paused' ? 'paused' : 'none';
+      }
+    };
+
+    const updateMediaSession = (station) => {
+      if (!('mediaSession' in navigator) || typeof window.MediaMetadata !== 'function') return;
+      try {
+        navigator.mediaSession.metadata = new window.MediaMetadata({
+          title: station.name,
+          artist: [station.country, '4P Radio'].filter(Boolean).join(' · '),
+          artwork: station.favicon ? [{ src: station.favicon }] : [],
+        });
+        navigator.mediaSession.setActionHandler('play', () => resume());
+        navigator.mediaSession.setActionHandler('pause', () => pause());
+        navigator.mediaSession.setActionHandler('stop', () => stop());
+      } catch { /* optional feature */ }
+    };
+
+    const play = (station) => {
+      state.current = station;
+      audio.src = station.url;
+      setPlayback('connecting');
+      updateMediaSession(station);
+      registerClick(station);
+      const attempt = audio.play();
+      if (attempt && typeof attempt.catch === 'function') {
+        attempt.catch((error) => {
+          if (state.current !== station) return;
+          if (error && error.name === 'AbortError') return;
+          setPlayback('error');
+        });
+      }
+    };
+
+    const pause = () => {
+      audio.pause();
+      if (state.current) setPlayback('paused');
+    };
+
+    const resume = () => {
+      if (!state.current) return;
+      // Reconnect to the live edge rather than resuming a stale buffer.
+      play(state.current);
+    };
+
+    const stop = () => {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      state.current = null;
+      setPlayback('idle');
+      if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+    };
+
+    audio.addEventListener('playing', () => { if (state.current) setPlayback('playing'); });
+    audio.addEventListener('waiting', () => { if (state.current && state.playback === 'playing') setPlayback('connecting'); });
+    audio.addEventListener('error', () => {
+      if (state.current && audio.getAttribute('src')) setPlayback('error');
+    });
+
+    // ---- Mini player: shown only while audio plays and the radio is off screen.
+    let radioOnScreen = false;
+    const updateMiniVisibility = () => {
+      if (!mini) return;
+      const active = Boolean(state.current) && state.playback !== 'idle';
+      const rootShown = root.offsetParent !== null || root.getClientRects().length > 0;
+      mini.classList.toggle('is-visible', active && !(rootShown && radioOnScreen));
+    };
+
+    // ---- Events ---------------------------------------------------------
+    const handleClick = (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      const playBtn = target.closest('[data-radio-play]');
+      if (playBtn) {
+        const station = state.stations.find((s) => s.id === playBtn.dataset.radioPlay);
+        if (!station) return;
+        const same = state.current && state.current.id === station.id;
+        if (same && (state.playback === 'playing' || state.playback === 'connecting')) pause();
+        else play(station);
+        return;
+      }
+      if (target.closest('[data-radio-toggle]')) {
+        if (state.playback === 'playing' || state.playback === 'connecting') pause();
+        else resume();
+        return;
+      }
+      if (target.closest('[data-radio-stop]')) { stop(); return; }
+      if (target.closest('[data-radio-retry]')) { load(); return; }
+      if (target.closest('[data-radio-more]')) {
+        state.shown += PAGE_SIZE;
+        renderGrid();
+      }
+    };
+    root.addEventListener('click', handleClick);
+    mini?.addEventListener('click', handleClick);
+
+    root.addEventListener('input', (event) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.matches('[data-radio-volume]')) {
+        audio.volume = Number(target.value);
+        try { localStorage.setItem(VOLUME_KEY, String(audio.volume)); } catch { /* private mode */ }
+      }
+    });
+
+    const selectTab = (group) => {
+      state.group = GROUPS[group] ? group : 'nepal';
+      tabs.forEach((tab) => {
+        const selected = tab.dataset.radioGroup === state.group && !state.query;
+        tab.classList.toggle('is-active', selected);
+        tab.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      });
+    };
+
+    tabs.forEach((tab) => tab.addEventListener('click', () => {
+      state.query = '';
+      if (searchInput) searchInput.value = '';
+      selectTab(tab.dataset.radioGroup);
+      load();
+    }));
+
+    let searchTimer = 0;
+    const runSearch = () => {
+      const query = (searchInput?.value || '').trim().slice(0, 80);
+      if (query === state.query) return;
+      state.query = query.length >= 2 ? query : '';
+      selectTab(state.group);
+      load();
+    };
+    searchForm?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      clearTimeout(searchTimer);
+      runSearch();
+    });
+    searchInput?.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(runSearch, 450);
+    });
+
+    document.addEventListener('fourp:languagechange', () => {
+      render();
+      setStatus(statusKey);
+    });
+
+    // Load stations only once the radio is actually seen (the TV page is
+    // hidden on other pages), so other pages make no extra requests.
+    let loaded = false;
+    const startLoading = () => {
+      if (loaded) return;
+      loaded = true;
+      selectTab('nepal');
+      load();
+    };
+    if ('IntersectionObserver' in window) {
+      // Start fetching a little before the radio scrolls into view.
+      new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) startLoading();
+      }, { rootMargin: '200px 0px' }).observe(root);
+      // Track whether the radio is actually visible, for the mini player.
+      new IntersectionObserver((entries) => {
+        radioOnScreen = entries.some((entry) => entry.isIntersecting);
+        updateMiniVisibility();
+      }).observe(root);
+    } else {
+      startLoading();
+    }
+    window.addEventListener('popstate', () => setTimeout(updateMiniVisibility, 0));
+    document.addEventListener('click', () => setTimeout(updateMiniVisibility, 0));
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
