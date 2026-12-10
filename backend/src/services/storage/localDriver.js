@@ -1,7 +1,8 @@
 // backend/src/services/storage/localDriver.js
 // Development-friendly file storage: writes to storage/uploads/<module>/ on disk,
 // serves files back out through the /files route in files.routes.js.
-import { mkdir, writeFile, unlink } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { access, mkdir, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,13 @@ export async function remove(storageKey) {
   await unlink(absolutePathFor(storageKey)).catch(() => {
     // Already gone — fine, deletion is idempotent.
   });
+}
+
+/** A readable stream of a stored file (used by exports). */
+export async function read(storageKey) {
+  const abs = absolutePathFor(storageKey);
+  await access(abs); // fail now (missing file), not halfway through a stream
+  return createReadStream(abs);
 }
 
 /** Resolve a storage key inside ROOT; throws for keys that would escape it. */

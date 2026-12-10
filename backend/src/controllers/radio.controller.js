@@ -4,6 +4,7 @@ import { z } from "zod";
 import { query, withTransaction } from "../config/db.js";
 import * as storage from "../services/storage/index.js";
 import { recordActivity } from "../services/activityLog.service.js";
+import { ZipStreamWriter, ZIP_MAX_BYTES } from "../utils/zipStream.js";
 import {
   getOnAir, getRadioSettings, skipCurrentTrack, slotAt, toPublicOnAir,
 } from "../services/radio.service.js";
@@ -216,6 +217,122 @@ export async function updateSettings(req, res, next) {
     res.json({ settings });
   } catch (error) {
     next(error);
+  }
+}
+
+// ---- Export -----------------------------------------------------------
+const kindFolders = { nepali: "Nepali songs", hindi: "Hindi songs", bhajan: "Bhajans" };
+const kindNames = { nepali: "Nepali song", hindi: "Hindi song", bhajan: "Bhajan" };
+
+/** Spreadsheet-safe CSV cell (a leading = + - @ would run as a formula). */
+function csvCell(value) {
+  let text = String(value ?? "");
+  if (/^[=+\-@\t\r]/u.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+/** A file name that is safe on Windows, macOS and Linux. */
+function safeFileName(value) {
+  const cleaned = String(value || "song").replace(/[\\/:*?"<>|\x00-\x1f]+/gu, " ").replace(/\s+/gu, " ").trim();
+  return (cleaned || "song").slice(0, 120).replace(/[. ]+$/u, "");
+}
+
+const formatLength = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+async function exportRows() {
+  const { rows } = await query(
+    `SELECT tracks.title, tracks.artist, tracks.kind, tracks.duration_seconds, tracks.is_active,
+            tracks.play_count, tracks.last_played_at, tracks.created_at,
+            files.storage_key, files.size_bytes
+     FROM radio_tracks AS tracks
+     JOIN files ON files.id = tracks.file_id
+     ORDER BY tracks.kind, tracks.title`,
+  );
+  // Number songs within each folder so identical titles never collide.
+  const counters = {};
+  return rows.map((row) => {
+    counters[row.kind] = (counters[row.kind] || 0) + 1;
+    const extension = (row.storage_key.match(/\.[a-z0-9]{1,8}$/i) || [""])[0].toLowerCase();
+    const number = String(counters[row.kind]).padStart(3, "0");
+    return { ...row, zipPath: `${kindFolders[row.kind] || row.kind}/${number} ${safeFileName(row.title)}${extension}` };
+  });
+}
+
+function playlistCsv(rows) {
+  const header = ["File in export", "Title", "Singer / credit", "Type", "Length", "Seconds", "Status", "Plays", "Last played", "Added"];
+  const lines = rows.map((row) => [
+    row.zipPath, row.title, row.artist || "", kindNames[row.kind] || row.kind, formatLength(row.duration_seconds),
+    row.duration_seconds, row.is_active ? "On" : "Off", row.play_count,
+    row.last_played_at ? new Date(row.last_played_at).toISOString() : "", new Date(row.created_at).toISOString(),
+  ].map(csvCell).join(","));
+  // BOM so Excel opens Nepali (Devanagari) text correctly.
+  return `﻿${[header.map(csvCell).join(","), ...lines].join("\r\n")}\r\n`;
+}
+
+const exportStamp = () => new Date().toISOString().slice(0, 10);
+
+/** GET /radio/export.csv — staff. The playlist as a spreadsheet. */
+export async function exportCsv(req, res, next) {
+  try {
+    const rows = await exportRows();
+    await recordActivity(req, {
+      action: "radio.export.csv",
+      entityType: "radio_settings",
+      summary: `Exported the 4P Radio playlist (${rows.length} songs) as CSV`,
+    });
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="4p-radio-playlist-${exportStamp()}.csv"`);
+    res.send(playlistCsv(rows));
+  } catch (error) {
+    next(error);
+  }
+}
+
+/** GET /radio/export.zip — staff. Every song file plus playlist.csv in one download. */
+export async function exportZip(req, res, next) {
+  let rows;
+  try {
+    rows = await exportRows();
+    const totalBytes = rows.reduce((sum, row) => sum + Number(row.size_bytes || 0), 0);
+    if (totalBytes > ZIP_MAX_BYTES - 50 * 1024 * 1024 || rows.length > 60000) {
+      return res.status(413).json({ error: "The playlist is too large for one ZIP file (4 GB). Export the CSV instead." });
+    }
+    await recordActivity(req, {
+      action: "radio.export.zip",
+      entityType: "radio_settings",
+      summary: `Exported all 4P Radio songs (${rows.length} songs) as ZIP`,
+    });
+  } catch (error) {
+    return next(error);
+  }
+
+  res.setHeader("Content-Type", "application/zip");
+  res.setHeader("Content-Disposition", `attachment; filename="4p-radio-${exportStamp()}.zip"`);
+  res.setHeader("Cache-Control", "no-store");
+  const zip = new ZipStreamWriter(res);
+  try {
+    const missing = [];
+    for (const row of rows) {
+      let stream;
+      try {
+        stream = await storage.readFileStream(row.storage_key);
+      } catch (error) {
+        // A file missing from storage must not sink the whole export.
+        missing.push(row.zipPath);
+        console.error(`[radio] Export skipped ${row.storage_key}:`, error.message);
+        continue;
+      }
+      // Once an entry has started, a read error is fatal (handled below).
+      await zip.add(row.zipPath, stream, new Date(row.created_at));
+    }
+    let csv = playlistCsv(rows);
+    if (missing.length) csv += `\r\n"Missing from storage: ${missing.length} file(s)"\r\n${missing.map(csvCell).join("\r\n")}\r\n`;
+    await zip.add("playlist.csv", csv);
+    await zip.finish();
+  } catch (error) {
+    // Headers are already sent: cut the download so the browser reports a failure.
+    console.error("[radio] ZIP export failed.", error);
+    res.destroy(error);
   }
 }
 

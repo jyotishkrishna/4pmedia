@@ -5573,7 +5573,7 @@
     "radio-management": {
       title: "4P Radio",
       purpose: "Run the site's own radio station: upload songs, set bhajan hours and the Nepali/Hindi balance.",
-      steps: ["Choose an audio file; its length is read automatically.", "Enter the song title, singer and type (Nepali, Hindi or Bhajan).", "Upload. The song joins the rotation straight away.", "Use Station settings to change bhajan hours or the Nepali share of the daytime mix."],
+      steps: ["Choose one or many audio files; each length is read automatically and titles come from the file names.", "Set the type and singer for the batch, then adjust any song in the list.", "Press Upload all. Songs join the rotation straight away; failed ones can be fixed and retried.", "Use Export all songs (ZIP) for a full backup, or Playlist (CSV) for the list alone.", "Use Station settings to change bhajan hours or the Nepali share of the daytime mix."],
       statuses: ["On = in rotation.", "Off = kept but never played.", "On air now = the song every listener is hearing."],
       controls: ["Skip to next song moves every listener to a new song.", "Delete removes the song and its audio file."],
       caution: "Upload only songs 4P has the right to broadcast. Public broadcast of music needs a licence from the rights holders.",
@@ -6294,7 +6294,6 @@
   const radioKindLabels = { nepali: "Nepali song", hindi: "Hindi song", bhajan: "Bhajan" };
   let radioTracks = [];
   let radioLoadSequence = 0;
-  let radioPendingDuration = null;
   const radioUploadForm = $("#radio-upload-form");
   const radioSettingsForm = $("#radio-settings-form");
   const radioPreview = new Audio();
@@ -6441,55 +6440,237 @@
     });
   }
 
-  if (radioUploadForm) {
-    radioUploadForm.elements.file.addEventListener("change", async () => {
-      const file = radioUploadForm.elements.file.files[0];
-      const note = $("#radio-upload-duration");
-      radioPendingDuration = null;
-      note.textContent = "";
-      if (!file) return;
-      if (file.size > 40 * 1024 * 1024) {
-        note.textContent = "This file is larger than 40 MB. Choose a smaller file.";
-        return;
-      }
-      note.textContent = "Reading song length…";
-      const duration = await readAudioDuration(file);
-      if (radioUploadForm.elements.file.files[0] !== file) return;
-      if (!duration || duration < 5) {
-        note.textContent = "This file could not be read as audio. Use MP3, M4A, AAC or OGG.";
-        return;
-      }
-      radioPendingDuration = Math.round(duration);
-      note.textContent = `Length: ${formatDuration(radioPendingDuration)}`;
-      // Suggest a title from the file name when the field is empty.
-      if (!radioUploadForm.elements.title.value.trim()) {
-        radioUploadForm.elements.title.value = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 200);
-      }
-    });
+  // ---- Bulk upload: choose many files, review each one, then upload them in turn ----
+  const RADIO_MAX_BYTES = 40 * 1024 * 1024;
+  let radioQueue = []; // { id, file, title, artist, kind, duration, status, message }
+  let radioQueueSeq = 0;
+  let radioUploading = false;
+  const titleFromFileName = (name) => name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) || "Untitled";
+  const radioQueueLabels = {
+    reading: ["Reading length…", "pending"],
+    ready: ["Ready", ""],
+    invalid: ["Can't use", "rejected"],
+    uploading: ["Uploading…", "pending"],
+    done: ["Added", "published"],
+    failed: ["Failed", "rejected"],
+  };
+  const radioQueueLocked = (item) => radioUploading || item.status === "uploading" || item.status === "done";
 
-    radioUploadForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (!radioPendingDuration) {
-        showNotice($("#radio-message"), "Choose an audio file and wait for its length to be read.");
-        return;
+  function renderRadioQueue() {
+    const wrap = $("#radio-upload-queue");
+    if (!wrap) return;
+    // Keep the cursor where it was: rows re-render as lengths are read.
+    const active = document.activeElement;
+    const focus = active?.dataset?.queueId
+      ? { id: active.dataset.queueId, field: active.dataset.queueField, start: active.selectionStart, end: active.selectionEnd }
+      : null;
+    wrap.hidden = radioQueue.length === 0;
+    const body = $("#radio-upload-body");
+    body.replaceChildren();
+    radioQueue.forEach((item) => {
+      const row = document.createElement("tr");
+      const locked = radioQueueLocked(item) || item.status === "invalid";
+      const field = (name, value) => {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = 200;
+        input.value = value;
+        input.dataset.queueId = String(item.id);
+        input.dataset.queueField = name;
+        input.disabled = locked;
+        input.setAttribute("aria-label", `${name === "title" ? "Title" : "Singer"} for ${item.file.name}`);
+        return input;
+      };
+      addCell(row, field("title", item.title));
+      addCell(row, field("artist", item.artist));
+      const kind = document.createElement("select");
+      Object.entries(radioKindLabels).forEach(([value, label]) => kind.append(new Option(label, value, false, value === item.kind)));
+      kind.dataset.queueId = String(item.id);
+      kind.dataset.queueField = "kind";
+      kind.disabled = locked;
+      kind.setAttribute("aria-label", `Type for ${item.file.name}`);
+      addCell(row, kind);
+      addCell(row, item.duration ? formatDuration(item.duration) : "—");
+      const status = document.createElement("span");
+      const [label, tone] = radioQueueLabels[item.status] || [item.status, ""];
+      status.className = `status-badge${tone ? ` ${tone}` : ""}`;
+      status.textContent = label;
+      const statusCell = addCell(row, status);
+      if (item.message) {
+        const note = document.createElement("small");
+        note.className = "radio-upload-note";
+        note.textContent = item.message;
+        statusCell.append(note);
       }
-      const data = new FormData(radioUploadForm);
-      data.set("duration_seconds", String(radioPendingDuration));
-      await runBusy(radioUploadForm, async () => {
-        showNotice($("#radio-message"), "Song upload हुँदैछ…");
-        try {
-          const result = await apiRequest("/radio/tracks", { method: "POST", body: data });
-          radioUploadForm.reset();
-          radioPendingDuration = null;
-          $("#radio-upload-duration").textContent = "";
-          showNotice($("#radio-message"), `"${result.item.title}" 4P Radio मा थपियो।`, true);
-          await loadRadio();
-        } catch (error) {
-          showNotice($("#radio-message"), `Song upload भएन: ${readableError(error)}`);
-        }
-      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "row-action";
+      remove.textContent = "×";
+      remove.dataset.queueRemove = String(item.id);
+      remove.disabled = radioQueueLocked(item) && item.status !== "done";
+      remove.setAttribute("aria-label", `Remove ${item.file.name} from the list`);
+      addCell(row, remove);
+      body.append(row);
+    });
+    const ready = radioQueue.filter((item) => item.status === "ready" || (item.status === "failed" && item.duration)).length;
+    const reading = radioQueue.filter((item) => item.status === "reading").length;
+    $("#radio-upload-count").textContent = `(${radioQueue.length})`;
+    const startButton = $("#radio-upload-start");
+    startButton.disabled = radioUploading || ready === 0 || reading > 0;
+    startButton.lastChild.textContent = ` Upload all (${ready})`;
+    $("#radio-upload-clear").disabled = radioUploading;
+    if (focus) {
+      const target = body.querySelector(`[data-queue-id="${focus.id}"][data-queue-field="${focus.field}"]`);
+      if (target && !target.disabled) {
+        target.focus({ preventScroll: true });
+        if (typeof focus.start === "number" && target.setSelectionRange) target.setSelectionRange(focus.start, focus.end);
+      }
+    }
+  }
+
+  async function queueRadioFiles(files) {
+    const form = radioUploadForm.elements;
+    const added = files.map((file) => {
+      const tooBig = file.size > RADIO_MAX_BYTES;
+      return {
+        id: ++radioQueueSeq, file, title: titleFromFileName(file.name), artist: form.artist.value.trim(), kind: form.kind.value,
+        duration: null, status: tooBig ? "invalid" : "reading", message: tooBig ? "Larger than 40 MB" : "",
+      };
+    });
+    radioQueue.push(...added);
+    renderRadioQueue();
+    $("#radio-upload-summary").textContent = `${added.length} file(s) added to the list. Reading their lengths…`;
+    for (const item of added) {
+      if (item.status !== "reading") continue;
+      const duration = await readAudioDuration(item.file);
+      if (!radioQueue.includes(item)) continue;
+      if (!duration || duration < 5) {
+        item.status = "invalid";
+        item.message = "Not a playable MP3, M4A, AAC or OGG file";
+      } else if (duration > 7200) {
+        item.status = "invalid";
+        item.message = "Longer than 2 hours";
+      } else {
+        item.duration = Math.round(duration);
+        item.status = "ready";
+      }
+      renderRadioQueue();
+    }
+    const ready = radioQueue.filter((item) => item.status === "ready").length;
+    $("#radio-upload-summary").textContent = ready ? `${ready} song(s) ready. Check the titles, then press Upload all.` : "";
+  }
+
+  if (radioUploadForm) {
+    radioUploadForm.addEventListener("submit", (event) => event.preventDefault());
+    radioUploadForm.elements.files.addEventListener("change", () => {
+      const input = radioUploadForm.elements.files;
+      const files = [...input.files];
+      input.value = ""; // so the same files can be chosen again later
+      if (files.length) queueRadioFiles(files);
+    });
+    // The batch type/singer apply to every song still waiting in the list.
+    radioUploadForm.elements.kind.addEventListener("change", () => {
+      radioQueue.forEach((item) => { if (!radioQueueLocked(item)) item.kind = radioUploadForm.elements.kind.value; });
+      renderRadioQueue();
+    });
+    radioUploadForm.elements.artist.addEventListener("change", () => {
+      const artist = radioUploadForm.elements.artist.value.trim();
+      radioQueue.forEach((item) => { if (!radioQueueLocked(item)) item.artist = artist; });
+      renderRadioQueue();
     });
   }
+
+  const findQueued = (id) => radioQueue.find((item) => String(item.id) === String(id));
+  $("#radio-upload-body")?.addEventListener("input", (event) => {
+    const item = findQueued(event.target.dataset.queueId);
+    if (item && ["title", "artist"].includes(event.target.dataset.queueField)) item[event.target.dataset.queueField] = event.target.value;
+  });
+  $("#radio-upload-body")?.addEventListener("change", (event) => {
+    const item = findQueued(event.target.dataset.queueId);
+    if (item && event.target.dataset.queueField === "kind") item.kind = event.target.value;
+  });
+  $("#radio-upload-body")?.addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-queue-remove]");
+    if (!remove) return;
+    radioQueue = radioQueue.filter((item) => String(item.id) !== remove.dataset.queueRemove);
+    renderRadioQueue();
+  });
+  $("#radio-upload-clear")?.addEventListener("click", () => {
+    radioQueue = [];
+    $("#radio-upload-summary").textContent = "";
+    renderRadioQueue();
+  });
+
+  $("#radio-upload-start")?.addEventListener("click", async () => {
+    const pending = radioQueue.filter((item) => item.status === "ready" || (item.status === "failed" && item.duration));
+    if (!pending.length) return;
+    radioUploading = true;
+    let added = 0;
+    let failed = 0;
+    for (const [index, item] of pending.entries()) {
+      $("#radio-upload-summary").textContent = `Uploading ${index + 1} of ${pending.length}: ${item.title}…`;
+      if (!item.title.trim()) {
+        item.status = "failed";
+        item.message = "Enter a title";
+        failed += 1;
+        renderRadioQueue();
+        continue;
+      }
+      item.status = "uploading";
+      item.message = "";
+      renderRadioQueue();
+      const data = new FormData();
+      data.append("title", item.title.trim());
+      if (item.artist.trim()) data.append("artist", item.artist.trim());
+      data.append("kind", item.kind);
+      data.append("duration_seconds", String(item.duration));
+      data.append("file", item.file, item.file.name);
+      try {
+        await apiRequest("/radio/tracks", { method: "POST", body: data });
+        item.status = "done";
+        added += 1;
+      } catch (error) {
+        item.status = "failed";
+        item.message = readableError(error);
+        failed += 1;
+      }
+      renderRadioQueue();
+    }
+    radioUploading = false;
+    renderRadioQueue();
+    const summary = `${added} song(s) added${failed ? `, ${failed} failed — fix them and press Upload all again` : ""}.`;
+    $("#radio-upload-summary").textContent = summary;
+    showNotice($("#radio-message"), summary, failed === 0);
+    await loadRadio();
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (!radioUploading) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  // ---- Export: every song in one ZIP (with playlist.csv), or the playlist alone ----
+  $("#radio-export-zip")?.addEventListener("click", async (event) => {
+    await runBusy(event.currentTarget, async () => {
+      showNotice($("#radio-message"), "ZIP तयार हुँदैछ… धेरै गीत भए केही समय लाग्छ।");
+      try {
+        await downloadFile("/radio/export.zip", "4p-radio.zip");
+        showNotice($("#radio-message"), "All songs downloaded as a ZIP (with playlist.csv inside).", true);
+      } catch (error) {
+        showNotice($("#radio-message"), `Export भएन: ${readableError(error)}`);
+      }
+    });
+  });
+  $("#radio-export-csv")?.addEventListener("click", async (event) => {
+    await runBusy(event.currentTarget, async () => {
+      try {
+        await downloadFile("/radio/export.csv", "4p-radio-playlist.csv");
+        showNotice($("#radio-message"), "Playlist downloaded as CSV.", true);
+      } catch (error) {
+        showNotice($("#radio-message"), `Export भएन: ${readableError(error)}`);
+      }
+    });
+  });
 
   radioSettingsForm?.addEventListener("submit", async (event) => {
     event.preventDefault();

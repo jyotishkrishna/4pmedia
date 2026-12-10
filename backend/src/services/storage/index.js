@@ -134,6 +134,11 @@ export async function saveFile(moduleName, file) {
   };
 }
 
+/** A readable stream of a stored file, from whichever driver is configured. */
+export async function readFileStream(storageKey) {
+  return driverFor().read(storageKey);
+}
+
 export async function deleteFile(storageKey) {
   return driverFor().remove(storageKey);
 }

@@ -12,8 +12,8 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet" media="print" data-async-font>
   <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="preload" as="style" href="assets/css/admin.css?v=20261210-4p-radio">
-  <link rel="stylesheet" href="assets/css/admin.css?v=20261210-4p-radio">
+  <link rel="preload" as="style" href="assets/css/admin.css?v=20261210-radio-bulk">
+  <link rel="stylesheet" href="assets/css/admin.css?v=20261210-radio-bulk">
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true" focusable="false">
@@ -654,7 +654,11 @@
         <section id="radio-management" class="dashboard-section news-section">
           <div class="section-heading">
             <div><p class="eyebrow">4P RADIO</p><h2>4P Radio Playlist</h2><p class="muted">Songs for the site's own station. During bhajan hours only bhajans play; the rest of the day mixes Nepali and Hindi songs, favouring Nepali. Every listener hears the same song at the same time.</p></div>
-            <button id="refresh-radio" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            <div class="radio-heading-actions">
+              <button id="radio-export-zip" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg> Export all songs (ZIP)</button>
+              <button id="radio-export-csv" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg> Playlist (CSV)</button>
+              <button id="refresh-radio" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+            </div>
           </div>
           <div id="radio-message" class="notice" role="status" aria-live="polite"></div>
           <div class="panel radio-onair-panel">
@@ -668,14 +672,12 @@
           <div id="radio-counts" class="metric-grid" aria-label="4P Radio playlist summary"></div>
           <div class="radio-admin-grid">
             <form id="radio-upload-form" class="panel radio-admin-form">
-              <h3>Add a song</h3>
-              <label>Audio file <span class="muted">(MP3, M4A, AAC or OGG · max 40 MB)</span><input name="file" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,.mp3,.m4a,.aac,.ogg" required></label>
-              <p id="radio-upload-duration" class="muted" aria-live="polite"></p>
-              <label>Song title<input name="title" type="text" maxlength="200" required></label>
-              <label>Singer / artist<input name="artist" type="text" maxlength="200"></label>
-              <label>Type<select name="kind" required><option value="nepali">Nepali song</option><option value="hindi">Hindi song</option><option value="bhajan">Bhajan</option></select></label>
+              <h3>Add songs</h3>
+              <label>Audio files <span class="muted">(choose one or many · MP3, M4A, AAC or OGG · max 40 MB each)</span><input name="files" type="file" multiple accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,.mp3,.m4a,.aac,.ogg"></label>
+              <label>Type for these songs<select name="kind"><option value="nepali">Nepali song</option><option value="hindi">Hindi song</option><option value="bhajan">Bhajan</option></select></label>
+              <label>Singer / artist for these songs <span class="muted">(optional)</span><input name="artist" type="text" maxlength="200"></label>
+              <p class="muted">Titles come from the file names. Check each song below, then upload them all.</p>
               <p class="muted">Upload only songs 4P has the right to broadcast.</p>
-              <button class="button primary" type="submit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"/></svg> Upload song</button>
             </form>
             <form id="radio-settings-form" class="panel radio-admin-form">
               <h3>Station settings</h3>
@@ -686,6 +688,17 @@
               <p class="muted">The rest of the daytime mix is Hindi. With 70%, about 7 in every 10 songs are Nepali. To switch bhajan hours off, set the start and end to the same time.</p>
               <button class="button primary" type="submit">Save settings</button>
             </form>
+          </div>
+          <div id="radio-upload-queue" class="panel radio-upload-queue" hidden>
+            <div class="radio-upload-head">
+              <h3>Songs to upload <span id="radio-upload-count" class="muted"></span></h3>
+              <div class="radio-upload-actions">
+                <button id="radio-upload-start" class="button primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"/></svg> Upload all</button>
+                <button id="radio-upload-clear" class="button secondary" type="button">Clear list</button>
+              </div>
+            </div>
+            <p id="radio-upload-summary" class="muted" aria-live="polite"></p>
+            <div class="table-scroll"><table><thead><tr><th>Title</th><th>Singer / artist</th><th>Type</th><th>Length</th><th>Status</th><th><span class="visually-hidden">Remove</span></th></tr></thead><tbody id="radio-upload-body"></tbody></table></div>
           </div>
           <div class="panel filters-panel">
             <label class="search-field"><span class="visually-hidden">Song खोज्नुहोस्</span><input id="radio-search" type="search" placeholder="गीत वा गायक खोज्नुहोस्"></label>
@@ -1268,6 +1281,6 @@
     </form>
   </dialog>
   <script defer src="assets/js/config.js?v=20261205"></script>
-  <script defer src="assets/js/admin.js?v=20261210-4p-radio"></script>
+  <script defer src="assets/js/admin.js?v=20261210-radio-bulk"></script>
 </body>
 </html>

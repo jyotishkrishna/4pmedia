@@ -76,8 +76,8 @@ export async function save({ module, buffer, extension = "", mimeType }) {
     ContentLength: buffer.length,
     // Stored names are random UUIDs that never change content: cache for a year.
     CacheControl: "public, max-age=31536000, immutable",
-    // Mirrors the local driver's nosniff serving: anything not an image/video downloads.
-    ...(/^(image|video)\//.test(mimeType || "") ? {} : { ContentDisposition: "attachment" }),
+    // Mirrors the local driver's nosniff serving: anything not image/video/audio downloads.
+    ...(/^(image|video|audio)\//.test(mimeType || "") ? {} : { ContentDisposition: "attachment" }),
   }));
   return {
     driver: "s3",
@@ -86,6 +86,17 @@ export async function save({ module, buffer, extension = "", mimeType }) {
     mimeType,
     sizeBytes: buffer.length,
   };
+}
+
+/** A readable stream of a stored object (used by exports). */
+export async function read(storageKey) {
+  if (!STORAGE_KEY.test(String(storageKey))) {
+    throw Object.assign(new Error("Invalid storage key"), { status: 400 });
+  }
+  const client = await getClient();
+  const { GetObjectCommand } = await import("@aws-sdk/client-s3");
+  const object = await client.send(new GetObjectCommand({ Bucket: env.s3.bucket, Key: storageKey }));
+  return object.Body;
 }
 
 export async function remove(storageKey) {

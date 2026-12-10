@@ -27,5 +27,7 @@ router.patch("/tracks/:id", ...staff, radioController.updateTrack);
 router.delete("/tracks/:id", ...staff, radioController.deleteTrack);
 router.put("/settings", ...staff, radioController.updateSettings);
 router.post("/skip", ...staff, radioController.skip);
+router.get("/export.csv", ...staff, radioController.exportCsv);
+router.get("/export.zip", ...staff, radioController.exportZip);
 
 export default router;
