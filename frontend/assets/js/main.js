@@ -9,6 +9,60 @@
     const dictionary = window.FOURP_I18N || {};
     return dictionary[currentLanguage]?.[key] ?? dictionary.np?.[key] ?? fallback;
   };
+  const themeStorageKey = '4p-public-theme';
+  const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const readThemePreference = () => {
+    try {
+      const preference = localStorage.getItem(themeStorageKey);
+      return preference === 'dark' || preference === 'light' ? preference : null;
+    } catch (error) {
+      console.warn('Theme preference could not be read.', error);
+      return null;
+    }
+  };
+  let userThemePreference = readThemePreference();
+  let activeTheme = userThemePreference || (systemThemeQuery.matches ? 'dark' : 'light');
+  const updateThemeControls = () => {
+    const targetTheme = activeTheme === 'dark' ? 'light' : 'dark';
+    const ariaLabelKey = targetTheme === 'dark' ? 'themeSwitchToDark' : 'themeSwitchToLight';
+    const ariaLabelFallback = targetTheme === 'dark' ? 'Switch to dark mode' : 'Switch to light mode';
+    document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(activeTheme === 'dark'));
+      button.setAttribute('aria-label', t(ariaLabelKey, ariaLabelFallback));
+      button.title = t(ariaLabelKey, ariaLabelFallback);
+    });
+  };
+  const applyTheme = (theme) => {
+    activeTheme = theme;
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#181513' : '#6B1B2A');
+    updateThemeControls();
+  };
+  applyTheme(activeTheme);
+  document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      userThemePreference = activeTheme === 'dark' ? 'light' : 'dark';
+      applyTheme(userThemePreference);
+      try {
+        localStorage.setItem(themeStorageKey, userThemePreference);
+      } catch (error) {
+        console.warn('Theme preference could not be saved.', error);
+      }
+    });
+  });
+  const followSystemTheme = (event) => {
+    if (!userThemePreference) applyTheme(event.matches ? 'dark' : 'light');
+  };
+  if (systemThemeQuery.addEventListener) {
+    systemThemeQuery.addEventListener('change', followSystemTheme);
+  } else if (systemThemeQuery.addListener) {
+    systemThemeQuery.addListener(followSystemTheme);
+  }
+  window.addEventListener('storage', (event) => {
+    if (event.key !== themeStorageKey) return;
+    userThemePreference = event.newValue === 'dark' || event.newValue === 'light' ? event.newValue : null;
+    applyTheme(userThemePreference || (systemThemeQuery.matches ? 'dark' : 'light'));
+  });
   const fill = (text, values) => String(text).replace(/\{(\w+)\}/g, (_, name) => (values[name] ?? ''));
   const tf = (key, values) => fill(t(key), values);
   // Appends the translated "track your request" note when the API returned a reference code.
@@ -1283,6 +1337,7 @@
     const values = translations[language] || translations.np;
     currentLanguage = language === 'en' ? 'en' : 'np';
     document.documentElement.lang = language === 'en' ? 'en' : 'ne';
+    updateThemeControls();
 
     document.querySelectorAll('[data-i18n]').forEach((element) => {
       const key = element.dataset.i18n;
