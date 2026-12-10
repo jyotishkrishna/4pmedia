@@ -67,7 +67,7 @@ test("URL fields reject javascript: and other non-web schemes", () => {
   assert.equal(companySchema.safeParse({ name: "Acme", website: "javascript:alert(1)" }).success, false);
   assert.equal(jobUpdateSchema.safeParse({ application_url: "javascript:alert(1)" }).success, false);
   const ad = {
-    title: "Ad", advertiser_name: "Adv", ad_space: "homepage_main_banner",
+    title: "Ad", advertiser_name: "Adv", advertiser_email: "ads@example.com", ad_space: "homepage_main_banner",
     start_date: "2026-12-01", end_date: "2026-12-02", banner_url: "javascript:alert(1)",
   };
   assert.equal(adCreateSchema.safeParse(ad).success, false);
