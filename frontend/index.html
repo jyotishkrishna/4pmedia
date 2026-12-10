@@ -306,13 +306,9 @@
         </div>
         <a class="more" href="#business-search-form" data-i18n="businessMore">सबै Business Stories हेर्नुहोस् →</a>
       </div>
-      <div class="chip-row" data-filter-options="businessCategories">
-        <button class="chip" type="button" data-search-filter="business" data-category="" data-i18n="chipAllNews">सबै</button>
-      </div>
       <form id="business-search-form" class="directory-search" data-search-form="business" role="search">
         <label class="visually-hidden" for="business-search-query" data-i18n="businessSearchLabel">व्यवसाय कथा खोज्नुहोस्</label>
         <input id="business-search-query" name="q" type="search" placeholder="व्यवसाय, उद्यमी वा उद्योग खोज्नुहोस्..." data-i18n-placeholder="businessSearchPlaceholder">
-        <input type="hidden" name="category" data-search-category-input>
         <button type="submit" data-i18n="businessSearchButton">खोज्नुहोस्</button>
       </form>
       <div class="search-status" data-search-status="business" role="status" aria-live="polite"></div>
@@ -812,34 +808,6 @@
           <button type="submit" data-i18n="searchButton">खोज्नुहोस्</button>
         </form>
         <div class="search-status" data-search-status="jobs" role="status" aria-live="polite"></div>
-        <div class="filter-row">
-          <label class="filter-field"><span data-i18n="jobCategoryAria">Job category</span>
-          <select class="filter-select" name="category" form="jobs-search-form">
-            <option value="" data-i18n="jobCategoryPlaceholder">श्रेणी</option>
-          </select></label>
-          <label class="filter-field"><span data-i18n="locationAria">Location</span>
-          <select class="filter-select" name="location" form="jobs-search-form">
-            <option value="" data-i18n="locationPlaceholder">Location</option>
-          </select></label>
-          <label class="filter-field"><span data-i18n="experienceAria">Experience</span>
-          <select class="filter-select" name="experience" form="jobs-search-form">
-            <option value="" data-i18n="experiencePlaceholder">अनुभव</option>
-          </select></label>
-          <label class="filter-field"><span data-i18n="salaryAria">Salary</span>
-          <select class="filter-select" name="salary" form="jobs-search-form">
-            <option value="" data-i18n="salaryPlaceholder">तलब</option>
-            <option value="negotiable" data-i18n="salaryNegotiable">वार्ता योग्य</option>
-            <option value="below20000" data-i18n="salaryBelow20k">रु. २०,००० भन्दा कम</option>
-            <option value="between20000and40000" data-i18n="salary20to40k">रु. २०,०००–४०,०००</option>
-            <option value="between40000and60000" data-i18n="salary40to60k">रु. ४०,०००–६०,०००</option>
-            <option value="above60000" data-i18n="salaryAbove60k">रु. ६०,००० भन्दा माथि</option>
-          </select></label>
-          <label class="filter-field"><span data-i18n="employmentTypeAria">Employment type</span>
-          <select class="filter-select" name="employmentType" form="jobs-search-form">
-            <option value="" data-i18n="employmentTypePlaceholder">Employment type</option>
-          </select></label>
-        </div>
-
         <h3 style="margin:26px 0 10px; font-size:19px;" data-i18n="latestJobsTitle">पछिल्ला रिक्त पदहरू</h3>
         <div id="jobs-results" class="search-results" data-search-results="jobs" aria-live="polite"></div>
         <div class="empty-state-block">

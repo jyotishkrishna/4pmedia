@@ -782,6 +782,7 @@
       ? `${user.fullName}${user.email ? ` · ${user.email}` : ""}`
       : user.email || "Staff account";
     applyPermissions();
+    activateAdminSection(window.location.hash ? window.location.hash.slice(1) : "overview");
   }
 
   loginForm.addEventListener("submit", async (event) => {
@@ -5282,6 +5283,18 @@
     });
   });
 
+  function activateAdminSection(sectionId) {
+    const target = document.getElementById(sectionId);
+    if (!target?.classList.contains("dashboard-section") || target.hidden) {
+      sectionId = "overview";
+    }
+
+    document.querySelectorAll(".dashboard-section").forEach((section) => {
+      section.hidden = section.id !== sectionId;
+    });
+    setActiveSideLink(`#${sectionId}`);
+  }
+
   // Active nav state is exposed to assistive tech with aria-current, not just the .active colour.
   function setActiveSideLink(href) {
     let activeLink = null;
@@ -5306,7 +5319,7 @@
   }
 
   document.querySelectorAll(".side-nav .side-link[href^='#']").forEach((link) => link.addEventListener("click", () => {
-    setActiveSideLink(link.getAttribute("href"));
+    activateAdminSection(link.getAttribute("href").slice(1));
     setSidebarOpen(false);
     // Move keyboard/screen-reader focus to the chosen section's heading.
     const heading = document.querySelector(`${link.getAttribute("href")} h2`);
@@ -5315,6 +5328,10 @@
       requestAnimationFrame(() => heading.focus({ preventScroll: true }));
     }
   }));
+
+  window.addEventListener("hashchange", () => {
+    if (!adminApp.hidden) activateAdminSection(window.location.hash.slice(1) || "overview");
+  });
 
   $("#admin-menu-toggle").addEventListener("click", () => {
     setSidebarOpen(!$("#admin-sidebar").classList.contains("open"));
