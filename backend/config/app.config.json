@@ -19,6 +19,7 @@
       "buysell":     { "visibility": "public",  "allowedMime": ["image/jpeg", "image/png", "image/webp"] },
       "avatars":     { "visibility": "public",  "allowedMime": ["image/jpeg", "image/png", "image/webp"], "maxFileSizeMB": 2 },
       "submissions": { "visibility": "private", "allowedMime": ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"] },
+      "radio":       { "visibility": "public",  "maxFileSizeMB": 40, "allowedMime": ["audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg"], "upload": { "permission": "radio.manage" } },
       "media":       { "visibility": "public",  "maxFileSizeMB": 25, "allowedMime": ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"], "upload": { "permission": "media.manage" } }
     }
   },

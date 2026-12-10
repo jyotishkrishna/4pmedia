@@ -10,6 +10,7 @@
     "dev": "node --watch src/server.js",
     "migrate": "node scripts/migrate.js",
     "admin:create": "node scripts/create-admin.js",
+    "radio:import": "node scripts/import-radio-songs.js",
     "test": "node --test"
   },
   "dependencies": {

@@ -727,6 +727,7 @@
     "advertising-management": ["ads.manage", "ads.view"],
     "analytics-management": ["analytics.view", "leads.manage"],
     "media-management": ["media.manage"],
+    "radio-management": ["radio.manage"],
     "security-management": ["security.manage"],
   };
   // Section.hidden also tracks the active route, so access must be checked separately.
@@ -5569,6 +5570,15 @@
       caution: "Do not upload personal documents, secrets or unlicensed copyrighted media.",
       live: "/media",
     },
+    "radio-management": {
+      title: "4P Radio",
+      purpose: "Run the site's own radio station: upload songs, set bhajan hours and the Nepali/Hindi balance.",
+      steps: ["Choose an audio file; its length is read automatically.", "Enter the song title, singer and type (Nepali, Hindi or Bhajan).", "Upload. The song joins the rotation straight away.", "Use Station settings to change bhajan hours or the Nepali share of the daytime mix."],
+      statuses: ["On = in rotation.", "Off = kept but never played.", "On air now = the song every listener is hearing."],
+      controls: ["Skip to next song moves every listener to a new song.", "Delete removes the song and its audio file."],
+      caution: "Upload only songs 4P has the right to broadcast. Public broadcast of music needs a licence from the rights holders.",
+      live: "/radio/tracks",
+    },
     "users-management": {
       title: "Users & Accounts",
       purpose: "Search accounts, change account types and activate or deactivate access.",
@@ -6280,6 +6290,308 @@
     loadAiIngestions();
   }, 250));
 
+  // ---- 4P Radio: playlist, station settings and what is on air ----
+  const radioKindLabels = { nepali: "Nepali song", hindi: "Hindi song", bhajan: "Bhajan" };
+  let radioTracks = [];
+  let radioLoadSequence = 0;
+  let radioPendingDuration = null;
+  const radioUploadForm = $("#radio-upload-form");
+  const radioSettingsForm = $("#radio-settings-form");
+  const radioPreview = new Audio();
+  radioPreview.preload = "none";
+  let radioPreviewId = null;
+  const formatDuration = (seconds) => {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  };
+
+  async function loadRadio() {
+    if (!can("radio.manage") || !$("#radio-management")) return;
+    const sequence = ++radioLoadSequence;
+    try {
+      const result = await apiRequest("/radio/tracks");
+      if (sequence !== radioLoadSequence) return;
+      radioTracks = result.items || [];
+      const counts = result.counts || {};
+      $("#radio-counts").replaceChildren(
+        buildMetricCard("Nepali songs", Number(counts.nepali || 0).toLocaleString(), "radio"),
+        buildMetricCard("Hindi songs", Number(counts.hindi || 0).toLocaleString(), "radio"),
+        buildMetricCard("Bhajans", Number(counts.bhajan || 0).toLocaleString(), "radio"),
+      );
+      renderRadioOnAir(result);
+      fillRadioSettings(result.settings);
+      renderRadioTracks();
+      showNotice($("#radio-message"), "");
+    } catch (error) {
+      if (sequence !== radioLoadSequence) return;
+      showNotice($("#radio-message"), `4P Radio लोड भएन: ${readableError(error)}`);
+    }
+  }
+
+  function renderRadioOnAir(result) {
+    const title = $("#radio-onair-title");
+    const meta = $("#radio-onair-meta");
+    const skip = $("#radio-skip");
+    const onAir = result.on_air;
+    if (!result.settings?.is_enabled) {
+      title.textContent = "Station is off";
+      meta.textContent = "Turn it on in Station settings to start broadcasting.";
+    } else if (!onAir) {
+      title.textContent = "No songs yet";
+      meta.textContent = "Upload songs below. The station starts as soon as the first song is added.";
+    } else {
+      title.textContent = [onAir.track.title, onAir.track.artist].filter(Boolean).join(" — ");
+      meta.textContent = [
+        radioKindLabels[onAir.track.kind] || onAir.track.kind,
+        onAir.slot === "bhajan" ? "Bhajan hours" : "Daytime mix",
+        `${formatDuration(onAir.remaining_seconds)} left of ${formatDuration(onAir.track.duration_seconds)}`,
+      ].join(" · ");
+    }
+    skip.disabled = !onAir;
+  }
+
+  function fillRadioSettings(settings) {
+    if (!settings || radioSettingsForm.contains(document.activeElement)) return;
+    radioSettingsForm.elements.is_enabled.checked = Boolean(settings.is_enabled);
+    radioSettingsForm.elements.bhajan_start.value = settings.bhajan_start || "05:00";
+    radioSettingsForm.elements.bhajan_end.value = settings.bhajan_end || "08:00";
+    radioSettingsForm.elements.nepali_share.value = settings.nepali_share ?? 70;
+  }
+
+  function renderRadioTracks() {
+    const body = $("#radio-tracks-body");
+    const search = ($("#radio-search").value || "").trim().toLowerCase();
+    const kind = $("#radio-kind-filter").value;
+    const rows = radioTracks.filter((track) => (!kind || track.kind === kind)
+      && (!search || `${track.title} ${track.artist || ""}`.toLowerCase().includes(search)));
+    body.replaceChildren();
+    if (!rows.length) {
+      renderEmptyRow(body, radioTracks.length ? "No songs match this search." : "No songs yet. Add the first song above.", 6);
+      return;
+    }
+    rows.forEach((track) => {
+      const row = document.createElement("tr");
+      const song = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = track.title;
+      song.append(name);
+      if (track.artist) {
+        const artist = document.createElement("small");
+        artist.className = "muted";
+        artist.textContent = ` · ${track.artist}`;
+        song.append(artist);
+      }
+      addCell(row, song);
+
+      const kindSelect = document.createElement("select");
+      kindSelect.setAttribute("aria-label", `Type for ${track.title}`);
+      Object.entries(radioKindLabels).forEach(([value, label]) => kindSelect.append(new Option(label, value, false, value === track.kind)));
+      kindSelect.dataset.radioKind = track.id;
+      addCell(row, kindSelect);
+      addCell(row, formatDuration(track.duration_seconds));
+      addCell(row, Number(track.play_count || 0).toLocaleString());
+      const status = document.createElement("span");
+      status.className = `status-badge${track.is_active ? " published" : ""}`;
+      status.textContent = track.is_active ? "On" : "Off";
+      addCell(row, status);
+
+      const actions = document.createElement("div");
+      actions.className = "row-actions";
+      const button = (label, action) => {
+        const control = document.createElement("button");
+        control.type = "button";
+        control.className = action === "delete" ? "row-action danger" : "row-action";
+        control.textContent = label;
+        control.dataset.radioAction = action;
+        control.dataset.radioId = track.id;
+        return control;
+      };
+      actions.append(
+        button(radioPreviewId === track.id && !radioPreview.paused ? "Stop" : "Preview", "preview"),
+        button("Rename", "rename"),
+        button(track.is_active ? "Turn off" : "Turn on", "toggle"),
+        button("Delete", "delete"),
+      );
+      addCell(row, actions);
+      body.append(row);
+    });
+  }
+
+  async function updateRadioTrack(id, changes, successMessage) {
+    try {
+      await apiRequest(`/radio/tracks/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
+      showNotice($("#radio-message"), successMessage, true);
+      await loadRadio();
+    } catch (error) {
+      showNotice($("#radio-message"), `Song update भएन: ${readableError(error)}`);
+      await loadRadio();
+    }
+  }
+
+  // Reads the song length from the file itself; the station needs it to know when a song ends.
+  function readAudioDuration(file) {
+    return new Promise((resolve) => {
+      const probe = document.createElement("audio");
+      const url = URL.createObjectURL(file);
+      const done = (value) => { URL.revokeObjectURL(url); resolve(value); };
+      probe.preload = "metadata";
+      probe.addEventListener("loadedmetadata", () => done(Number.isFinite(probe.duration) ? probe.duration : null), { once: true });
+      probe.addEventListener("error", () => done(null), { once: true });
+      probe.src = url;
+    });
+  }
+
+  if (radioUploadForm) {
+    radioUploadForm.elements.file.addEventListener("change", async () => {
+      const file = radioUploadForm.elements.file.files[0];
+      const note = $("#radio-upload-duration");
+      radioPendingDuration = null;
+      note.textContent = "";
+      if (!file) return;
+      if (file.size > 40 * 1024 * 1024) {
+        note.textContent = "This file is larger than 40 MB. Choose a smaller file.";
+        return;
+      }
+      note.textContent = "Reading song length…";
+      const duration = await readAudioDuration(file);
+      if (radioUploadForm.elements.file.files[0] !== file) return;
+      if (!duration || duration < 5) {
+        note.textContent = "This file could not be read as audio. Use MP3, M4A, AAC or OGG.";
+        return;
+      }
+      radioPendingDuration = Math.round(duration);
+      note.textContent = `Length: ${formatDuration(radioPendingDuration)}`;
+      // Suggest a title from the file name when the field is empty.
+      if (!radioUploadForm.elements.title.value.trim()) {
+        radioUploadForm.elements.title.value = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 200);
+      }
+    });
+
+    radioUploadForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!radioPendingDuration) {
+        showNotice($("#radio-message"), "Choose an audio file and wait for its length to be read.");
+        return;
+      }
+      const data = new FormData(radioUploadForm);
+      data.set("duration_seconds", String(radioPendingDuration));
+      await runBusy(radioUploadForm, async () => {
+        showNotice($("#radio-message"), "Song upload हुँदैछ…");
+        try {
+          const result = await apiRequest("/radio/tracks", { method: "POST", body: data });
+          radioUploadForm.reset();
+          radioPendingDuration = null;
+          $("#radio-upload-duration").textContent = "";
+          showNotice($("#radio-message"), `"${result.item.title}" 4P Radio मा थपियो।`, true);
+          await loadRadio();
+        } catch (error) {
+          showNotice($("#radio-message"), `Song upload भएन: ${readableError(error)}`);
+        }
+      });
+    });
+  }
+
+  radioSettingsForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = radioSettingsForm.elements;
+    await runBusy(radioSettingsForm, async () => {
+      try {
+        await apiRequest("/radio/settings", {
+          method: "PUT",
+          body: JSON.stringify({
+            is_enabled: form.is_enabled.checked,
+            bhajan_start: form.bhajan_start.value,
+            bhajan_end: form.bhajan_end.value,
+            nepali_share: Number(form.nepali_share.value),
+          }),
+        });
+        document.activeElement?.blur();
+        showNotice($("#radio-message"), "Station settings सुरक्षित भयो।", true);
+        await loadRadio();
+      } catch (error) {
+        showNotice($("#radio-message"), `Settings save भएन: ${readableError(error)}`);
+      }
+    });
+  });
+
+  $("#radio-skip")?.addEventListener("click", async (event) => {
+    await runBusy(event.currentTarget, async () => {
+      try {
+        await apiRequest("/radio/skip", { method: "POST" });
+        showNotice($("#radio-message"), "Next song is now on air.", true);
+        await loadRadio();
+      } catch (error) {
+        showNotice($("#radio-message"), `Skip भएन: ${readableError(error)}`);
+      }
+    });
+  });
+
+  $("#refresh-radio")?.addEventListener("click", () => loadRadio());
+  $("#radio-search")?.addEventListener("input", debounce(renderRadioTracks, 150));
+  $("#radio-kind-filter")?.addEventListener("change", renderRadioTracks);
+
+  $("#radio-tracks-body")?.addEventListener("change", (event) => {
+    const select = event.target.closest("[data-radio-kind]");
+    if (!select) return;
+    updateRadioTrack(select.dataset.radioKind, { kind: select.value }, `Type changed to ${radioKindLabels[select.value]}.`);
+  });
+
+  radioPreview.addEventListener("ended", () => { radioPreviewId = null; renderRadioTracks(); });
+  $("#radio-tracks-body")?.addEventListener("click", async (event) => {
+    const control = event.target.closest("[data-radio-action]");
+    if (!control) return;
+    const track = radioTracks.find((item) => item.id === control.dataset.radioId);
+    if (!track) return;
+    const action = control.dataset.radioAction;
+    if (action === "preview") {
+      if (radioPreviewId === track.id && !radioPreview.paused) {
+        radioPreview.pause();
+        radioPreviewId = null;
+      } else {
+        radioPreview.src = track.url;
+        radioPreviewId = track.id;
+        radioPreview.play().catch(() => {
+          radioPreviewId = null;
+          showNotice($("#radio-message"), "This song could not be previewed.");
+          renderRadioTracks();
+        });
+      }
+      renderRadioTracks();
+      return;
+    }
+    if (action === "rename") {
+      const title = await askDialog({
+        title: "Rename song",
+        confirmLabel: "Save",
+        input: { label: "Song title", value: track.title, maxLength: 200, validate: (value) => (value.trim() ? "" : "Enter a title.") },
+      });
+      if (title === null || title === track.title) return;
+      await updateRadioTrack(track.id, { title }, "Song renamed.");
+      return;
+    }
+    if (action === "toggle") {
+      await updateRadioTrack(track.id, { is_active: !track.is_active }, track.is_active ? "Song turned off." : "Song turned on.");
+      return;
+    }
+    if (action === "delete") {
+      const confirmed = await confirmAction({
+        title: "Delete song?",
+        message: `"${track.title}" and its audio file will be removed from 4P Radio.`,
+        confirmLabel: "Delete",
+        tone: "danger",
+      });
+      if (!confirmed) return;
+      try {
+        if (radioPreviewId === track.id) { radioPreview.pause(); radioPreviewId = null; }
+        await apiRequest(`/radio/tracks/${track.id}`, { method: "DELETE" });
+        showNotice($("#radio-message"), "Song deleted.", true);
+        await loadRadio();
+      } catch (error) {
+        showNotice($("#radio-message"), `Delete भएन: ${readableError(error)}`);
+      }
+    }
+  });
+
   // Each loader returns early when the signed-in user lacks its permission (see applyPermissions),
   // so restricted staff no longer trigger a burst of 403s on startup.
   async function initializeDashboard() {
@@ -6307,6 +6619,7 @@
       loadAnalytics(),
       loadVisitorProfiles(),
       loadMedia(),
+      loadRadio(),
       loadAccounts(),
       loadStaffRoles(),
       loadActivitySecurity(),

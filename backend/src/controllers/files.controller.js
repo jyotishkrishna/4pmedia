@@ -1,5 +1,5 @@
 // backend/src/controllers/files.controller.js
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import * as storage from "../services/storage/index.js";
 import { query } from "../config/db.js";
@@ -47,6 +47,34 @@ export async function upload(req, res, next) {
   }
 }
 
+/**
+ * Parses a single "bytes=start-end" Range header against a file size.
+ * Returns null to send the whole file (no header, or a form we do not serve,
+ * such as multiple ranges), "unsatisfiable" for a range past the end, or
+ * { start, end } (inclusive) otherwise.
+ */
+export function parseByteRange(header, size) {
+  if (typeof header !== "string" || !header.startsWith("bytes=")) return null;
+  const spec = header.slice(6).trim();
+  if (spec.includes(",")) return null;
+  const match = /^(\d*)-(\d*)$/.exec(spec);
+  if (!match || (match[1] === "" && match[2] === "")) return null;
+  let start;
+  let end;
+  if (match[1] === "") {
+    // Suffix form "bytes=-500": the last 500 bytes.
+    const length = Number(match[2]);
+    if (length === 0) return "unsatisfiable";
+    start = Math.max(0, size - length);
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] === "" ? size - 1 : Math.min(Number(match[2]), size - 1);
+  }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= size || start > end) return "unsatisfiable";
+  return { start, end };
+}
+
 /** GET /files/:module/:filename — only meaningful for the local storage driver in dev. */
 export async function serveLocal(req, res) {
   if (env.storageDriver !== "local") {
@@ -70,13 +98,30 @@ export async function serveLocal(req, res) {
   const abs = absolutePathFor(storageKey);
   if (!existsSync(abs)) return res.status(404).json({ error: "File not found" });
   // Never let the browser guess: serve only known types, and force a download for
-  // anything that is not a plain image/video (legacy files may carry any extension).
+  // anything that is not plain image/video/audio (legacy files may carry any extension).
   const mimeType = storage.mimeForStoredFile(req.params.filename);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'");
   res.type(mimeType || "application/octet-stream");
-  if (!mimeType || !/^(image|video)\//.test(mimeType)) res.attachment(req.params.filename);
-  const stream = createReadStream(abs);
+  if (!mimeType || !/^(image|video|audio)\//.test(mimeType)) res.attachment(req.params.filename);
+  // Byte ranges let audio/video start mid-file (a radio listener joining
+  // part-way through a song) and seek without downloading everything.
+  const size = statSync(abs).size;
+  res.setHeader("Accept-Ranges", "bytes");
+  const range = parseByteRange(req.headers.range, size);
+  if (range === "unsatisfiable") {
+    res.setHeader("Content-Range", `bytes */${size}`);
+    return res.status(416).end();
+  }
+  if (range) {
+    res.status(206);
+    res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
+    res.setHeader("Content-Length", String(range.end - range.start + 1));
+  } else {
+    res.setHeader("Content-Length", String(size));
+  }
+  if (req.method === "HEAD") return res.end();
+  const stream = createReadStream(abs, range || undefined);
   stream.on("error", (error) => {
     if (res.headersSent) return res.destroy(error);
     res.status(404).json({ error: "File not found" });

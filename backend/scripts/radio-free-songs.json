@@ -1,0 +1,15 @@
+{
+  "about": "Starter playlist for 4P Radio: freely licensed recordings from Wikimedia Commons (public domain, CC0, CC BY, CC BY-SA). Each licence allows commercial use and broadcast with credit; the credit is stored in the song's artist field and listed in docs/4p-radio-credits.md. Import with: npm run radio:import",
+  "songs": [
+    {"kind": "nepali", "title": "Kati Mitha Kati Nyana", "artist": "Suman Pokhrel · CC BY 3.0", "license": "CC BY 3.0", "duration": 336, "source": "https://commons.wikimedia.org/wiki/File:Kati_Mithaa_Kati_Nyanaa.ogg"},
+    {"kind": "nepali", "title": "Pagliyera Pokhiun Jhain", "artist": "Bednidhi Poudel · lyrics Suman Pokhrel · CC BY-SA 4.0", "license": "CC BY-SA 4.0", "duration": 279, "source": "https://commons.wikimedia.org/wiki/File:Pagliyera_Pokhiun_Jhain.ogg"},
+    {"kind": "nepali", "title": "Aaja Yo Andhyarole (female)", "artist": "Samjhana Rai · music Bednidhi Poudel · lyrics Suman Pokhrel · CC BY-SA 4.0", "license": "CC BY-SA 4.0", "duration": 279, "source": "https://commons.wikimedia.org/wiki/File:Aaja_Yo_Andhyarole_Female.ogg"},
+    {"kind": "nepali", "title": "Aaja Yo Andhyarole (male)", "artist": "Bednidhi Poudel · lyrics Suman Pokhrel · CC BY 3.0", "license": "CC BY 3.0", "duration": 279, "source": "https://commons.wikimedia.org/wiki/File:Aaja_Yo_Andhyarole_Male.ogg"},
+    {"kind": "nepali", "title": "Raatabhari Royen Ma Ta", "artist": "Manoj Magar · music Ramkumar Rajdhami · lyrics Suman Pokhrel · CC BY-SA 4.0", "license": "CC BY-SA 4.0", "duration": 363, "source": "https://commons.wikimedia.org/wiki/File:Raatabhari_Royen_Ma_Ta.ogg"},
+    {"kind": "nepali", "title": "Satte Hola Unisanga", "artist": "Sheela Rai · music Bednidhi Poudel · lyrics Suman Pokhrel · CC BY-SA 3.0", "license": "CC BY-SA 3.0", "duration": 338, "source": "https://commons.wikimedia.org/wiki/File:Satte_Hola_Unisanga.ogg"},
+    {"kind": "nepali", "title": "Jhim Jhim Sanu (dohori)", "artist": "Traditional · recorded by Learnerktm · CC0", "license": "CC0", "duration": 410, "source": "https://commons.wikimedia.org/wiki/File:Jhim_Jhim_sanu_(solo_male).ogg"},
+    {"kind": "nepali", "title": "बाँसुरीको धुन (Bansuri)", "artist": "Bansuri instrumental · Learnerktm · CC0", "license": "CC0", "duration": 474, "source": "https://commons.wikimedia.org/wiki/File:बाँसुरीको_धुन_Basuri.ogg"},
+    {"kind": "hindi", "title": "Zindagi Ko Sanwarna Hoga (Alam Ara, 1931)", "artist": "Imperial Movietone · public domain", "license": "Public domain", "duration": 211, "source": "https://commons.wikimedia.org/wiki/File:Zindagi_KoSanwarna_HogaIndia.ogg"},
+    {"kind": "bhajan", "title": "Ganpati Vandana", "artist": "Shri Hari Om Sharan Ji · CC0", "license": "CC0", "duration": 76, "source": "https://commons.wikimedia.org/wiki/File:Aarti_Puja,_Ganpati_Vandana.ogg"}
+  ]
+}

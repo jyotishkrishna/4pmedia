@@ -7,7 +7,7 @@ const { deleteFile, saveFile } = storage;
 
 const listSchema = z.object({
   query: z.string().trim().max(200).optional(),
-  module: z.enum(["news", "jobs", "buysell", "directory", "ads", "avatars", "media"]).optional(),
+  module: z.enum(["news", "jobs", "buysell", "directory", "ads", "avatars", "media", "radio"]).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });

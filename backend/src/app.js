@@ -27,6 +27,8 @@ import trackRoutes from "./routes/track.routes.js";
 import securityRoutes from "./routes/security.routes.js";
 import newsPipelineRoutes from "./routes/newsPipeline.routes.js";
 import modulesRoutes from "./routes/modules.routes.js";
+import radioRoutes from "./routes/radio.routes.js";
+import tvRoutes from "./routes/tv.routes.js";
 import callCenterRoutes from "./routes/callCenter.routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -195,6 +197,8 @@ export function createApp({ databaseHealthCheck = () => query("SELECT 1") } = {}
   api.use("/security", securityRoutes);
   api.use("/news-pipeline", newsPipelineRoutes);
   api.use("/modules", modulesRoutes);
+  api.use("/radio", radioRoutes);
+  api.use("/tv", tvRoutes);
   app.use("/api/v1", api);
 
   // Serves locally-stored uploads in dev; a no-op 404 responder when STORAGE_DRIVER=s3.

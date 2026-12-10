@@ -50,6 +50,10 @@ export const extensionForMime = Object.freeze({
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
   "video/mp4": ".mp4",
   "video/webm": ".webm",
+  "audio/mpeg": ".mp3",
+  "audio/mp4": ".m4a",
+  "audio/aac": ".aac",
+  "audio/ogg": ".ogg",
 });
 
 /** Content-Type to serve for a stored file name; unknown extensions return null. */
@@ -70,7 +74,26 @@ const signatureChecks = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (b) => b.length > 3 && b.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])),
   "video/mp4": (b) => b.length > 11 && b.subarray(4, 8).toString("ascii") === "ftyp",
   "video/webm": (b) => b.length > 3 && b.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])),
+  "audio/mpeg": (b) => detectAudioMime(b) === "audio/mpeg",
+  "audio/mp4": (b) => detectAudioMime(b) === "audio/mp4",
+  "audio/aac": (b) => detectAudioMime(b) === "audio/aac",
+  "audio/ogg": (b) => detectAudioMime(b) === "audio/ogg",
 };
+
+/**
+ * Audio type from the file bytes alone. Browsers label the same file several
+ * ways (audio/mp3, audio/x-m4a, application/octet-stream), so radio uploads are
+ * typed by content, never by the client-supplied MIME type or file name.
+ */
+export function detectAudioMime(b) {
+  if (!b || b.length < 12) return null;
+  if (b.subarray(0, 3).toString("ascii") === "ID3") return "audio/mpeg";
+  if (b.subarray(0, 4).toString("ascii") === "OggS") return "audio/ogg";
+  if (b.subarray(4, 8).toString("ascii") === "ftyp") return "audio/mp4";
+  if (b[0] === 0xff && (b[1] & 0xf6) === 0xf0) return "audio/aac"; // ADTS: sync + layer 00
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0) return "audio/mpeg"; // MPEG audio frame
+  return null;
+}
 
 export function assertAllowed(moduleName, file) {
   const cfg = moduleConfig(moduleName);

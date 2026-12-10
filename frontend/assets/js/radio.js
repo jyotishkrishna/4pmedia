@@ -35,6 +35,17 @@
       radioNowPlaying: 'अहिले बजिरहेको',
       radioHomepage: 'वेबसाइट',
       radioOpenSection: 'रेडियोमा जानुहोस्',
+      radioOwnName: '4P Radio',
+      radioOwnLive: '4P Radio · लाइभ',
+      radioOwnEmpty: 'छिट्टै सुरु हुँदैछ',
+      radioOwnTagline: 'दिनभरि नेपाली–हिन्दी गीत · भजन {start}–{end}',
+      radioOwnTaglinePlain: 'दिनभरि नेपाली गीत',
+      radioOwnNow: 'अहिले: {song}',
+      radioOwnPlay: '4P Radio सुन्नुहोस्',
+      radioOwnFailed: '4P Radio अहिले बज्न सकेन। केही बेरपछि फेरि प्रयास गर्नुहोस्।',
+      radioKindBhajan: 'भजन',
+      radioKindNepali: 'नेपाली गीत',
+      radioKindHindi: 'हिन्दी गीत',
     },
     en: {
       radioTitle: 'Live Radio',
@@ -65,6 +76,17 @@
       radioNowPlaying: 'Now playing',
       radioHomepage: 'Website',
       radioOpenSection: 'Go to radio',
+      radioOwnName: '4P Radio',
+      radioOwnLive: '4P Radio · Live',
+      radioOwnEmpty: 'Starting soon',
+      radioOwnTagline: 'Nepali & Hindi songs all day · Bhajans {start}–{end}',
+      radioOwnTaglinePlain: 'Nepali songs all day',
+      radioOwnNow: 'Now: {song}',
+      radioOwnPlay: 'Listen to 4P Radio',
+      radioOwnFailed: '4P Radio could not play right now. Please try again shortly.',
+      radioKindBhajan: 'Bhajan',
+      radioKindNepali: 'Nepali song',
+      radioKindHindi: 'Hindi song',
     },
   };
 
@@ -123,6 +145,7 @@
     const tabs = [...root.querySelectorAll('[data-radio-group]')];
     const player = root.querySelector('[data-radio-player]');
     const mini = document.querySelector('[data-radio-mini]');
+    const ownBtn = root.querySelector('[data-radio-own]');
 
     const canPlayHls = (() => {
       try { return Boolean(document.createElement('audio').canPlayType('application/vnd.apple.mpegurl')); } catch { return false; }
@@ -146,6 +169,13 @@
       requestId: 0,
       current: null,
       playback: 'idle', // idle | connecting | playing | paused | error
+      // 4P Radio (own station): last /radio/now answer and playback bookkeeping.
+      ownInfo: null,
+      ownFetchedAt: 0,
+      ownPlayId: null,
+      ownToken: 0,
+      ownErrors: 0,
+      ownSeekPending: false,
     };
 
     // ---- API ----------------------------------------------------------
@@ -253,14 +283,52 @@
         ${station.favicon ? `<img src="${escapeHtml(station.favicon)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}
       </span>`;
 
+    // ---- 4P Radio (own station) helpers -----------------------------
+    const OWN_ID = '4p-radio';
+    const apiBase = () => String(window.FOURP_API_BASE || '/api/v1').replace(/\/$/, '');
+    const ownStation = () => ({
+      id: OWN_ID, own: true, name: t('radioOwnName'), url: '', homepage: '', country: '', tags: [], codec: '', bitrate: 0,
+      favicon: new URL('assets/images/4p-logo.png', document.baseURI).href,
+    });
+    const songLabel = (track) => [track?.title, track?.artist].filter(Boolean).join(' — ');
+    const kindLabel = (kind) => t({ bhajan: 'radioKindBhajan', nepali: 'radioKindNepali', hindi: 'radioKindHindi' }[kind] || '');
+
     const metaText = (station) => {
+      if (station.own) return songLabel(state.ownInfo?.track);
       const parts = [];
       if (station.country) parts.push(station.country);
       if (station.tags.length) parts.push(station.tags.join(', '));
       return parts.join(' · ');
     };
 
-    const qualityText = (station) => [station.codec, station.bitrate ? `${station.bitrate} kbps` : ''].filter(Boolean).join(' · ');
+    const qualityText = (station) => (station.own
+      ? (state.ownInfo?.track ? kindLabel(state.ownInfo.track.kind) : '')
+      : [station.codec, station.bitrate ? `${station.bitrate} kbps` : ''].filter(Boolean).join(' · '));
+
+    // The 4P Radio card in the radio header.
+    const renderOwnCard = () => {
+      if (!ownBtn) return;
+      const info = state.ownInfo;
+      if (!info) { ownBtn.hidden = true; return; }
+      const busy = Boolean(state.current?.own) && (state.playback === 'playing' || state.playback === 'connecting');
+      ownBtn.hidden = false;
+      ownBtn.disabled = !info.live;
+      ownBtn.dataset.state = !info.live ? 'empty' : busy ? 'playing' : 'ready';
+      ownBtn.classList.toggle('is-playing', busy);
+      ownBtn.setAttribute('aria-pressed', busy ? 'true' : 'false');
+      ownBtn.setAttribute('aria-label', busy ? `${t('radioOwnName')} — ${t('radioPause')}` : t('radioOwnPlay'));
+      const set = (selector, text) => { const el = ownBtn.querySelector(selector); if (el) el.textContent = text; };
+      set('[data-radio-own-status]', info.live ? t('radioOwnLive') : t('radioOwnEmpty'));
+      set('[data-radio-own-title]', t('radioOwnName'));
+      const schedule = info.schedule || {};
+      set('[data-radio-own-sub]', info.live && info.track
+        ? t('radioOwnNow', { song: songLabel(info.track) })
+        : schedule.bhajan_start && schedule.bhajan_start === schedule.bhajan_end
+          ? t('radioOwnTaglinePlain') // bhajan hours switched off
+          : t('radioOwnTagline', { start: schedule.bhajan_start || '05:00', end: schedule.bhajan_end || '08:00' }));
+      const iconEl = ownBtn.querySelector('[data-radio-own-icon]');
+      if (iconEl) iconEl.innerHTML = busy ? '<span class="radio-eq"><i></i><i></i><i></i></span>' : icon('i-play');
+    };
 
     let statusKey = '';
     const setStatus = (key) => {
@@ -319,9 +387,9 @@
 
     const statusLabel = () => ({
       connecting: t('radioConnecting'),
-      playing: t('radioLive'),
+      playing: state.current?.own ? t('radioOwnLive') : t('radioLive'),
       paused: t('radioPaused'),
-      error: t('radioPlayFailed'),
+      error: state.current?.own ? t('radioOwnFailed') : t('radioPlayFailed'),
     }[state.playback] || '');
 
     const renderPlayer = () => {
@@ -347,7 +415,7 @@
               <span>${escapeHtml(statusLabel() || t('radioNowPlaying'))}</span>
             </span>
             ${isMini
-              ? `<a class="radio-mini-name" href="#radio" title="${escapeHtml(t('radioOpenSection'))}">${escapeHtml(station.name)}</a>`
+              ? `<a class="radio-mini-name" href="#radio" title="${escapeHtml(t('radioOpenSection'))}">${escapeHtml(station.own && state.ownInfo?.track ? `${station.name} · ${state.ownInfo.track.title}` : station.name)}</a>`
               : `<strong class="radio-player-name">${escapeHtml(station.name)}</strong>
                  <span class="radio-player-meta">${escapeHtml([metaText(station), qualityText(station)].filter(Boolean).join(' · '))}${
                    station.homepage ? ` · <a href="${escapeHtml(station.homepage)}" target="_blank" rel="noopener">${escapeHtml(t('radioHomepage'))}</a>` : ''}</span>`}
@@ -371,7 +439,7 @@
       updateMiniVisibility();
     };
 
-    const render = () => { renderGrid(); renderPlayer(); };
+    const render = () => { renderGrid(); renderPlayer(); renderOwnCard(); };
 
     // ---- Loading stations ---------------------------------------------
     const load = async () => {
@@ -410,9 +478,10 @@
     const updateMediaSession = (station) => {
       if (!('mediaSession' in navigator) || typeof window.MediaMetadata !== 'function') return;
       try {
+        const track = station.own ? state.ownInfo?.track : null;
         navigator.mediaSession.metadata = new window.MediaMetadata({
-          title: station.name,
-          artist: [station.country, '4P Radio'].filter(Boolean).join(' · '),
+          title: track ? track.title : station.name,
+          artist: track ? [track.artist, '4P Radio'].filter(Boolean).join(' · ') : [station.country, '4P Radio'].filter(Boolean).join(' · '),
           artwork: station.favicon ? [{ src: station.favicon }] : [],
         });
         navigator.mediaSession.setActionHandler('play', () => resume());
@@ -422,6 +491,7 @@
     };
 
     const play = (station) => {
+      state.ownToken += 1; // cancels any pending 4P Radio step
       state.current = station;
       audio.src = station.url;
       setPlayback('connecting');
@@ -445,10 +515,87 @@
     const resume = () => {
       if (!state.current) return;
       // Reconnect to the live edge rather than resuming a stale buffer.
-      play(state.current);
+      if (state.current.own) playOwn();
+      else play(state.current);
     };
 
+    // ---- 4P Radio playback ----------------------------------------------
+    // The server decides what is on air; we join the current song at the same
+    // point as every other listener, then follow the station to the next song.
+    const fetchOwnNow = async () => {
+      const data = await fetchJson(`${apiBase()}/radio/now`);
+      state.ownInfo = data && data.enabled ? data : null;
+      state.ownFetchedAt = performance.now();
+      renderOwnCard();
+      return state.ownInfo;
+    };
+    const ownOffsetNow = () => {
+      const info = state.ownInfo;
+      if (!info) return 0;
+      return Math.max(0, info.offset_seconds + (performance.now() - state.ownFetchedAt) / 1000);
+    };
+
+    const startOwnTrack = (station) => {
+      const info = state.ownInfo;
+      state.ownPlayId = info.play_id;
+      state.ownSeekPending = true;
+      // The media fragment starts playback mid-song; loadedmetadata corrects any drift.
+      audio.src = `${info.track.url}#t=${ownOffsetNow().toFixed(1)}`;
+      updateMediaSession(station);
+      render();
+      const attempt = audio.play();
+      if (attempt && typeof attempt.catch === 'function') {
+        attempt.catch((error) => {
+          if (state.current !== station || (error && error.name === 'AbortError')) return;
+          setPlayback('error');
+        });
+      }
+    };
+
+    const playOwn = async () => {
+      const station = ownStation();
+      const token = ++state.ownToken;
+      state.current = station;
+      state.ownErrors = 0;
+      setPlayback('connecting');
+      let info = null;
+      try { info = await fetchOwnNow(); } catch { /* handled below */ }
+      if (token !== state.ownToken || state.current !== station) return;
+      if (!info || !info.live || !info.track?.url) { setPlayback('error'); return; }
+      startOwnTrack(station);
+    };
+
+    // Called when our copy of a song ends (or fails): move to whatever is on air now.
+    const continueOwn = async () => {
+      const station = state.current;
+      if (!station?.own) return;
+      const token = ++state.ownToken;
+      let info = null;
+      try { info = await fetchOwnNow(); } catch { /* handled below */ }
+      if (token !== state.ownToken || state.current !== station) return;
+      if (!info || !info.live || !info.track?.url) { setPlayback('error'); return; }
+      if (info.play_id === state.ownPlayId) {
+        // Our copy finished a moment early: wait for the station to move on.
+        setPlayback('connecting');
+        const wait = Math.min(15, Math.max(1, (info.remaining_seconds || 0) + 0.5)) * 1000;
+        setTimeout(() => { if (token === state.ownToken && state.current === station) continueOwn(); }, wait);
+        return;
+      }
+      startOwnTrack(station);
+    };
+
+    audio.addEventListener('loadedmetadata', () => {
+      if (!state.current?.own || !state.ownSeekPending) return;
+      state.ownSeekPending = false;
+      const target = ownOffsetNow();
+      if (Number.isFinite(audio.duration) && target < audio.duration - 1 && Math.abs(audio.currentTime - target) > 1.5) {
+        try { audio.currentTime = target; } catch { /* seeking unsupported: plays from the start */ }
+      }
+    });
+    audio.addEventListener('ended', () => { if (state.current?.own) continueOwn(); });
+
     const stop = () => {
+      state.ownToken += 1;
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
@@ -457,10 +604,24 @@
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
     };
 
-    audio.addEventListener('playing', () => { if (state.current) setPlayback('playing'); });
+    audio.addEventListener('playing', () => {
+      if (!state.current) return;
+      if (state.current.own) state.ownErrors = 0;
+      setPlayback('playing');
+    });
     audio.addEventListener('waiting', () => { if (state.current && state.playback === 'playing') setPlayback('connecting'); });
     audio.addEventListener('error', () => {
-      if (state.current && audio.getAttribute('src')) setPlayback('error');
+      if (!state.current || !audio.getAttribute('src')) return;
+      // 4P Radio: a song that will not load is skipped, a few times, before giving up.
+      if (state.current.own && state.ownErrors < 3) {
+        state.ownErrors += 1;
+        const station = state.current;
+        const token = state.ownToken;
+        setPlayback('connecting');
+        setTimeout(() => { if (token === state.ownToken && state.current === station) continueOwn(); }, 3000);
+        return;
+      }
+      setPlayback('error');
     });
 
     // ---- Mini player: shown only while audio plays and the radio is off screen.
@@ -476,6 +637,12 @@
     const handleClick = (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
+      if (target.closest('[data-radio-own]')) {
+        const ownBusy = state.current?.own && (state.playback === 'playing' || state.playback === 'connecting');
+        if (ownBusy) pause();
+        else playOwn();
+        return;
+      }
       const playBtn = target.closest('[data-radio-play]');
       if (playBtn) {
         const station = state.stations.find((s) => s.id === playBtn.dataset.radioPlay);
@@ -550,11 +717,21 @@
     // Load stations only once the radio is actually seen (the TV page is
     // hidden on other pages), so other pages make no extra requests.
     let loaded = false;
+    // 4P Radio card: what is on air, refreshed while the radio is on screen.
+    const refreshOwnCard = () => {
+      fetchOwnNow().catch(() => { state.ownInfo = null; renderOwnCard(); });
+    };
+    setInterval(() => {
+      if (!loaded || document.hidden || !radioOnScreen || state.current?.own) return;
+      refreshOwnCard();
+    }, 60 * 1000);
+
     const startLoading = () => {
       if (loaded) return;
       loaded = true;
       selectTab('nepal');
       load();
+      refreshOwnCard();
     };
     if ('IntersectionObserver' in window) {
       // Start fetching a little before the radio scrolls into view.

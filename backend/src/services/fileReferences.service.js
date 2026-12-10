@@ -27,6 +27,7 @@ export const REFERENCING_TABLES = Object.freeze([
   ["premium_wallet_qr_codes", "a payment QR code"],
   ["contact_messages", "a contact message"],
   ["job_applications", "a job application"],
+  ["radio_tracks", "a 4P Radio song"],
 ]);
 
 function trimSlash(value) {

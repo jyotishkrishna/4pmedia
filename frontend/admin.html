@@ -12,8 +12,8 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet" media="print" data-async-font>
   <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="preload" as="style" href="assets/css/admin.css?v=20261208-back-to-top">
-  <link rel="stylesheet" href="assets/css/admin.css?v=20261208-back-to-top">
+  <link rel="preload" as="style" href="assets/css/admin.css?v=20261210-4p-radio">
+  <link rel="stylesheet" href="assets/css/admin.css?v=20261210-4p-radio">
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true" focusable="false">
@@ -57,7 +57,8 @@
     <symbol id="i-message" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
     <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
-    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></symbol>
+    <symbol id="i-moon"viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
   </svg>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -141,6 +142,7 @@
         <a class="side-link" href="?page=advertising-management" data-admin-page="advertising-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-megaphone"/></svg> Advertising</a>
         <a class="side-link" href="?page=analytics-management" data-admin-page="analytics-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg> Analytics & Reports</a>
         <a class="side-link" href="?page=media-management" data-admin-page="media-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-image"/></svg> Media Library</a>
+        <a class="side-link" href="?page=radio-management" data-admin-page="radio-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-radio"/></svg> 4P Radio</a>
         <a class="side-link" href="?page=security-management" data-admin-page="security-management"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-shield"/></svg> Activity & Security</a>
         <a class="side-link" href="?page=future-services" data-admin-page="future-services"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg> Future Services</a>
       </nav>
@@ -643,10 +645,53 @@
           <div class="storage-summary panel"><div><strong id="storage-file-count">—</strong><span>Files</span></div><div><strong id="storage-used">—</strong><span>Storage used</span></div><span class="muted">Maximum 25 MB per file · Private submission attachments are stored separately</span></div>
           <div class="panel filters-panel">
             <label class="search-field"><span class="visually-hidden">File search</span><input id="media-search" type="search" placeholder="Filename खोज्नुहोस्"></label>
-            <label class="filter-field">Folder / Type<select id="media-module-filter"><option value="">सबै media</option><option value="media">Media Library</option><option value="news">News</option><option value="ads">Ads</option><option value="jobs">Jobs</option><option value="directory">Directory</option><option value="buysell">Buy & Sell</option><option value="avatars">Avatars / Logos</option></select></label>
+            <label class="filter-field">Folder / Type<select id="media-module-filter"><option value="">सबै media</option><option value="media">Media Library</option><option value="news">News</option><option value="ads">Ads</option><option value="jobs">Jobs</option><option value="directory">Directory</option><option value="buysell">Buy & Sell</option><option value="avatars">Avatars / Logos</option><option value="radio">4P Radio songs</option></select></label>
             <button id="refresh-media" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
           </div>
           <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>File</th><th>Folder / MIME</th><th>Size</th><th>Added</th><th>Actions</th></tr></thead><tbody id="media-table-body"><tr><td colspan="5" class="empty-cell">Files लोड हुँदैछ…</td></tr></tbody></table></div></div>
+        </section>
+
+        <section id="radio-management" class="dashboard-section news-section">
+          <div class="section-heading">
+            <div><p class="eyebrow">4P RADIO</p><h2>4P Radio Playlist</h2><p class="muted">Songs for the site's own station. During bhajan hours only bhajans play; the rest of the day mixes Nepali and Hindi songs, favouring Nepali. Every listener hears the same song at the same time.</p></div>
+            <button id="refresh-radio" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg> Refresh</button>
+          </div>
+          <div id="radio-message" class="notice" role="status" aria-live="polite"></div>
+          <div class="panel radio-onair-panel">
+            <div>
+              <p class="eyebrow" id="radio-onair-label">ON AIR NOW</p>
+              <strong id="radio-onair-title">—</strong>
+              <p class="muted" id="radio-onair-meta"></p>
+            </div>
+            <button id="radio-skip" class="button secondary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chevron-right"/></svg> Skip to next song</button>
+          </div>
+          <div id="radio-counts" class="metric-grid" aria-label="4P Radio playlist summary"></div>
+          <div class="radio-admin-grid">
+            <form id="radio-upload-form" class="panel radio-admin-form">
+              <h3>Add a song</h3>
+              <label>Audio file <span class="muted">(MP3, M4A, AAC or OGG · max 40 MB)</span><input name="file" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,.mp3,.m4a,.aac,.ogg" required></label>
+              <p id="radio-upload-duration" class="muted" aria-live="polite"></p>
+              <label>Song title<input name="title" type="text" maxlength="200" required></label>
+              <label>Singer / artist<input name="artist" type="text" maxlength="200"></label>
+              <label>Type<select name="kind" required><option value="nepali">Nepali song</option><option value="hindi">Hindi song</option><option value="bhajan">Bhajan</option></select></label>
+              <p class="muted">Upload only songs 4P has the right to broadcast.</p>
+              <button class="button primary" type="submit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"/></svg> Upload song</button>
+            </form>
+            <form id="radio-settings-form" class="panel radio-admin-form">
+              <h3>Station settings</h3>
+              <label class="checkbox-label radio-admin-switch"><input name="is_enabled" type="checkbox"> Station is on air</label>
+              <label>Bhajan hours start (Nepal time)<input name="bhajan_start" type="time" required></label>
+              <label>Bhajan hours end (Nepal time)<input name="bhajan_end" type="time" required></label>
+              <label>Nepali share of the daytime mix (%)<input name="nepali_share" type="number" min="0" max="100" step="5" required></label>
+              <p class="muted">The rest of the daytime mix is Hindi. With 70%, about 7 in every 10 songs are Nepali. To switch bhajan hours off, set the start and end to the same time.</p>
+              <button class="button primary" type="submit">Save settings</button>
+            </form>
+          </div>
+          <div class="panel filters-panel">
+            <label class="search-field"><span class="visually-hidden">Song खोज्नुहोस्</span><input id="radio-search" type="search" placeholder="गीत वा गायक खोज्नुहोस्"></label>
+            <label class="filter-field">Type<select id="radio-kind-filter"><option value="">सबै</option><option value="nepali">Nepali song</option><option value="hindi">Hindi song</option><option value="bhajan">Bhajan</option></select></label>
+          </div>
+          <div class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>Song</th><th>Type</th><th>Length</th><th>Plays</th><th>Status</th><th>Actions</th></tr></thead><tbody id="radio-tracks-body"><tr><td colspan="6" class="empty-cell">Songs लोड हुँदैछन्…</td></tr></tbody></table></div></div>
         </section>
 
         <section id="users-management" class="dashboard-section news-section">
@@ -1223,6 +1268,6 @@
     </form>
   </dialog>
   <script defer src="assets/js/config.js?v=20261205"></script>
-  <script defer src="assets/js/admin.js?v=20261210-admin-pages"></script>
+  <script defer src="assets/js/admin.js?v=20261210-4p-radio"></script>
 </body>
 </html>
