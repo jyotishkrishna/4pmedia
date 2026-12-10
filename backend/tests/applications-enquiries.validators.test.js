@@ -40,6 +40,9 @@ function buyRequest(overrides = {}) {
 
 test("job applications require consent and valid contact details", () => {
   assert.equal(jobApplicationSchema.safeParse(application()).success, true);
+  assert.equal(jobApplicationSchema.safeParse(application({ phone: "" })).success, true);
+  assert.equal(jobApplicationSchema.safeParse(application({ email: "" })).success, true);
+  assert.equal(jobApplicationSchema.safeParse(application({ email: "", phone: "" })).success, false);
   assert.equal(jobApplicationSchema.safeParse(application({ consent: "false" })).success, false);
   assert.equal(jobApplicationSchema.safeParse(application({ email: "not-an-email" })).success, false);
   assert.equal(jobApplicationSchema.safeParse(application({ job_id: "not-a-uuid" })).success, false);
@@ -49,6 +52,9 @@ test("job applications require consent and valid contact details", () => {
 
 test("buy requests require consent, a listing and a positive quantity", () => {
   assert.equal(buyRequestSchema.safeParse(buyRequest()).success, true);
+  assert.equal(buyRequestSchema.safeParse(buyRequest({ phone: "" })).success, true);
+  assert.equal(buyRequestSchema.safeParse(buyRequest({ email: "" })).success, true);
+  assert.equal(buyRequestSchema.safeParse(buyRequest({ email: "", phone: "" })).success, false);
   assert.equal(buyRequestSchema.safeParse(buyRequest({ quantity: "0" })).success, false);
   assert.equal(buyRequestSchema.safeParse(buyRequest({ quantity: "" })).success, true);
   assert.equal(buyRequestSchema.safeParse(buyRequest({ consent: "false" })).success, false);

@@ -42,6 +42,9 @@ test("accepts a premium listing with a detailed profile and supported promotiona
   const result = premiumDirectorySchema.safeParse(premiumListing);
   assert.equal(result.success, true);
   assert.equal(productsServicesSchema.safeParse(JSON.parse(result.data.products_services_json)).success, true);
+  assert.equal(premiumDirectorySchema.safeParse({ ...premiumListing, phone: "" }).success, true);
+  assert.equal(premiumDirectorySchema.safeParse({ ...premiumListing, email: "" }).success, true);
+  assert.equal(premiumDirectorySchema.safeParse({ ...premiumListing, phone: "", email: "" }).success, false);
 });
 
 test("premium listing descriptions are optional", () => {
@@ -109,6 +112,9 @@ test("accepts enquiry consent from a multipart form and rejects missing consent"
     consent: "true",
   };
   assert.equal(directoryEnquirySchema.safeParse(enquiry).success, true);
+  assert.equal(directoryEnquirySchema.safeParse({ ...enquiry, phone: "" }).success, true);
+  assert.equal(directoryEnquirySchema.safeParse({ ...enquiry, email: "" }).success, true);
+  assert.equal(directoryEnquirySchema.safeParse({ ...enquiry, email: "", phone: "" }).success, false);
   assert.equal(directoryEnquirySchema.safeParse({ ...enquiry, consent: "false" }).success, false);
 });
 

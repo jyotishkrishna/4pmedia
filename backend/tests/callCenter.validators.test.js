@@ -52,7 +52,7 @@ test("call center filters validate lead types and normalize pagination", () => {
   assert.equal(callCenterListSchema.safeParse({ source: "unknown" }).success, false);
 });
 
-test("manual call-center leads require contact details and allow email to be omitted", () => {
+test("manual call-center leads require either phone or email", () => {
   const lead = callCenterManualLeadSchema.parse({
     name: "Asha Rai",
     phone: "+977 9800000000",
@@ -73,6 +73,11 @@ test("manual call-center leads require contact details and allow email to be omi
   assert.equal(callCenterManualLeadSchema.safeParse({ name: "Asha Rai" }).success, false);
   assert.equal(callCenterManualLeadSchema.safeParse({
     name: "Asha Rai",
+    phone: "",
+    email: "asha@example.com",
+  }).success, true);
+  assert.equal(callCenterManualLeadSchema.safeParse({
+    name: "Asha Rai",
     phone: "9800000000",
     email: "not-an-email",
   }).success, false);
@@ -84,6 +89,7 @@ test("manual call-center leads require contact details and allow email to be omi
   assert.equal(callCenterManualLeadSchema.safeParse({
     name: "Asha Rai",
     phone: "9800000000",
+    email: "",
     category: "unknown",
   }).success, false);
   assert.equal(callCenterManualLeadSchema.safeParse({

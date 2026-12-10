@@ -6,7 +6,11 @@ import {
   bulkNewsStatusSchema,
   validateContentPayload,
 } from "../src/validators/content.validators.js";
-import { newsTipSchema, submissionSchemas } from "../src/validators/submission.validators.js";
+import {
+  newsTipSchema,
+  serviceEnquirySchema,
+  submissionSchemas,
+} from "../src/validators/submission.validators.js";
 import { eventSchema, visitorProfileSchema } from "../src/validators/analytics.validators.js";
 
 test("behavior analytics accepts page views, clicks and scroll-depth events", () => {
@@ -32,6 +36,9 @@ test("visitor profiles require explicit profile consent and tracking consent to 
     behavior_tracking_consent: "true",
   };
   assert.equal(visitorProfileSchema.safeParse(profile).success, true);
+  assert.equal(visitorProfileSchema.safeParse({ ...profile, phone: "" }).success, true);
+  assert.equal(visitorProfileSchema.safeParse({ ...profile, email: "" }).success, true);
+  assert.equal(visitorProfileSchema.safeParse({ ...profile, email: "", phone: "" }).success, false);
   assert.equal(visitorProfileSchema.safeParse({ ...profile, behavior_tracking_consent: "false", visitor_id: undefined }).success, true);
   assert.equal(visitorProfileSchema.safeParse({ ...profile, behavior_tracking_consent: "true", visitor_id: undefined }).success, false);
   assert.equal(visitorProfileSchema.safeParse({ ...profile, consent: undefined }).success, false);
@@ -50,6 +57,36 @@ test("public job submissions require a contact and cannot set publication status
     consent: "true",
   });
   assert.equal(valid.success, true);
+  assert.equal(submissionSchemas.jobs.safeParse({
+    title: "Reporter",
+    company_name: "4P Media",
+    contact_name: "Editor",
+    contact_email: "",
+    contact_phone: "+977 9800000000",
+    category: "Media",
+    salary_negotiable: "true",
+    consent: "true",
+  }).success, true);
+  assert.equal(submissionSchemas.jobs.safeParse({
+    title: "Reporter",
+    company_name: "4P Media",
+    contact_name: "Editor",
+    contact_email: "editor@example.com",
+    contact_phone: "",
+    category: "Media",
+    salary_negotiable: "true",
+    consent: "true",
+  }).success, true);
+  assert.equal(submissionSchemas.jobs.safeParse({
+    title: "Reporter",
+    company_name: "4P Media",
+    contact_name: "Editor",
+    contact_email: "",
+    contact_phone: "",
+    category: "Media",
+    salary_negotiable: "true",
+    consent: "true",
+  }).success, false);
 
   const forged = submissionSchemas.jobs.safeParse({
     title: "Reporter",
@@ -75,6 +112,61 @@ test("public contact submissions must include the consent field", () => {
   };
   assert.equal(submissionSchemas.contact.safeParse(payload).success, false);
   assert.equal(submissionSchemas.contact.safeParse({ ...payload, consent: "true" }).success, true);
+  assert.equal(submissionSchemas.contact.safeParse({
+    ...payload,
+    phone: "",
+    consent: "true",
+  }).success, true);
+  assert.equal(submissionSchemas.contact.safeParse({
+    ...payload,
+    email: "",
+    consent: "true",
+  }).success, true);
+  assert.equal(submissionSchemas.contact.safeParse({
+    ...payload,
+    email: "",
+    phone: "",
+    consent: "true",
+  }).success, false);
+});
+
+test("research and service enquiries accept either contact method, but not neither", () => {
+  const research = {
+    name: "Test User",
+    organization: "",
+    email: "",
+    phone: "+977 9800000000",
+    research_type: "Market Research",
+  };
+  assert.equal(submissionSchemas.research.safeParse(research).success, true);
+  assert.equal(submissionSchemas.research.safeParse({
+    ...research,
+    email: "test@example.com",
+    phone: "",
+  }).success, true);
+  assert.equal(submissionSchemas.research.safeParse({
+    ...research,
+    phone: "",
+  }).success, false);
+
+  const enquiry = {
+    name: "Test User",
+    email: "test@example.com",
+    phone: "",
+    service_key: "other",
+    message: "I would like to know more.",
+    consent: "true",
+  };
+  assert.equal(serviceEnquirySchema.safeParse(enquiry).success, true);
+  assert.equal(serviceEnquirySchema.safeParse({
+    ...enquiry,
+    email: "",
+    phone: "+977 9800000000",
+  }).success, true);
+  assert.equal(serviceEnquirySchema.safeParse({
+    ...enquiry,
+    email: "",
+  }).success, false);
 });
 
 test("free directory submissions require business contact details and consent, never a public status", () => {
@@ -89,10 +181,12 @@ test("free directory submissions require business contact details and consent, n
   assert.equal(submissionSchemas.directory.safeParse({ ...listing, consent: undefined }).success, false);
   assert.equal(submissionSchemas.directory.safeParse({ ...listing, website: "not a url" }).success, false);
   assert.equal(submissionSchemas.directory.safeParse({ ...listing, email: "owner@example.com" }).success, true);
+  assert.equal(submissionSchemas.directory.safeParse({ ...listing, phone: "", email: "owner@example.com" }).success, true);
+  assert.equal(submissionSchemas.directory.safeParse({ ...listing, phone: "", email: "" }).success, false);
   assert.equal(submissionSchemas.directory.safeParse({ ...listing, email: "not-an-email" }).success, false);
 });
 
-test("news tips require the contact details and description before upload processing", () => {
+test("news tips require one contact method and a description before upload processing", () => {
   const tip = {
     name: "News reader",
     email: "reader@example.com",
@@ -100,6 +194,9 @@ test("news tips require the contact details and description before upload proces
     description: "A news tip with enough detail.",
   };
   assert.equal(newsTipSchema.safeParse(tip).success, true);
+  assert.equal(newsTipSchema.safeParse({ ...tip, phone: "" }).success, true);
+  assert.equal(newsTipSchema.safeParse({ ...tip, email: "" }).success, true);
+  assert.equal(newsTipSchema.safeParse({ ...tip, email: "", phone: "" }).success, false);
   assert.equal(newsTipSchema.safeParse({ ...tip, attachment: "not-a-file-field" }).success, false);
   assert.equal(newsTipSchema.safeParse({ ...tip, email: "invalid" }).success, false);
 });
@@ -115,6 +212,24 @@ test("marketplace submissions persist price-negotiation preference", () => {
   });
   assert.equal(result.success, true);
   assert.equal(result.data.price_negotiable, true);
+  assert.equal(submissionSchemas.marketplace.safeParse({
+    title: "Bicycle",
+    category: "Vehicles",
+    seller_name: "Seller",
+    seller_phone: "",
+    seller_email: "seller@example.com",
+    price_negotiable: "true",
+    consent: "true",
+  }).success, true);
+  assert.equal(submissionSchemas.marketplace.safeParse({
+    title: "Bicycle",
+    category: "Vehicles",
+    seller_name: "Seller",
+    seller_phone: "",
+    seller_email: "",
+    price_negotiable: "true",
+    consent: "true",
+  }).success, false);
 });
 
 test("content update schemas reject database columns and invalid salary bounds", () => {

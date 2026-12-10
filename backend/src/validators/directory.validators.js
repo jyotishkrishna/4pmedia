@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { optionalPhoneNumberSchema, phoneNumberSchema } from "./phone.validators.js";
+import { optionalPhoneNumberSchema } from "./phone.validators.js";
+import { optionalEmailSchema, requireEmailOrPhone } from "./contact.validators.js";
 
 const optionalText = (max) => z.string().trim().max(max).optional().default("");
 const optionalUrl = z.preprocess(
@@ -9,7 +10,6 @@ const optionalUrl = z.preprocess(
 const httpUrl = optionalUrl.refine((value) => !value || /^https?:\/\//i.test(value), {
   message: "URL must use HTTP or HTTPS",
 });
-const phone = phoneNumberSchema;
 
 /**
  * Free → Premium upgrade (or renewal) for an existing listing.
@@ -26,7 +26,7 @@ export const premiumUpgradeSchema = z.object({
   consent: z.literal("true"),
 }).strict();
 
-export const premiumDirectorySchema = z.object({
+const premiumDirectoryBaseSchema = z.object({
   business_name: z.string().trim().min(2).max(240),
   tagline: optionalText(240),
   category: z.string().trim().min(1).max(120),
@@ -35,9 +35,9 @@ export const premiumDirectorySchema = z.object({
     (value) => value === "" ? undefined : value,
     z.coerce.number().int().min(1800).max(new Date().getFullYear()).optional(),
   ),
-  phone,
+  phone: optionalPhoneNumberSchema,
   secondary_phone: optionalPhoneNumberSchema,
-  email: z.string().trim().email().max(254),
+  email: optionalEmailSchema,
   website: httpUrl,
   physical_address: z.string().trim().min(5).max(500),
   city: optionalText(120),
@@ -76,6 +76,7 @@ export const premiumDirectorySchema = z.object({
     }
   }
 });
+export const premiumDirectorySchema = requireEmailOrPhone(premiumDirectoryBaseSchema);
 
 export const productsServicesSchema = z.array(z.object({
   name: z.string().trim().min(2).max(160),
@@ -83,10 +84,10 @@ export const productsServicesSchema = z.array(z.object({
   price: z.string().trim().max(120).optional().default(""),
 }).strict()).min(1).max(10);
 
-export const directoryEnquirySchema = z.object({
+export const directoryEnquirySchema = requireEmailOrPhone(z.object({
   name: z.string().trim().min(2).max(200),
-  email: z.string().trim().email().max(254),
-  phone,
+  email: optionalEmailSchema,
+  phone: optionalPhoneNumberSchema,
   message: z.string().trim().min(5).max(2000),
   consent: z.preprocess((value) => value === true || value === "true", z.literal(true)),
-}).strict();
+}).strict());

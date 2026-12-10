@@ -1,12 +1,10 @@
 import { z } from "zod";
 import { businessToday } from "../config/env.js";
 import { optionalPhoneNumberSchema } from "./phone.validators.js";
+import { optionalEmailSchema, requireEmailOrPhone } from "./contact.validators.js";
 
 const optionalText = (max) => z.string().trim().max(max).optional().nullable();
-const optionalEmail = z.preprocess(
-  (value) => value === "" ? undefined : value,
-  z.string().trim().email().max(254).optional().nullable(),
-);
+const optionalEmail = optionalEmailSchema;
 const optionalUrl = z.preprocess(
   (value) => value === "" ? undefined : value,
   z.string().trim().url().max(2000).refine((value) => /^https?:\/\//iu.test(value), { message: "URL must use HTTP or HTTPS" }).optional().nullable(),
@@ -181,13 +179,13 @@ const adFields = z.object({
   impressions: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
   clicks: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
 }).strict();
-export const adCreateSchema = adFields.refine((data) => data.end_date >= data.start_date, {
+export const adCreateSchema = requireEmailOrPhone(adFields.refine((data) => data.end_date >= data.start_date, {
   message: "end_date must not be earlier than start_date",
   path: ["end_date"],
 }).refine((data) => data.status !== "active" || Boolean(data.sponsored_url), {
   message: "A destination URL is required before a campaign can go active",
   path: ["sponsored_url"],
-});
+}), "advertiser_email", "advertiser_phone");
 export const adUpdateSchema = adFields.partial().refine((data) => !data.start_date || !data.end_date
   || data.end_date >= data.start_date, {
   message: "end_date must not be earlier than start_date",
@@ -197,7 +195,7 @@ export const adUpdateSchema = adFields.partial().refine((data) => !data.start_da
   path: ["sponsored_url"],
 });
 
-export const advertiserCampaignSchema = z.object({
+const advertiserCampaignBaseSchema = z.object({
   title: z.string().trim().min(2).max(240),
   advertiser_name: z.string().trim().min(2).max(200),
   advertiser_email: optionalEmail,
@@ -234,6 +232,11 @@ export const advertiserCampaignSchema = z.object({
   message: "Sponsored content is required for a sponsored business article",
   path: ["sponsored_content"],
 });
+export const advertiserCampaignSchema = requireEmailOrPhone(
+  advertiserCampaignBaseSchema,
+  "advertiser_email",
+  "advertiser_phone",
+);
 export const advertiserCampaignStatusSchema = z.object({
   status: z.enum(["inactive", "active"]),
 }).strict();

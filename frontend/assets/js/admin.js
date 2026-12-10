@@ -19,6 +19,15 @@
         invalidField ||= field;
       }
     });
+    if (form.matches("[data-require-one-contact]")) {
+      const email = form.querySelector('input[type="email"]');
+      const phone = form.querySelector('input[type="tel"]');
+      if (email && phone && !email.value.trim() && !phone.value.trim()) {
+        const message = "कम्तीमा फोन नम्बर वा इमेलमध्ये एउटा दिनुहोस्।";
+        email.setCustomValidity(message);
+        phone.setCustomValidity(message);
+      }
+    }
     if (!invalidField && !form.checkValidity()) invalidField = form.querySelector(":invalid");
     if (invalidField) {
       event.preventDefault();
@@ -40,6 +49,13 @@
     if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement)) return;
     field.setCustomValidity("");
     field.removeAttribute("aria-invalid");
+    const form = field.form;
+    if (form?.matches("[data-require-one-contact]")) {
+      form.querySelectorAll('input[type="email"], input[type="tel"]').forEach((contactField) => {
+        contactField.setCustomValidity("");
+        contactField.removeAttribute("aria-invalid");
+      });
+    }
   });
 
   const resolveApiBase = () => {
@@ -713,7 +729,15 @@
     "media-management": ["media.manage"],
     "security-management": ["security.manage"],
   };
-  const sectionAvailable = (sectionId) => !document.getElementById(sectionId)?.hidden;
+  // Section.hidden also tracks the active route, so access must be checked separately.
+  const sectionAvailable = (sectionId) => {
+    const section = document.getElementById(sectionId);
+    if (!section?.classList.contains("dashboard-section")) return false;
+    if (sectionAccess[sectionId] && !can(...sectionAccess[sectionId])) return false;
+    if (sectionId === "call-center-management") return isSuperAdmin() && can("call_center.manage");
+    if (sectionId === "news-categories-management") return isSuperAdmin();
+    return true;
+  };
   const setHidden = (selector, hidden) => {
     const element = typeof selector === "string" ? $(selector) : selector;
     if (element) element.hidden = hidden;
@@ -723,15 +747,16 @@
   // every endpoint still enforces its own permission on the server.
   function applyPermissions() {
     Object.entries(sectionAccess).forEach(([sectionId, keys]) => {
-      const allowed = can(...keys);
+      const allowed = sectionAvailable(sectionId);
       setHidden(`#${sectionId}`, !allowed);
-      document.querySelectorAll(`.side-link[href="#${sectionId}"]`).forEach((link) => { link.hidden = !allowed; });
+      document.querySelectorAll(`.side-link[data-admin-page="${sectionId}"]`).forEach((link) => { link.hidden = !allowed; });
     });
-    const canUseCallCenter = isSuperAdmin() && can("call_center.manage");
+    const canUseCallCenter = sectionAvailable("call-center-management");
     setHidden("#call-center-management", !canUseCallCenter);
-    document.querySelectorAll('.side-link[href="#call-center-management"]').forEach((link) => { link.hidden = !canUseCallCenter; });
-    setHidden("#news-categories-management", !isSuperAdmin());
-    setHidden("#news-categories-nav", !isSuperAdmin());
+    document.querySelectorAll('.side-link[data-admin-page="call-center-management"]').forEach((link) => { link.hidden = !canUseCallCenter; });
+    const canManageNewsCategories = sectionAvailable("news-categories-management");
+    setHidden("#news-categories-management", !canManageNewsCategories);
+    setHidden("#news-categories-nav", !canManageNewsCategories);
     setHidden("#new-directory-button", !isSuperAdmin() || !can("directory.moderate"));
     setHidden("#new-job-button", !isSuperAdmin() || !can("jobs.moderate"));
     setHidden("#new-marketplace-button", !isSuperAdmin() || !can("buysell.moderate"));
@@ -782,7 +807,8 @@
       ? `${user.fullName}${user.email ? ` · ${user.email}` : ""}`
       : user.email || "Staff account";
     applyPermissions();
-    activateAdminSection(window.location.hash ? window.location.hash.slice(1) : "overview");
+    const activeSection = activateAdminSection(getAdminPageFromUrl());
+    setAdminPageUrl(activeSection, true);
   }
 
   loginForm.addEventListener("submit", async (event) => {
@@ -5284,22 +5310,38 @@
   });
 
   function activateAdminSection(sectionId) {
-    const target = document.getElementById(sectionId);
-    if (!target?.classList.contains("dashboard-section") || target.hidden) {
+    if (!sectionAvailable(sectionId)) {
       sectionId = "overview";
     }
 
     document.querySelectorAll(".dashboard-section").forEach((section) => {
       section.hidden = section.id !== sectionId;
     });
-    setActiveSideLink(`#${sectionId}`);
+    setActiveSideLink(sectionId);
+    document.getElementById(sectionId)?.scrollIntoView({ block: "start", behavior: "auto" });
+    return sectionId;
+  }
+
+  function getAdminPageFromUrl() {
+    return new URLSearchParams(window.location.search).get("page")
+      || window.location.hash.slice(1)
+      || "overview";
+  }
+
+  function setAdminPageUrl(sectionId, replace = false) {
+    if (window.location.protocol === "file:") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("page", sectionId);
+    url.hash = "";
+    const method = replace ? "replaceState" : "pushState";
+    window.history[method]({ adminPage: sectionId }, "", `${url.pathname}${url.search}`);
   }
 
   // Active nav state is exposed to assistive tech with aria-current, not just the .active colour.
-  function setActiveSideLink(href) {
+  function setActiveSideLink(sectionId) {
     let activeLink = null;
-    document.querySelectorAll(".side-link[href^='#']").forEach((entry) => {
-      const isActive = entry.getAttribute("href") === href;
+    document.querySelectorAll(".side-link[data-admin-page]").forEach((entry) => {
+      const isActive = entry.dataset.adminPage === sectionId;
       entry.classList.toggle("active", isActive);
       if (isActive) {
         entry.setAttribute("aria-current", "location");
@@ -5309,7 +5351,7 @@
     });
     activeLink?.scrollIntoView({ block: "nearest" });
   }
-  setActiveSideLink("#overview");
+  setActiveSideLink("overview");
 
   function setSidebarOpen(open, { returnFocus = false } = {}) {
     $("#admin-sidebar").classList.toggle("open", open);
@@ -5318,11 +5360,14 @@
     else if (returnFocus) $("#admin-menu-toggle").focus();
   }
 
-  document.querySelectorAll(".side-nav .side-link[href^='#']").forEach((link) => link.addEventListener("click", () => {
-    activateAdminSection(link.getAttribute("href").slice(1));
+  document.querySelectorAll("[data-admin-page]").forEach((link) => link.addEventListener("click", (event) => {
+    event.preventDefault();
+    const requestedSection = link.dataset.adminPage;
+    const activeSection = activateAdminSection(requestedSection);
+    setAdminPageUrl(activeSection, activeSection !== requestedSection);
     setSidebarOpen(false);
     // Move keyboard/screen-reader focus to the chosen section's heading.
-    const heading = document.querySelector(`${link.getAttribute("href")} h2`);
+    const heading = document.querySelector(`#${activeSection} h2`);
     if (heading) {
       heading.tabIndex = -1;
       requestAnimationFrame(() => heading.focus({ preventScroll: true }));
@@ -5331,6 +5376,13 @@
 
   window.addEventListener("hashchange", () => {
     if (!adminApp.hidden) activateAdminSection(window.location.hash.slice(1) || "overview");
+  });
+  window.addEventListener("popstate", () => {
+    if (!adminApp.hidden) {
+      const requestedSection = getAdminPageFromUrl();
+      const activeSection = activateAdminSection(requestedSection);
+      if (activeSection !== requestedSection) setAdminPageUrl(activeSection, true);
+    }
   });
 
   $("#admin-menu-toggle").addEventListener("click", () => {
@@ -5360,7 +5412,7 @@
         .filter((entry) => entry.isIntersecting)
         .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
       if (!visible) return;
-      setActiveSideLink(`#${visible.target.id}`);
+      setActiveSideLink(visible.target.id);
     }, { rootMargin: "-20% 0px -65% 0px", threshold: [0.05, 0.25, 0.5] });
     sidebarSections.forEach((section) => sectionObserver.observe(section));
   }

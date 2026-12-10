@@ -171,8 +171,10 @@
   // for the services page and for every service detail page.
   const markCurrentNav = (id) => {
     document.querySelectorAll('nav.mainnav a[href^="#"]').forEach((link) => {
-      if (link.getAttribute('href') === `#${id}`) link.setAttribute('aria-current', 'page');
-      else link.removeAttribute('aria-current');
+      if (link.getAttribute('href') === `#${id}`
+        || (id === 'directory' && link.hasAttribute('data-directory-register'))) {
+        link.setAttribute('aria-current', 'page');
+      } else link.removeAttribute('aria-current');
     });
     const inServices = id === 'services' || Boolean(serviceDetailPages[id]);
     document.querySelectorAll('nav.mainnav .nav-drop-btn').forEach((button) => {
@@ -229,7 +231,7 @@
     directory: ['directory'],
     jobs: ['jobs'],
     marketplace: ['marketplace'],
-    track: ['track'],
+    track: ['jobs'],
     research: ['research'],
     tv: ['tv'],
     services: ['services', 'why-4p'],
@@ -275,6 +277,10 @@
   const applyPageFromUrl = (focus = false) => {
     const hashTarget = window.location.hash && document.getElementById(window.location.hash.slice(1));
     if (renderServiceDetail(hashTarget?.id || sectionFromPath(), focus)) return { detail: true };
+    if (hashTarget?.id === 'directory-listing-types') {
+      showPage('directory');
+      return { target: hashTarget };
+    }
     if (hashTarget && !sectionIds.has(hashTarget.id)) {
       showPage(pageForElement(hashTarget));
       return { target: hashTarget };
@@ -316,6 +322,12 @@
     const link = event.target.closest('a[href^="#"]');
     if (!link) return;
     const id = link.getAttribute('href').slice(1);
+    if (link.hasAttribute('data-directory-register')) {
+      event.preventDefault();
+      navigateToSection('directory');
+      window.requestAnimationFrame(() => scrollToSection('directory-listing-types', 'auto'));
+      return;
+    }
     if (sectionIds.has(id)) {
       event.preventDefault();
       navigateToSection(id);
@@ -1265,9 +1277,11 @@
       businessEmpty: 'अहिलेसम्म कुनै Business Story प्रकाशित गरिएको छैन।',
       businessSubmit: 'आफ्नो Business Story पेश गर्नुहोस् →',
       opportunitiesTitle: 'अवसरहरू',
+      opportunityResearchTitle: 'अनुसन्धान तथा तथ्य विश्लेषण',
       opportunityDirectory: 'व्यवसाय खोज्नुहोस् →',
       opportunityJobs: 'जागिर खोज्नुहोस् →',
       opportunityMarketplace: 'किन्नुहोस् / बेच्नुहोस् →',
+      opportunityResearch: 'अनुसन्धान हेर्नुहोस् →',
       tvSubtitle: 'कथा, संवाद, अनुसन्धान र भिडियो पत्रकारिता।',
       tvWatchMore: '4P TV मा हेर्नुहोस् →',
       tvEmpty: 'अहिलेसम्म कुनै भिडियो थपिएको छैन। नयाँ भिडियो प्रकाशित भएपछि यहाँ featured भिडियो र archive देखा पर्नेछ।',
@@ -1317,9 +1331,11 @@
       businessEmpty: 'No Business Story has been published yet.',
       businessSubmit: 'Submit your Business Story →',
       opportunitiesTitle: 'Opportunities',
+      opportunityResearchTitle: 'Research & Intelligence',
       opportunityDirectory: 'Find business →',
       opportunityJobs: 'Find jobs →',
       opportunityMarketplace: 'Buy / sell →',
+      opportunityResearch: 'Explore Research →',
       tvSubtitle: 'Stories, interviews, research and video journalism.',
       tvWatchMore: 'Watch on 4P TV →',
       tvEmpty: 'No videos have been uploaded yet. Once new recordings are published, featured videos and archives will appear here.',
@@ -1371,6 +1387,33 @@
   };
   applyPhoneConstraints();
   document.addEventListener('fourp:languagechange', applyPhoneConstraints);
+  const setupAlternativeContactValidation = (root = document) => {
+    const forms = root instanceof HTMLFormElement
+      ? [root]
+      : root.querySelectorAll('form[data-require-one-contact]');
+    forms.forEach((form) => {
+      const email = form.querySelector('input[type="email"]');
+      const phone = form.querySelector('input[type="tel"]');
+      if (!email || !phone) return;
+
+      const updateValidity = () => {
+        const hasContact = Boolean(email.value.trim() || phone.value.trim());
+        const message = hasContact ? "" : t(
+          "contactMethodRequired",
+          "कम्तीमा फोन नम्बर वा इमेलमध्ये एउटा दिनुहोस्।",
+        );
+        email.setCustomValidity(message);
+        phone.setCustomValidity(message);
+      };
+
+      email.addEventListener("input", updateValidity);
+      phone.addEventListener("input", updateValidity);
+      form.addEventListener("reset", () => window.setTimeout(updateValidity, 0));
+      document.addEventListener("fourp:languagechange", updateValidity);
+      updateValidity();
+    });
+  };
+  setupAlternativeContactValidation();
 
   // Native modal <dialog>: the browser traps focus and closes on Escape; we
   // additionally return focus to whatever opened it.
@@ -2570,15 +2613,17 @@
 
         const enquiryForm = document.createElement('form');
         enquiryForm.className = 'directory-enquiry-form';
+        enquiryForm.dataset.requireOneContact = '';
         enquiryForm.innerHTML = `
           <h4 data-i18n="enqHeading">${t('enqHeading')}</h4>
           <label><span data-i18n="enqName">${t('enqName')}</span><input name="name" autocomplete="name" required minlength="2" maxlength="200"></label>
-          <label><span data-i18n="labelEmail">${t('labelEmail')}</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
-          <label><span data-i18n="labelPhone">${t('labelPhone')}</span><input name="phone" type="tel" autocomplete="tel" required minlength="7" maxlength="30"></label>
+          <label><span data-i18n="labelEmail">${t('labelEmail')}</span><input name="email" type="email" autocomplete="email" maxlength="254"></label>
+          <label><span data-i18n="labelPhone">${t('labelPhone')}</span><input name="phone" type="tel" autocomplete="tel" minlength="7" maxlength="30"></label>
           <label class="directory-enquiry-wide"><span data-i18n="enqMessage">${t('enqMessage')}</span><textarea name="message" required minlength="5" maxlength="2000" rows="3"></textarea></label>
           <label class="directory-enquiry-consent"><input name="consent" type="checkbox" value="true" required> <span data-i18n="enqConsent">${t('enqConsent')}</span></label>
           <button type="submit" data-i18n="enqSubmit">${t('enqSubmit')}</button>
           <span class="form-status" data-enquiry-status role="status" aria-live="polite"></span>`;
+        setupAlternativeContactValidation(enquiryForm);
         enquiryForm.addEventListener('submit', async (event) => {
           event.preventDefault();
           if (!enquiryForm.reportValidity()) return;
@@ -3089,6 +3134,30 @@
   }
 
   const dateElement = document.getElementById('date-display');
+  const nepalTimeElement = document.getElementById('nepal-time-display');
+  const nepalTimeFormatters = {
+    np: new Intl.DateTimeFormat('ne-NP', {
+      timeZone: 'Asia/Kathmandu',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }),
+    en: new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kathmandu',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }),
+  };
+  const updateNepalTime = (language = currentLanguage) => {
+    if (nepalTimeElement) {
+      nepalTimeElement.textContent = nepalTimeFormatters[language === 'en' ? 'en' : 'np'].format(new Date());
+    }
+  };
+  updateNepalTime();
+  window.setInterval(updateNepalTime, 1000);
   const today = new Date();
   const englishDate = today.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   let nepaliDate = '';
@@ -3111,6 +3180,7 @@
   }
   const showDateLanguage = (language) => {
     if (dateElement) dateElement.textContent = language === 'en' ? englishDate : nepaliDate;
+    updateNepalTime(language);
     document.querySelectorAll('.lang-opt').forEach((option) => {
       const active = option.dataset.lang === language;
       option.classList.toggle('active', active);
@@ -3323,7 +3393,7 @@
     paymentField.hidden = !onlineBookingAvailable;
     consentField.hidden = !quoteMode;
     phoneField.hidden = onlineBookingAvailable && !registering;
-    phone.required = quoteMode || (onlineBookingAvailable && registering);
+    phone.required = false;
     password.required = onlineBookingAvailable;
     gateway.required = onlineBookingAvailable;
     consent.required = quoteMode;

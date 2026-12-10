@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { phoneNumberSchema } from "./phone.validators.js";
+import { optionalPhoneNumberSchema } from "./phone.validators.js";
+import { optionalEmailSchema, requireEmailOrPhone } from "./contact.validators.js";
 
 export const callCenterLeadTypes = Object.freeze([
   "contact",
@@ -68,13 +69,10 @@ export const callCenterCallSchema = z.object({
   }
 });
 
-export const callCenterManualLeadSchema = z.object({
+const callCenterManualLeadBaseSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  phone: phoneNumberSchema,
-  email: z.preprocess(
-    (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
-    z.string().trim().email().max(254).optional(),
-  ),
+  phone: optionalPhoneNumberSchema,
+  email: optionalEmailSchema,
   company: z.string().trim().max(240).optional().default(""),
   notes: z.string().trim().max(5000).optional().default(""),
   category: z.enum(callCenterCategories).default("general"),
@@ -110,5 +108,9 @@ export const callCenterManualLeadSchema = z.object({
     });
   }
 });
+
+export const callCenterManualLeadSchema = requireEmailOrPhone(
+  callCenterManualLeadBaseSchema,
+);
 
 export { callCenterLeadType };

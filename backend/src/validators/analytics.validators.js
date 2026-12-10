@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { phoneNumberSchema } from "./phone.validators.js";
+import { optionalPhoneNumberSchema } from "./phone.validators.js";
+import { optionalEmailSchema, requireEmailOrPhone } from "./contact.validators.js";
 
 export const eventSchema = z.object({
   visitor_id: z.string().uuid(),
@@ -15,11 +16,11 @@ export const eventSchema = z.object({
   page_path: z.string().trim().max(300).default("/").transform((value) => value.split(/[?#]/u)[0] || "/"),
 }).strict();
 
-export const visitorProfileSchema = z.object({
+const visitorProfileBaseSchema = z.object({
   visitor_id: z.string().uuid().optional().nullable(),
   name: z.string().trim().min(2).max(200),
-  email: z.string().trim().email().max(254),
-  phone: phoneNumberSchema,
+  email: optionalEmailSchema,
+  phone: optionalPhoneNumberSchema,
   interest: z.enum(["news", "business", "research", "jobs", "marketplace", "digital_media", "other"]),
   consent: z.literal("true"),
   behavior_tracking_consent: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
@@ -27,3 +28,4 @@ export const visitorProfileSchema = z.object({
   message: "visitor_id is required when behavior tracking is accepted",
   path: ["visitor_id"],
 });
+export const visitorProfileSchema = requireEmailOrPhone(visitorProfileBaseSchema);

@@ -33,6 +33,15 @@ function campaign(overrides = {}) {
 
 test("advertiser booking accepts supported placements and HTTPS destinations", () => {
   assert.equal(advertiserCampaignSchema.safeParse(campaign()).success, true);
+  assert.equal(advertiserCampaignSchema.safeParse(campaign({ advertiser_phone: "" })).success, true);
+  assert.equal(advertiserCampaignSchema.safeParse(campaign({
+    advertiser_email: "",
+    advertiser_phone: "9841000000",
+  })).success, true);
+  assert.equal(advertiserCampaignSchema.safeParse(campaign({
+    advertiser_email: "",
+    advertiser_phone: "",
+  })).success, false);
   assert.equal(advertiserCampaignSchema.safeParse(campaign({
     sponsored_url: "tel:+9779841000000",
   })).success, true);
@@ -58,6 +67,7 @@ test("sponsored article bookings require content and fixed legacy placements are
   assert.equal(adCreateSchema.safeParse({
     title: "Old placement",
     advertiser_name: "Example Business",
+    advertiser_email: "ads@example.com",
     ad_space: "homepage_leaderboard",
     start_date: futureDate(1),
     end_date: futureDate(2),
@@ -74,6 +84,7 @@ test("a destination URL is required before a staff campaign can go active", () =
   const base = {
     title: "Desk campaign",
     advertiser_name: "Example Business",
+    advertiser_email: "ads@example.com",
     ad_space: "homepage_standard_banner",
     start_date: futureDate(1),
     end_date: futureDate(2),
@@ -91,6 +102,20 @@ test("a destination URL is required before a staff campaign can go active", () =
     sponsored_url: "tel:+9779841000000",
   }).success, true);
   assert.equal(adUpdateSchema.safeParse({ status: "inactive" }).success, true);
+});
+
+test("staff ad creation requires either an advertiser email or phone", () => {
+  const base = {
+    title: "Desk campaign",
+    advertiser_name: "Example Business",
+    advertiser_email: "ads@example.com",
+    ad_space: "homepage_standard_banner",
+    start_date: futureDate(1),
+    end_date: futureDate(2),
+  };
+  assert.equal(adCreateSchema.safeParse({ ...base, advertiser_email: "ads@example.com" }).success, true);
+  assert.equal(adCreateSchema.safeParse({ ...base, advertiser_phone: "9841000000" }).success, true);
+  assert.equal(adCreateSchema.safeParse({ ...base, advertiser_email: "", advertiser_phone: "" }).success, false);
 });
 
 test("staff campaign URLs and date ranges are validated on the server", () => {
