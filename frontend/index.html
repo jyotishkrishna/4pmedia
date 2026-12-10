@@ -23,6 +23,7 @@
 <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Devanagari:wght@500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
 <link rel="preload" as="style" href="assets/css/styles.css?v=20261208-no-live-scores">
 <link rel="stylesheet" href="assets/css/styles.css?v=20261208-no-live-scores">
+<link rel="stylesheet" href="assets/css/radio.css?v=20261210-radio">
   <script defer
     src="https://cdn.jsdelivr.net/npm/nepali-date-converter@3.4.0/dist/nepali-date-converter.umd.js"
     integrity="sha384-gNtyG0+PcpCBryT7V2RHnAWmjliLJFwKE5dK9D0bLOJsNxhJTpcfJED9FhfAQgw2"
@@ -366,6 +367,37 @@
       <div class="yt-cta">
         <a class="btn btn-solid" href="https://www.youtube.com/@4ptvmedia" target="_blank" rel="noopener" data-i18n="tvSubscribe">4P TV YouTube च्यानल सब्सक्राइब गर्नुहोस्</a>
         <a class="btn btn-outline" href="https://wa.me/9779851001890?text=%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%95%E0%A4%BE%E0%A4%B0%204P%2C%20%E0%A4%AE%20%E0%A4%A4%E0%A4%AA%E0%A4%BE%E0%A4%88%E0%A4%82%E0%A4%B9%E0%A4%B0%E0%A5%82%E0%A4%95%E0%A5%8B%20Media%20%26%20Content%20Services%20%E0%A4%AC%E0%A4%BE%E0%A4%B0%E0%A5%87%20%E0%A4%9C%E0%A4%BE%E0%A4%A8%E0%A4%95%E0%A4%BE%E0%A4%B0%E0%A5%80%20%E0%A4%B2%E0%A4%BF%E0%A4%A8%20%E0%A4%9A%E0%A4%BE%E0%A4%B9%E0%A4%A8%E0%A5%8D%E0%A4%9B%E0%A5%81%E0%A5%A4" target="_blank" rel="noopener" data-i18n="whatsAppCta">WhatsApp मा कुरा गर्नुहोस्</a>
+      </div>
+
+      <!-- 4P Radio (assets/js/radio.js, data from radio-browser.info) -->
+      <div class="radio-block" id="radio" role="region" aria-labelledby="radio-heading">
+        <div class="radio-head">
+          <div>
+            <span class="radio-eyebrow"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-broadcast"/></svg> 4P Radio</span>
+            <h3 id="radio-heading" data-i18n="radioTitle">लाइभ रेडियो</h3>
+            <p data-i18n="radioSubtitle">नेपाल तथा विश्वभरका रेडियो स्टेशनहरू यहीँबाट सिधै सुन्नुहोस्।</p>
+          </div>
+          <form class="radio-search" role="search" data-radio-search>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input type="search" maxlength="80" autocomplete="off" placeholder="स्टेशन खोज्नुहोस्…" data-i18n-placeholder="radioSearchPlaceholder" aria-label="रेडियो स्टेशन खोज्नुहोस्" data-i18n-aria-label="radioSearchAria">
+          </form>
+        </div>
+        <div class="radio-toolbar">
+          <div class="radio-tabs" role="group" aria-label="रेडियो स्टेशन समूह" data-i18n-aria-label="radioTabsAria">
+            <button type="button" class="radio-tab is-active" aria-pressed="true" data-radio-group="nepal" data-i18n="radioTabNepal">नेपाल</button>
+            <button type="button" class="radio-tab" aria-pressed="false" data-radio-group="news" data-i18n="radioTabNews">समाचार</button>
+            <button type="button" class="radio-tab" aria-pressed="false" data-radio-group="music" data-i18n="radioTabMusic">संगीत</button>
+            <button type="button" class="radio-tab" aria-pressed="false" data-radio-group="popular" data-i18n="radioTabPopular">विश्वमा लोकप्रिय</button>
+          </div>
+          <span class="radio-count" data-radio-count aria-live="polite"></span>
+        </div>
+        <div class="radio-player" data-radio-player hidden></div>
+        <p class="radio-status" data-radio-status role="status" hidden></p>
+        <ul class="radio-grid" data-radio-grid></ul>
+        <div class="radio-more-wrap">
+          <button type="button" class="radio-more" data-radio-more data-i18n="radioShowMore" hidden>थप स्टेशन हेर्नुहोस्</button>
+        </div>
+        <p class="radio-credit" data-i18n="radioCredit">स्टेशन विवरण: <a href="https://www.radio-browser.info" target="_blank" rel="noopener">radio-browser.info</a>। स्ट्रिमहरू सम्बन्धित रेडियोका हुन्।</p>
       </div>
     </section>
     <!-- Research -->
@@ -1376,6 +1408,8 @@
       </div>
     </div>
   </footer>
+  <!-- 4P Radio mini player: shown by radio.js while a station plays off screen -->
+  <div class="radio-mini" data-radio-mini data-state="idle" role="region" aria-label="4P Radio" hidden></div>
   <!-- Back to top: shown by main.js once the reader has scrolled down -->
   <button type="button" class="back-to-top" aria-label="माथि फर्कनुहोस्" data-i18n-aria-label="backToTopAria" title="माथि फर्कनुहोस्" hidden>
     <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>
@@ -1396,6 +1430,7 @@
 
   <script defer src="assets/js/translations.js?v=20261208-no-live-scores"></script>
   <script defer src="assets/js/config.js?v=20261024"></script>
+  <script defer src="assets/js/radio.js?v=20261210-radio"></script>
   <script defer src="assets/js/main.js?v=20261208-wallet-number"></script>
 </body>
 </html>
